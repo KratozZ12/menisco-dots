@@ -2,6 +2,8 @@ import QtQuick
 import Qt.labs.folderlistmodel
 import Quickshell
 import qs
+import qs.widgets
+import "../widgets/Catalogo.js" as Catalogo
 
 // Selector del modo edicion: pestañas Widgets y Dock y un buscador. En Dock, las apps instaladas
 // como fichas: se arrastran al dock de la pantalla pequeña para fijarlas en ese sitio, o se tocan
@@ -49,7 +51,7 @@ Rectangle {
             color: Estilo.texto; clip: true
             selectionColor: Qt.alpha(Estilo.acento, 0.4)
             font { family: Estilo.letra; pixelSize: 13 }
-            onTextChanged: if (text) sel.pestana = "dock"
+            
             Keys.onEscapePressed: { if (text) text = ""; else sel.ed.cerrar(); }
             Texto { visible: !busca.text; text: "Buscar"; color: Estilo.texto3; anchors.verticalCenter: parent.verticalCenter }
         }
@@ -58,10 +60,59 @@ Rectangle {
     Connections { target: sel.ed; function onAbiertaChanged() { busca.text = ""; } }
 
     // ---- Widgets: llega en la segunda parte ----
-    Texto {
+    // ---- Widgets: el catalogo, con vista previa real de cada uno. Tocar = al primer hueco libre;
+    // arrastrar a la pantalla pequeña = ahi.
+    Row {
+        id: catalogo
         visible: sel.pestana === "widgets"
-        anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: 24 }
-        text: "Pronto"; color: Estilo.texto3; font.pixelSize: 15
+        x: 18; y: 62
+        spacing: 12
+        readonly property var tipos: Catalogo.tipos.filter(t => {
+            const q = busca.text.trim().toLowerCase();
+            return !q || t.nombre.toLowerCase().includes(q) || t.claves.includes(q);
+        })
+        readonly property real ancho: (sel.width - 36 - 6 * 12) / 7
+        Repeater {
+            model: sel.ed.abierta ? catalogo.tipos : []
+            delegate: Rectangle {
+                id: tarjetaW
+                required property var modelData
+                width: catalogo.ancho; height: sel.height - catalogo.y - 16
+                radius: 16
+                color: zW.containsMouse ? Estilo.realce : Estilo.tarjeta
+                border.width: 1; border.color: Estilo.borde
+                Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                Rectangle {
+                    id: caja
+                    x: 10; y: 10; width: parent.width - 20; height: parent.height - 62
+                    radius: 12; color: Estilo.hundido; clip: true
+                    Pieza {
+                        id: previa
+                        anchors.centerIn: parent
+                        tipo: tarjetaW.modelData.tipo
+                        tamano: Catalogo.tamanoInicial(tarjetaW.modelData.tipo)
+                        scale: Math.min((caja.width - 12) / width, (caja.height - 12) / height)
+                    }
+                }
+                Column {
+                    x: 12; anchors { bottom: parent.bottom; bottomMargin: 12 }
+                    spacing: 2
+                    Texto { text: tarjetaW.modelData.nombre; font.pixelSize: 13; font.weight: Font.Medium }
+                    Text { text: tarjetaW.modelData.tamanos.join(" · "); color: Estilo.texto3; font { family: Estilo.fuenteMono; pixelSize: 11 } }
+                }
+                Arrastre {
+                    id: zW
+                    grupo: "widget"
+                    entrada: ({ tipo: tarjetaW.modelData.tipo })
+                    icono: ""
+                    onTocar: sel.ed.anadirWidget(tarjetaW.modelData.tipo)
+                }
+            }
+        }
+    }
+    Texto {
+        visible: sel.pestana === "widgets" && catalogo.tipos.length === 0
+        anchors.centerIn: parent; text: "Ningún widget se llama así"; color: Estilo.texto3
     }
 
     // ---- Dock: a la izquierda las apps (solo iconos; el nombre al pasar el cursor), a la derecha

@@ -7,6 +7,7 @@ import Quickshell.Wayland
 import Quickshell.Services.Mpris
 import Quickshell.Bluetooth
 import qs.edicion
+import qs.widgets
 
 // Isla dinamica de adorno, pegada al borde de arriba como una muesca del monitor.
 // Abajo esquinas redondeadas; arriba, curvas hacia afuera que la funden con el borde.
@@ -357,6 +358,8 @@ ShellRoot {
     MenuEscritorio { id: menuEscritorio; raiz: raiz }
     // Modo edicion del escritorio (edicion/): desde el menu del fondo o "ipc call edicion toggle".
     // En modo juego no se abre.
+    // Widgets de escritorio (widgets/): despues del menu del fondo, para quedar encima en la capa Bottom.
+    CapaWidgets { raiz: raiz }
     ModoEdicion { id: edicion; raiz: raiz }
     function abrirEdicion() { lanzadorAbierto = false; barraAbierta = false; edicion.abrir(); }
     IpcHandler {
@@ -367,6 +370,18 @@ ShellRoot {
         function fijar(id: string): void { const e = DesktopEntries.applications.values.find(d => d.id === id); if (e) edicion.fijarAlFinal(e); }
         function quitar(i: int): void { const l = edicion.lista.slice(); l.splice(i, 1); edicion.cambiar(l); }
         function navegar(ruta: string): void { edicion.navegar(ruta) }
+        // Widgets sin raton: widget clima | widgetEn clima M 40 80 | tamanoWidget clima G | quitarWidget clima
+        function widget(tipo: string): void { edicion.anadirWidget(tipo) }
+        function widgetEn(tipo: string, tamano: string, x: int, y: int): void {
+            const w = Object.assign(edicion.nuevoWidget(tipo), { tamano: tamano, x: x, y: y });
+            if (edicion.cabeWidget(w)) edicion.ponerWidget(w);
+        }
+        function tamanoWidget(tipo: string, tamano: string): void {
+            const w = edicion.widgetsAqui.find(x => x.tipo === tipo);
+            if (w) { const n = Object.assign({}, w, { tamano: tamano }); if (edicion.cabeWidget(n)) edicion.ponerWidget(n); }
+        }
+        function quitarWidget(tipo: string): void { const w = edicion.widgetsAqui.find(x => x.tipo === tipo); if (w) edicion.quitarWidget(w.id); }
+        function elegirWidget(tipo: string): void { const w = edicion.widgetsAqui.find(x => x.tipo === tipo); edicion.seleccion = w ? "w:" + w.id : ""; }
         function carpetaPersonal(ruta: string): void { edicion.ponerCarpeta({ carpeta: ruta, nombre: ruta.split("/").pop(), icono: "folder" }) }
         function carpeta(ruta: string): void { const c = edicion.carpetasDisponibles.find(x => x.carpeta === ruta); if (c) edicion.ponerCarpeta(c); }
         function deshacer(): void { edicion.deshacer() }

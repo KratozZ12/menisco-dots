@@ -133,6 +133,7 @@ PanelWindow {
     // ---- Seleccion ----
     property string seleccion: ""      // "" | "dock"
     function elegirDock() { seleccion = "dock"; selector.pestana = "dock"; }
+    function navegar(r) { elegirDock(); selector.rutaNav = r; selector.navegando = true; }   // pruebas por IPC
 
     // ---- Arrastre (iconos del dock y piezas del selector) ----
     // grupo: "apps" o "carpetas" (cada cual solo entra en su grupo del dock). origen: indice en

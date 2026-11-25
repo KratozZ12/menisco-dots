@@ -366,6 +366,8 @@ ShellRoot {
         function mover(de: int, a: int): void { const l = edicion.lista.slice(); const x = l.splice(de, 1)[0]; if (x) { l.splice(a, 0, x); edicion.cambiar(l); } }
         function fijar(id: string): void { const e = DesktopEntries.applications.values.find(d => d.id === id); if (e) edicion.fijarAlFinal(e); }
         function quitar(i: int): void { const l = edicion.lista.slice(); l.splice(i, 1); edicion.cambiar(l); }
+        function navegar(ruta: string): void { edicion.navegar(ruta) }
+        function carpetaPersonal(ruta: string): void { edicion.ponerCarpeta({ carpeta: ruta, nombre: ruta.split("/").pop(), icono: "folder" }) }
         function carpeta(ruta: string): void { const c = edicion.carpetasDisponibles.find(x => x.carpeta === ruta); if (c) edicion.ponerCarpeta(c); }
         function deshacer(): void { edicion.deshacer() }
         function restablecer(): void { edicion.restablecer() }

@@ -21,9 +21,18 @@ PanelWindow {
     property string consulta: ""
     property int elegido: 0
     property var usos: ({})            // { idDesktop: veces abierta }: desempata entre apps
+    property var ultimas: ({})         // { idDesktop: fecha (ms) de la ultima vez }: "Recientes"
     property var encontrados: []       // archivos que coinciden con la busqueda
     readonly property bool noMolestar: Estilo.noMolestar
     property string confirmar: ""      // accion que espera un segundo Enter (apagar, reiniciar)
+
+    // ---- Estilos elegidos en Ajustes > Lanzador ----
+    readonly property string modoRes: Estilo.valor("lanzadorResultados")          // lista | vista | panel
+    readonly property bool conFiltros: Estilo.valor("lanzadorFiltros")
+    readonly property var secc: Object.assign({ recientes: true, rapidos: true, copiado: true, atajos: true }, Estilo.valor("lanzadorInicioSecciones"))
+    readonly property bool enInicio: !consulta.trim() && Estilo.valor("lanzadorInicio") === "inicio"
+        && (secc.atajos || filasInicio.length > 0)
+    readonly property bool conVista: modoRes === "vista" && resultados.length > 0
 
     // 0 -> 1 al abrir, con rebote; al cerrar baja rapido y la ventana se oculta al llegar a 0.
     property real mostrar: abierta ? 1 : 0
@@ -40,6 +49,8 @@ PanelWindow {
     onAbiertaChanged: {
         if (abierta) {
             consulta = ""; buscador.text = ""; elegido = 0; confirmar = ""; encontrados = []; leerRed.running = true;
+            filtro = "todo"; filaIni = 0; colIni = 0;
+            if (Estilo.valor("lanzadorInicio") === "inicio" && secc.copiado) leerCopiado.running = true;
             buscador.forceActiveFocus();
         }
     }
@@ -54,15 +65,28 @@ PanelWindow {
         path: lanz.carpeta + "/lanzador.json"
         watchChanges: true
         onFileChanged: reload()
-        onLoaded: { try { lanz.usos = JSON.parse(text()); } catch (e) {} }
+        // Formato: { id: { n, ultima } }. El viejo { id: n } se sigue leyendo (sin fecha).
+        onLoaded: {
+            try {
+                const d = JSON.parse(text()), u = {}, f = {};
+                for (const k in d) {
+                    if (typeof d[k] === "number") u[k] = d[k];
+                    else { u[k] = d[k].n || 0; if (d[k].ultima) f[k] = d[k].ultima; }
+                }
+                lanz.usos = u; lanz.ultimas = f;
+            } catch (e) {}
+        }
     }
-    function abrirApp(entrada) {
+    // accion: una accion de escritorio de la app (DesktopAction); sin ella se abre la app.
+    function abrirApp(entrada, accion) {
         if (!entrada) return;
-        const u = Object.assign({}, usos);
+        const u = Object.assign({}, usos), f = Object.assign({}, ultimas), d = {};
         u[entrada.id] = (u[entrada.id] || 0) + 1;
-        usos = u;
-        archivoUsos.setText(JSON.stringify(u));
-        entrada.execute();
+        f[entrada.id] = Date.now();
+        usos = u; ultimas = f;
+        for (const k in u) d[k] = f[k] ? { n: u[k], ultima: f[k] } : { n: u[k] };
+        archivoUsos.setText(JSON.stringify(d));
+        (accion || entrada).execute();
         cerrar();
     }
 
@@ -206,11 +230,12 @@ PanelWindow {
         if (c.split(" ").some(w => w.startsWith(k)) || (" " + c).includes(" " + k)) return 90;
         return t.includes(k) || c.includes(k) ? 60 : 0;
     }
-    readonly property var resultados: {
+    // Todo lo encontrado, sin recortar (los filtros cuentan sobre esto); "resultados" es lo que se ve.
+    readonly property var todos: {
         const t = consulta.trim(), tl = t.toLowerCase(), r = [];
         if (!t) return r;
         if (tl.startsWith(":")) {   // ":" = solo emojis
-            for (const e of buscarEmojis(sinAcentos(tl.slice(1)), maximo)) r.push({ tipo: "emoji", titulo: e[0], sub: e[1].split(" ")[0] });
+            for (const e of buscarEmojis(sinAcentos(tl.slice(1)), maximo)) r.push({ tipo: "emoji", titulo: e[0], sub: e[1].split(" ")[0], palabras: e[1] });
             return r;
         }
         // "temporizador 5 min", "timer 30 s", "temporizador 1 h"
@@ -236,18 +261,132 @@ PanelWindow {
             const n = sinAcentos(Estilo.temas[c].nombre);
             if ((k.length >= 3 && n.startsWith(k)) || (k.startsWith("tema") && (k.length <= 5 || n.startsWith(k.slice(5).trim()))))
                 r.push({ tipo: "accion", titulo: "Tema " + Estilo.temas[c].nombre, sub: c === Estilo.valor("tema") ? "Es el actual" : "Color de todo Menisco",
-                         accion: { id: "tema", icono: "palette", fn: () => Estilo.poner("tema", c) } });
+                         tema: c, accion: { id: "tema", icono: "palette", fn: () => Estilo.poner("tema", c) } });
         }
         for (const x of buscarApps(k).slice(0, 4))
             r.push({ tipo: "app", titulo: x.e.name, sub: x.sub, entrada: x.e });
         for (const x of acc.filter(x => x.p < 90)) r.push(accion(x));
         if (tl.length >= 2)
-            for (const e of buscarEmojis(sinAcentos(tl), 2)) r.push({ tipo: "emoji", titulo: e[0], sub: e[1].split(" ")[0] });
+            for (const e of buscarEmojis(sinAcentos(tl), 2)) r.push({ tipo: "emoji", titulo: e[0], sub: e[1].split(" ")[0], palabras: e[1] });
         for (const f of encontrados)
             r.push({ tipo: "archivo", titulo: f.nombre, sub: f.carpeta, ruta: f.ruta });
         if (c === null) r.push({ tipo: "web", titulo: "Buscar “" + t + "” en la web", sub: "" });
-        return r.slice(0, maximo);
+        return r;
     }
+    // ---- Filtros por tipo (Ajustes > Lanzador) ----
+    property string filtro: "todo"
+    readonly property var gruposFiltro: [["todo", "Todo"], ["ajustes", "Ajustes"], ["apps", "Apps"], ["archivos", "Archivos"], ["emojis", "Emojis"]]
+    function grupoDe(x) { return ({ accion: "ajustes", app: "apps", archivo: "archivos", emoji: "emojis" })[x.tipo] || ""; }
+    readonly property var conteos: { const c = {}; for (const x of todos) { const g = grupoDe(x); if (g) c[g] = (c[g] || 0) + 1; } return c; }
+    readonly property var pildorasFiltro: conFiltros && todos.length ? gruposFiltro.filter(g => g[0] === "todo" || conteos[g[0]]) : []
+    readonly property string filtroVivo: pildorasFiltro.some(g => g[0] === filtro) ? filtro : "todo"
+    function cambiarFiltro(paso) {
+        const l = pildorasFiltro;
+        if (l.length < 2) return;
+        const i = l.findIndex(g => g[0] === filtroVivo);
+        filtro = l[(i + paso + l.length) % l.length][0];
+        elegido = 0;
+    }
+    readonly property var resultados: (filtroVivo === "todo" ? todos : todos.filter(x => grupoDe(x) === filtroVivo)).slice(0, maximo)
+
+    // ---- Inicio (al abrir sin texto) ----
+    readonly property var recientes: !secc.recientes ? [] : Object.keys(ultimas).sort((a, b) => ultimas[b] - ultimas[a])
+        .map(id => apps.find(e => e.id === id)).filter(e => !!e).slice(0, 6)
+    readonly property var rapidos: secc.rapidos ? ["bt", "wifi", "dnd", "cafe"].map(id => acciones.find(a => a.id === id)) : []
+    // Ultimo copiado: la misma fuente que la vista Portapapeles de la isla (cliphist).
+    property var copiado: null        // { id, texto, imagen }
+    Process {
+        id: leerCopiado
+        command: ["sh", "-c", "cliphist list | head -1"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const l = text.replace(/\n$/, ""), i = l.indexOf("\t");
+                if (i < 0) { lanz.copiado = null; return; }
+                const t = l.slice(i + 1), img = t.startsWith("[[ binary data"), m = t.match(/(\d+x\d+)/);
+                lanz.copiado = { id: l.slice(0, i), imagen: img, texto: img ? "Imagen" + (m ? " · " + m[1] : "") : t };
+            }
+        }
+    }
+    // Filas navegables del inicio: recientes, rapidos, copiado. filaIni/colIni = lo elegido.
+    readonly property var filasInicio: {
+        const f = [];
+        if (recientes.length) f.push(recientes.map(e => ({ tipo: "app", entrada: e })));
+        if (rapidos.length) f.push(rapidos.map(a => ({ tipo: "rapido", accion: a })));
+        if (secc.copiado && copiado) f.push([{ tipo: "copiado" }]);
+        return f;
+    }
+    property int filaIni: 0
+    property int colIni: 0
+    // Indice de fila de cada seccion (-1 si no se ve), para saber cual esta elegida.
+    readonly property int filaRecientes: recientes.length ? 0 : -1
+    readonly property int filaRapidos: rapidos.length ? filaRecientes + 1 : -1
+    readonly property int filaCopiado: secc.copiado && copiado ? (recientes.length ? 1 : 0) + (rapidos.length ? 1 : 0) : -1
+    function moverIni(df, dc) {
+        const f = filasInicio;
+        if (!f.length) return;
+        let fi = Math.min(filaIni, f.length - 1), co = colIni;
+        if (df) { fi = Math.max(0, Math.min(f.length - 1, fi + df)); co = Math.min(co, f[fi].length - 1); }
+        else {
+            co += dc;
+            if (co >= f[fi].length) { fi = (fi + 1) % f.length; co = 0; }
+            else if (co < 0) { fi = (fi - 1 + f.length) % f.length; co = f[fi].length - 1; }
+        }
+        filaIni = fi; colIni = co;
+    }
+    function activarIni(x) {
+        if (!x) return;
+        if (x.tipo === "app") abrirApp(x.entrada);
+        else if (x.tipo === "rapido") x.accion.fn();
+        else if (x.tipo === "copiado" && copiado) { ejecutar(["sh", "-c", "cliphist decode " + copiado.id + " | wl-copy"]); cerrar(); }
+    }
+    // Todas las teclas pasan por aqui (asi Ctrl+Tab y las flechas del inicio no chocan).
+    function tecla(e) {
+        const ctrl = e.modifiers & Qt.ControlModifier, k = e.key;
+        e.accepted = true;
+        if (k === Qt.Key_Escape) cerrar();
+        else if (ctrl && (k === Qt.Key_Tab || k === Qt.Key_Backtab)) cambiarFiltro(k === Qt.Key_Backtab || (e.modifiers & Qt.ShiftModifier) ? -1 : 1);
+        else if (ctrl && k >= Qt.Key_1 && k <= Qt.Key_9) {      // acciones de escritorio de la app elegida
+            const x = resultados[elegido], a = x && x.tipo === "app" && modoRes !== "lista" ? x.entrada.actions[k - Qt.Key_1] : null;
+            if (a) abrirApp(x.entrada, a);
+        }
+        else if (enInicio && filasInicio.length && [Qt.Key_Down, Qt.Key_Up, Qt.Key_Left, Qt.Key_Right, Qt.Key_Tab, Qt.Key_Backtab, Qt.Key_Return, Qt.Key_Enter].includes(k)) {
+            if (k === Qt.Key_Down) moverIni(1, 0);
+            else if (k === Qt.Key_Up) moverIni(-1, 0);
+            else if (k === Qt.Key_Right || k === Qt.Key_Tab) moverIni(0, 1);
+            else if (k === Qt.Key_Left || k === Qt.Key_Backtab) moverIni(0, -1);
+            else activarIni((filasInicio[filaIni] || [])[colIni]);
+        }
+        else if (k === Qt.Key_Down) elegido = Math.min(elegido + 1, resultados.length - 1);
+        else if (k === Qt.Key_Up) elegido = Math.max(elegido - 1, 0);
+        else if (k === Qt.Key_Tab) elegido = (elegido + 1) % Math.max(1, resultados.length);
+        else if (k === Qt.Key_Return || k === Qt.Key_Enter) activar(resultados[elegido]);
+        else e.accepted = false;
+    }
+    // Panel: el primer resultado se vuelve un mini panel si es de estos tipos.
+    function conPanelPara(x) { return !!x && (x.tipo === "app" || x.tipo === "timer" || (x.tipo === "accion" && ["bt", "wifi", "sonido", "mic"].includes(x.accion.id))); }
+    readonly property bool conPanel: modoRes === "panel" && conPanelPara(resultados[0])
+
+    // Wi-Fi: redes conocidas que estan cerca (para el panel). Se lee al mostrarse.
+    property var redesCerca: []       // [{ ssid, senal, activa }]
+    Process {
+        id: leerRedes
+        command: ["sh", "-c", "nmcli -t -f IN-USE,SSID,SIGNAL dev wifi list --rescan no; echo ---; nmcli -t -f NAME,TYPE connection show"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const [cerca, guardadas] = text.split("---\n");
+                const conocidas = (guardadas || "").trim().split("\n").filter(l => l.endsWith(":802-11-wireless")).map(l => l.slice(0, l.lastIndexOf(":")));
+                const r = [];
+                for (const l of (cerca || "").trim().split("\n")) {
+                    const p = l.split(":");
+                    if (p.length < 3 || !p[1] || r.some(x => x.ssid === p[1])) continue;
+                    if (p[0] === "*" || conocidas.includes(p[1])) r.push({ ssid: p[1], senal: +p[2], activa: p[0] === "*" });
+                }
+                lanz.redesCerca = r.sort((a, b) => b.activa - a.activa || b.senal - a.senal).slice(0, 4);
+            }
+        }
+    }
+    readonly property bool panelWifi: conPanel && resultados[0].tipo === "accion" && resultados[0].accion.id === "wifi"
+    onPanelWifiChanged: if (panelWifi) leerRedes.running = true
     readonly property string emocion: {
         if (!consulta.trim()) return "normal";
         if (consulta.trim().startsWith(":")) return resultados.length ? "emocion" : "confuso";
@@ -286,9 +425,13 @@ PanelWindow {
         id: pildora
         // un tercio de pantalla hacia abajo: tiene sitio para crecer
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Math.round(parent.height * 0.28) }
-        width: 600
-        readonly property bool abiertaAbajo: lanz.resultados.length > 0
-        height: 54 + (abiertaAbajo ? lista.implicitHeight + 10 : 0)
+        // "Con vista previa" es mas ancha: lista a la izquierda, detalle a la derecha.
+        width: lanz.conVista ? 840 : 600
+        Behavior on width { NumberAnimation { duration: Estilo.t(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+        readonly property bool abiertaAbajo: lanz.resultados.length > 0 || lanz.enInicio
+        readonly property real altoFiltros: lanz.pildorasFiltro.length && !lanz.enInicio ? 40 : 0
+        readonly property real altoCuerpo: lanz.enInicio ? inicio.implicitHeight : Math.max(lista.implicitHeight, lanz.conVista ? detalle.implicitHeight : 0)
+        height: 54 + (abiertaAbajo ? altoFiltros + altoCuerpo + 10 : 0)
         // Crece con rebote; al encogerse no rebota (se pasaria por debajo de su alto y se veria roto).
         Behavior on height {
             id: animAlto
@@ -301,7 +444,7 @@ PanelWindow {
         clip: true
         opacity: Math.min(1, lanz.mostrar * 1.6)
         transform: [
-            Scale { origin.x: 300; origin.y: 27; xScale: 0.9 + 0.1 * lanz.mostrar; yScale: 0.9 + 0.1 * lanz.mostrar },
+            Scale { origin.x: pildora.width / 2; origin.y: 27; xScale: 0.9 + 0.1 * lanz.mostrar; yScale: 0.9 + 0.1 * lanz.mostrar },
             Translate { y: (1 - lanz.mostrar) * -14 }
         ]
         MouseArea { anchors.fill: parent; onClicked: buscador.forceActiveFocus() }
@@ -351,12 +494,7 @@ PanelWindow {
                 font { family: Estilo.letra; pixelSize: 17; letterSpacing: -0.2 }
                 clip: true
                 onTextChanged: { lanz.consulta = text; lanz.confirmar = ""; lanz.elegido = 0; esperaArchivos.restart(); }
-                Keys.onEscapePressed: lanz.cerrar()
-                Keys.onDownPressed: lanz.elegido = Math.min(lanz.elegido + 1, lanz.resultados.length - 1)
-                Keys.onUpPressed: lanz.elegido = Math.max(lanz.elegido - 1, 0)
-                Keys.onTabPressed: lanz.elegido = (lanz.elegido + 1) % Math.max(1, lanz.resultados.length)
-                Keys.onReturnPressed: lanz.activar(lanz.resultados[lanz.elegido])
-                Keys.onEnterPressed: lanz.activar(lanz.resultados[lanz.elegido])
+                Keys.onPressed: e => lanz.tecla(e)
                 Texto {
                     visible: !buscador.text
                     text: "Buscar apps, archivos, acciones…"
@@ -371,11 +509,49 @@ PanelWindow {
                 text: "Esc"; color: Estilo.texto3; font.pixelSize: 11
             }
         }
+        // Filtros por tipo: Todo · Ajustes · Apps · Archivos · Emojis (solo los que tienen algo).
+        Row {
+            x: 16; y: 54; height: 34
+            spacing: 6
+            visible: pildora.altoFiltros > 0
+            Repeater {
+                model: lanz.pildorasFiltro
+                delegate: Rectangle {
+                    id: pf
+                    required property var modelData
+                    readonly property bool activa: lanz.filtroVivo === modelData[0]
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: filaPf.implicitWidth + 22; height: 28; radius: 14
+                    color: activa ? Estilo.texto : zPf.containsMouse ? Estilo.realce : Estilo.tarjeta
+                    Behavior on color { ColorAnimation { duration: Estilo.t(160) } }
+                    Row {
+                        id: filaPf
+                        anchors.centerIn: parent; spacing: 5
+                        Texto { text: pf.modelData[1]; font.pixelSize: 12; color: pf.activa ? Estilo.fondo : Estilo.texto2 }
+                        Texto {
+                            visible: pf.modelData[0] !== "todo"
+                            text: lanz.conteos[pf.modelData[0]] || 0
+                            font { pixelSize: 12; family: Estilo.fuenteMono }
+                            color: pf.activa ? Qt.alpha(Estilo.fondo, 0.6) : Estilo.texto3
+                        }
+                    }
+                    MouseArea { id: zPf; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { lanz.filtro = pf.modelData[0]; lanz.elegido = 0; buscador.forceActiveFocus(); } }
+                }
+            }
+        }
         Rectangle {   // linea entre la busqueda y los resultados
-            x: 16; y: 54; width: parent.width - 32; height: 1
+            x: 16; y: 54 + pildora.altoFiltros; width: parent.width - 32; height: 1
             color: Estilo.linea
             opacity: pildora.abiertaAbajo ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
+        }
+
+        // ---- Inicio: lo que se ve al abrir sin escribir ----
+        LanzadorInicio {
+            id: inicio
+            lz: lanz
+            x: 6; y: 60; width: parent.width - 12
+            visible: lanz.enInicio
         }
 
         // ---- Los resultados ----
@@ -383,18 +559,48 @@ PanelWindow {
         // solo cambian de contenido, y solo las nuevas entran con su animacion.
         Column {
             id: lista
-            x: 6; y: 60; width: parent.width - 12
+            x: 6; y: 60 + pildora.altoFiltros
+            width: (lanz.conVista ? 380 : parent.width) - 12
             spacing: 2
+            visible: !lanz.enInicio
+            // Panel: el mejor resultado con sus controles; el resto debajo, bajo "TAMBIÉN".
+            LanzadorPanel {
+                visible: lanz.conPanel
+                lz: lanz
+                datos: lanz.conPanel ? lanz.resultados[0] : null
+                marcada: lanz.elegido === 0
+                width: parent.width
+            }
+            Texto {
+                visible: lanz.conPanel && lanz.resultados.length > 1
+                leftPadding: 10; topPadding: 12; bottomPadding: 6
+                text: "TAMBIÉN"; color: Estilo.texto3
+                font { pixelSize: 11; weight: Font.DemiBold; letterSpacing: 0.8 }
+            }
             Repeater {
                 model: lanz.resultados.length
                 delegate: Tarjeta {
                     required property int index
+                    visible: !(lanz.conPanel && index === 0)
                     datos: lanz.resultados[index] || null
-                    grande: index === 0
+                    grande: index === 0 && !lanz.conVista
                     marcada: index === lanz.elegido
                     orden: index
                 }
             }
+        }
+        // Con vista previa: el detalle de la fila elegida, a la derecha.
+        Rectangle {
+            visible: lanz.conVista
+            x: 380; y: 54 + pildora.altoFiltros; width: 1; height: pildora.altoCuerpo + 16
+            color: Estilo.linea
+        }
+        LanzadorVista {
+            id: detalle
+            lz: lanz
+            visible: lanz.conVista
+            datos: lanz.conVista ? lanz.resultados[lanz.elegido] || null : null
+            x: 381; y: 54 + pildora.altoFiltros; width: parent.width - 381
         }
     }
 

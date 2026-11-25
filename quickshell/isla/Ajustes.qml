@@ -422,6 +422,8 @@ PanelWindow {
                 { id: "esquinas", texto: "Botones de arriba", icono: "grid_view", tono: "#625890", archivo: "botones" },
                 { id: "dock", texto: "Dock", icono: "dock_to_bottom", tono: "#3a7564", archivo: "dock" },
                 { id: "barra", texto: "Barra lateral", icono: "view_sidebar", tono: "#806a3e", archivo: "barra" },
+                { id: "lanzador", texto: "Lanzador", icono: "search", tono: "#5a5dc0", archivo: "lanzador",
+                  claves: "buscador buscar super d apps inicio recientes vista previa panel filtros" },
                 { cab: "Sistema" },
                 { id: "notificaciones", texto: "Notificaciones", icono: "notifications", tono: "#94504c", archivo: "notif" },
                 { id: "asistente", texto: "Gota", icono: "water_drop", tono: "#467f52", archivo: "gota" },
@@ -2979,6 +2981,87 @@ PanelWindow {
                 }
             }
 
+            // ---------------- Lanzador ----------------
+            Pagina {
+                id: paginaLanzador
+                anchors.fill: parent
+                clave: "lanzador"; activa: ventana.seccion === clave
+                readonly property var secc: Object.assign({ recientes: true, rapidos: true, copiado: true, atajos: true }, Estilo.valor("lanzadorInicioSecciones"))
+                function ponerSecc(k, v) { const s = Object.assign({}, secc); s[k] = v; Estilo.poner("lanzadorInicioSecciones", s); }
+                readonly property var combo: (ventana.atajos.lanzador || "Mod+D").replace(/^Mod\b/, "Super").split("+")
+                Desplazable {
+                    EncabezadoParte { grupo: "Partes de Menisco"; titulo: "Lanzador"; descripcion: "El buscador de " + paginaLanzador.combo.join("+") + ": apps, archivos, acciones, emojis y cuentas. Elige qué ves al abrirlo y cómo salen los resultados." }
+                    Item { width: 1; height: 18 }
+                    // Vista previa: el lanzador al abrirlo y al escribir, con los estilos elegidos.
+                    Escenario {
+                        height: filaMuestras.height + 64
+                        Row {
+                            id: filaMuestras
+                            anchors.centerIn: parent
+                            spacing: 28
+                            Repeater {
+                                model: [["Al abrir", Estilo.valor("lanzadorInicio"), false], ["Al escribir", Estilo.valor("lanzadorResultados"), Estilo.valor("lanzadorFiltros")]]
+                                Column {
+                                    required property var modelData
+                                    spacing: 10
+                                    Texto { text: modelData[0]; color: Estilo.texto2; font.pixelSize: 12 }
+                                    LanzadorMuestra { estilo: modelData[1]; filtros: modelData[2] }
+                                }
+                            }
+                        }
+                    }
+                    Item { width: 1; height: 8 }
+                    TablaAjustes {
+                        FilaEstilos {
+                            numero: 1; titulo: "Al abrir"; que: "Lo que ves antes de escribir"
+                            clave: "lanzadorInicio"; opciones: [["barra", "Solo la barra"], ["inicio", "Inicio"]]
+                        }
+                        FilaEstilos {
+                            numero: 2; titulo: "Resultados"; que: "Cómo salen al escribir"
+                            clave: "lanzadorResultados"; opciones: [["lista", "Lista"], ["vista", "Con vista previa"], ["panel", "Panel"]]
+                        }
+                        FilaTabla {
+                            numero: 3; titulo: "Filtros por tipo"; que: "Píldoras Todo · Ajustes · Apps · Archivos · Emojis; Ctrl+Tab cambia"
+                            Llave { encendido: Estilo.valor("lanzadorFiltros"); onCambiar: v => Estilo.poner("lanzadorFiltros", v) }
+                        }
+                        FilaTabla {
+                            numero: 4; titulo: "Succionarse al abrir el lanzador"; que: "La Gota de la isla se mete en la búsqueda"
+                            Llave { encendido: Estilo.valor("succion"); onCambiar: v => Estilo.poner("succion", v) }
+                        }
+                        FilaTabla {
+                            numero: 5; titulo: "Atajo"; que: "Lo cambias en Atajos"
+                            Rectangle {
+                                width: textoAtajoL.implicitWidth + 28; height: 32; radius: 10
+                                color: zAtajoL.containsMouse ? Estilo.realce : Estilo.tarjeta
+                                border.width: 1; border.color: Estilo.borde
+                                Texto { id: textoAtajoL; anchors.centerIn: parent; text: paginaLanzador.combo.join(" + "); font { family: Estilo.fuenteMono; pixelSize: 13 } }
+                                MouseArea { id: zAtajoL; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ventana.irA("atajos", null) }
+                            }
+                        }
+                    }
+                    Item { width: 1; height: 18 }
+                    Avanzado {
+                        FilaAvanzada {
+                            titulo: "Qué se ve en el inicio"
+                            resumen: Estilo.valor("lanzadorInicio") !== "inicio" ? "Solo con «Al abrir: Inicio»"
+                                : [["recientes", "recientes"], ["rapidos", "ajustes rápidos"], ["copiado", "último copiado"], ["atajos", "atajos"]]
+                                    .filter(c => paginaLanzador.secc[c[0]]).map(c => c[1]).join(", ").replace(/^./, c => c.toUpperCase()) || "Nada, solo la barra"
+                            Repeater {
+                                model: [["recientes", "Recientes", "Las 6 apps que abriste por última vez"], ["rapidos", "Ajustes rápidos", "Bluetooth, Wi-Fi, No molestar y Modo café"],
+                                        ["copiado", "Último copiado", "Lo último del portapapeles; un clic lo vuelve a copiar"], ["atajos", "Línea de atajos", ": emojis · 2+2 calcular · timer 5"]]
+                                FilaTabla {
+                                    required property var modelData
+                                    sinNumero: true; titulo: modelData[1]; que: modelData[2]
+                                    atenuada: Estilo.valor("lanzadorInicio") !== "inicio"
+                                    Llave { encendido: paginaLanzador.secc[modelData[0]]; onCambiar: v => paginaLanzador.ponerSecc(modelData[0], v) }
+                                }
+                            }
+                        }
+                    }
+                    Item { width: 1; height: 16 }
+                }
+            }
+
             // ---------------- Liquid glass ----------------
             Pagina {
                 anchors.fill: parent
@@ -3931,6 +4014,55 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
             id: ladoFt
             anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
             width: childrenRect.width; height: childrenRect.height
+        }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Estilo.linea }
+    }
+    // Fila de la tabla cuyo control son tarjetas con miniatura (estilos del lanzador). La elegida
+    // lleva el borde de acento de 1.5 px y un fondo apenas mas claro.
+    component FilaEstilos: Item {
+        id: fe
+        property int numero
+        property string titulo
+        property string que
+        property string clave
+        property var opciones: []       // [[valor, nombre], ...]
+        function destello() {}
+        width: parent ? parent.width : 0; height: 176
+        Text { x: 8; y: 22; text: String(fe.numero).padStart(2, "0"); color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 13 } }
+        Column {
+            x: 62; y: 20; width: parent.width * 0.3 - 72; spacing: 4
+            Texto { width: parent.width; wrapMode: Text.WordWrap; text: fe.titulo; font { pixelSize: 15; weight: Font.DemiBold } }
+            Texto { width: parent.width; wrapMode: Text.WordWrap; text: fe.que; color: Estilo.texto2; font.pixelSize: 14 }
+        }
+        Row {
+            x: parent.width * 0.3; y: 14
+            spacing: 10
+            Repeater {
+                model: fe.opciones
+                delegate: Rectangle {
+                    id: te
+                    required property var modelData
+                    readonly property bool elegida: Estilo.valor(fe.clave) === modelData[0]
+                    width: 150; height: 148; radius: 14
+                    color: elegida ? Qt.tint(Estilo.tarjeta, Qt.alpha(Estilo.texto, 0.05)) : zTe.containsMouse ? Estilo.realce : Estilo.tarjeta
+                    border.width: elegida ? 1.5 : 1; border.color: elegida ? Estilo.acento : Estilo.borde
+                    Behavior on color { ColorAnimation { duration: Estilo.t(160) } }
+                    scale: zTe.pressed ? 0.97 : 1
+                    Behavior on scale { NumberAnimation { duration: Estilo.t(zTe.pressed ? 80 : 320); easing.type: zTe.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
+                    ClippingRectangle {
+                        x: 8; y: 8; width: parent.width - 16; height: 104; radius: 10
+                        color: Estilo.hundido
+                        LanzadorMuestra {
+                            id: mini
+                            estilo: te.modelData[0]
+                            anchors.centerIn: parent
+                            scale: Math.min((parent.width - 12) / width, (parent.height - 12) / height)
+                        }
+                    }
+                    Texto { x: 12; anchors { bottom: parent.bottom; bottomMargin: 11 } text: te.modelData[1]; font { pixelSize: 13; weight: te.elegida ? Font.DemiBold : Font.Normal } color: te.elegida ? Estilo.texto : Estilo.texto2 }
+                    MouseArea { id: zTe; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Estilo.poner(fe.clave, te.modelData[0]) }
+                }
+            }
         }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Estilo.linea }
     }

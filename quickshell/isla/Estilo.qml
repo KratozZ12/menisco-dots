@@ -51,6 +51,10 @@ Singleton {
         gotas: [{ nombre: "Gota", forma: "esfera", color: "#0b0b0c", cambia: true }], gotaActiva: 0,
         botSub: "Pregúntame",
         botLuz: true, botChispas: true, botEnPaginas: true, succion: true,
+        // Lanzador: que se ve al abrir (barra | inicio), sus secciones, como salen los resultados
+        // (lista | vista | panel) y las pildoras de filtro por tipo.
+        lanzadorInicio: "barra", lanzadorInicioSecciones: { recientes: true, rapidos: true, copiado: true, atajos: true },
+        lanzadorResultados: "lista", lanzadorFiltros: false,
         vidrio: { refraccion: 70, aberracion: 95, desenfoque: 20, brillo: 35, dock: true, ventanas: true, notificaciones: false },
         barra: { lado: "derecha", altura: "centro", ancho: 372, boton: true, borde: false, clicFuera: true,
                  secciones: [{ id: "rapidos", ver: true }, { id: "niveles", ver: true }, { id: "equipo", ver: true }, { id: "calendario", ver: true },

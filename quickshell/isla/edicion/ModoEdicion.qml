@@ -100,22 +100,49 @@ PanelWindow {
         return DesktopEntries.applications.values.find(e => e.id === a.escritorio) ?? DesktopEntries.heuristicLookup(a.ventana);
     }
     function iconoDe(e, respaldo) { return Quickshell.iconPath(e ? e.icon : respaldo, "application-x-executable"); }
+    // dock.json lleva apps y carpetas en la misma lista; el dock las muestra en dos grupos.
+    readonly property var apps: lista.filter(a => !a.carpeta)
+    readonly property var carpetas: lista.filter(a => !!a.carpeta)
+    function grupo(g) { return g === "carpetas" ? carpetas : apps; }
+    function juntar(g, l) { return g === "carpetas" ? apps.concat(l) : l.concat(carpetas); }
+    function iconoCarpeta(c) { return Quickshell.iconPath(c.icono || "folder", "folder"); }
     // Fijar desde el selector: el id del .desktop y la clase de sus ventanas (StartupWMClass).
-    function fijada(e) { return lista.some(a => a.escritorio === e.id); }
-    function fijarAlFinal(e) { if (!fijada(e)) cambiar(lista.concat([{ escritorio: e.id, ventana: e.startupClass || e.id }])); }
+    function fijada(e) { return apps.some(a => a.escritorio === e.id); }
+    function fijarAlFinal(e) { if (!fijada(e)) cambiar(juntar("apps", apps.concat([{ escritorio: e.id, ventana: e.startupClass || e.id }]))); }
+    function carpetaPuesta(c) { return carpetas.some(a => a.carpeta === c.carpeta); }
+    function ponerCarpeta(c) { if (!carpetaPuesta(c)) cambiar(juntar("carpetas", carpetas.concat([c]))); }
+    // Carpetas que ofrece el selector: las de usuario (xdg-user-dir) y la personal.
+    property var carpetasDisponibles: []
+    Process {
+        running: true
+        command: ["sh", "-c", "for d in DOWNLOAD DOCUMENTS PICTURES MUSIC VIDEOS DESKTOP; do printf '%s\\t%s\\n' $d \"$(xdg-user-dir $d)\"; done"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const iconos = { DOWNLOAD: "folder-download", DOCUMENTS: "folder-documents", PICTURES: "folder-pictures", MUSIC: "folder-music", VIDEOS: "folder-videos", DESKTOP: "user-desktop" };
+                const casa = Quickshell.env("HOME"), l = [];
+                for (const fila of text.trim().split("\n")) {
+                    const [k, ruta] = fila.split("\t");
+                    if (ruta && ruta !== casa) l.push({ carpeta: ruta, nombre: ruta.split("/").pop(), icono: iconos[k] });
+                }
+                l.push({ carpeta: casa, nombre: "Carpeta personal", icono: "user-home" });
+                ed.carpetasDisponibles = l;
+            }
+        }
+    }
 
     // ---- Seleccion ----
     property string seleccion: ""      // "" | "dock"
     function elegirDock() { seleccion = "dock"; selector.pestana = "dock"; }
 
-    // ---- Arrastre (iconos del dock y chips del selector) ----
-    // origen: indice en la lista (-1 = viene del selector). destino: hueco del dock bajo el cursor
-    // (-1 = fuera del dock: soltar un icono del dock ahi lo quita).
-    property var arrastre: null        // { origen, entrada: { escritorio, ventana }, icono }
+    // ---- Arrastre (iconos del dock y piezas del selector) ----
+    // grupo: "apps" o "carpetas" (cada cual solo entra en su grupo del dock). origen: indice en
+    // ese grupo (-1 = viene del selector). destino: hueco del grupo bajo el cursor (-1 = fuera del
+    // dock: soltar ahi un icono del dock lo quita).
+    property var arrastre: null        // { grupo, origen, entrada, icono }
     property point punto: Qt.point(0, 0)
     property int destino: -1
-    function empezar(origen, entrada, icono, p) {
-        arrastre = { origen: origen, entrada: entrada, icono: icono };
+    function empezar(g, origen, entrada, icono, p) {
+        arrastre = { grupo: g, origen: origen, entrada: entrada, icono: icono };
         punto = p;
         destino = huecoEn(p);
         if (origen >= 0) elegirDock();
@@ -125,29 +152,41 @@ PanelWindow {
         const a = arrastre, d = destino;
         arrastre = null; destino = -1;
         if (!a) return;
-        const l = lista.slice();
+        const l = grupo(a.grupo).slice();
         if (a.origen >= 0) {
             l.splice(a.origen, 1);
             if (d >= 0) l.splice(d, 0, a.entrada);
         } else {
             if (d < 0) return;
             let dd = d;
-            const j = l.findIndex(x => x.escritorio === a.entrada.escritorio);
+            const j = l.findIndex(x => a.grupo === "carpetas" ? x.carpeta === a.entrada.carpeta : x.escritorio === a.entrada.escritorio);
             if (j >= 0) { l.splice(j, 1); if (j < dd) dd--; }
             l.splice(dd, 0, a.entrada);
         }
-        cambiar(l);
+        cambiar(juntar(a.grupo, l));
     }
-    // Hueco del dock bajo el punto p (coordenadas de la ventana), o -1 fuera del dock.
+    // Hueco del grupo bajo el punto p (coordenadas de la ventana), o -1 fuera del dock.
     readonly property int pasoIcono: dock.icono + 10
     function huecoEn(p) {
-        const q = filaFijadas.mapFromItem(raizEd, p.x, p.y);
         const margen = 40;   // en px reales del dock (ya dentro de la escala)
-        if (q.y < -dock.relleno - margen || q.y > dock.icono + dock.relleno + margen) return -1;
         const c = cuerpo.mapFromItem(raizEd, p.x, p.y);
-        if (c.x < -margen || c.x > cuerpo.width + margen) return -1;
-        const n = lista.length - (arrastre && arrastre.origen >= 0 ? 1 : 0);
+        if (c.x < -margen || c.x > cuerpo.width + margen || c.y < -margen || c.y > cuerpo.height + margen) return -1;
+        const g = arrastre ? arrastre.grupo : "apps";
+        const q = (g === "carpetas" ? filaCarpetas : filaFijadas).mapFromItem(raizEd, p.x, p.y);
+        const n = grupo(g).length - (arrastre && arrastre.origen >= 0 ? 1 : 0);
         return Math.max(0, Math.min(n, Math.round(q.x / pasoIcono)));
+    }
+    // Posicion de un icono del grupo g mientras se arrastra: se salta el levantado y abre el hueco.
+    function huecoDe(g, i) {
+        const a = arrastre && arrastre.grupo === g ? arrastre : null;
+        let h = i - (a && a.origen >= 0 && i > a.origen ? 1 : 0);
+        if (a && destino >= 0 && h >= destino) h++;
+        return h;
+    }
+    function anchoGrupo(g) {
+        const a = arrastre && arrastre.grupo === g ? arrastre : null;
+        const n = grupo(g).length - (a && a.origen >= 0 ? 1 : 0) + (a && destino >= 0 ? 1 : 0);
+        return Math.max(0, n * pasoIcono - 10);
     }
 
     Item {
@@ -375,22 +414,17 @@ PanelWindow {
                     // Fijadas: cada una en su hueco; durante un arrastre se abre el hueco de destino.
                     Item {
                         id: filaFijadas
-                        readonly property int n: ed.lista.length - (ed.arrastre && ed.arrastre.origen >= 0 ? 1 : 0) + (ed.destino >= 0 ? 1 : 0)
-                        width: Math.max(0, n * ed.pasoIcono - 10); height: dock.icono
+                        width: ed.anchoGrupo("apps"); height: dock.icono
+                        Behavior on width { NumberAnimation { duration: Estilo.t(180); easing.type: Easing.OutCubic } }
                         Repeater {
-                            model: ed.lista
+                            model: ed.apps
                             delegate: Item {
                                 id: ic
                                 required property var modelData
                                 required property int index
                                 readonly property var entrada: ed.entradaDe(modelData)
-                                readonly property bool levantado: !!ed.arrastre && ed.arrastre.origen === index
-                                readonly property int hueco: {
-                                    let h = index - (ed.arrastre && ed.arrastre.origen >= 0 && index > ed.arrastre.origen ? 1 : 0);
-                                    if (ed.destino >= 0 && h >= ed.destino) h++;
-                                    return h;
-                                }
-                                x: hueco * ed.pasoIcono
+                                readonly property bool levantado: !!ed.arrastre && ed.arrastre.grupo === "apps" && ed.arrastre.origen === index
+                                x: ed.huecoDe("apps", index) * ed.pasoIcono
                                 Behavior on x { NumberAnimation { duration: Estilo.t(180); easing.type: Easing.OutCubic } }
                                 width: dock.icono; height: dock.icono
                                 opacity: levantado ? 0 : 1
@@ -402,7 +436,7 @@ PanelWindow {
                                 Arrastrable {
                                     anchors.fill: parent
                                     onTocado: ed.elegirDock()
-                                    onEmpezado: p => ed.empezar(ic.index, ic.modelData, ed.iconoDe(ic.entrada, ic.modelData.ventana), p)
+                                    onEmpezado: p => ed.empezar("apps", ic.index, ic.modelData, ed.iconoDe(ic.entrada, ic.modelData.ventana), p)
                                 }
                             }
                         }
@@ -418,12 +452,37 @@ PanelWindow {
                         }
                     }
                     Separador {}
-                    Rectangle {   // boton de todas las apps, como el real
-                        width: dock.icono; height: dock.icono; radius: dock.radioIcono
-                        color: Qt.rgba(1, 1, 1, 0.12)
-                        Simbolo { anchors.centerIn: parent; text: "apps"; color: "#ffffff"; font.pixelSize: Math.round(dock.icono * 0.55) }
+                    // Carpetas, junto al lanzador (como en el dock real).
+                    Item {
+                        id: filaCarpetas
+                        visible: width > 0
+                        width: ed.anchoGrupo("carpetas"); height: dock.icono
+                        Behavior on width { NumberAnimation { duration: Estilo.t(180); easing.type: Easing.OutCubic } }
+                        Repeater {
+                            model: ed.carpetas
+                            delegate: Item {
+                                id: ca
+                                required property var modelData
+                                required property int index
+                                readonly property bool levantado: !!ed.arrastre && ed.arrastre.grupo === "carpetas" && ed.arrastre.origen === index
+                                x: ed.huecoDe("carpetas", index) * ed.pasoIcono
+                                Behavior on x { NumberAnimation { duration: Estilo.t(180); easing.type: Easing.OutCubic } }
+                                width: dock.icono; height: dock.icono
+                                opacity: levantado ? 0 : 1
+                                Image {
+                                    anchors.fill: parent
+                                    source: ed.iconoCarpeta(ca.modelData)
+                                    sourceSize: Qt.size(dock.icono * 1.25, dock.icono * 1.25); smooth: true; mipmap: true
+                                }
+                                Arrastrable {
+                                    anchors.fill: parent
+                                    onTocado: ed.elegirDock()
+                                    onEmpezado: p => ed.empezar("carpetas", ca.index, ca.modelData, ed.iconoCarpeta(ca.modelData), p)
+                                }
+                            }
+                        }
                     }
-                    // "+" punteado: solo en este modo; abre la pestaña Dock.
+                    // "+" punteado: solo en este modo, tras las carpetas; abre la pestaña Dock.
                     Item {
                         width: dock.icono; height: dock.icono
                         Shape {
@@ -438,6 +497,11 @@ PanelWindow {
                         }
                         Simbolo { anchors.centerIn: parent; text: "add"; color: Estilo.texto; font.pixelSize: Math.round(dock.icono * 0.45) }
                         MouseArea { id: zMas; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ed.elegirDock() }
+                    }
+                    Rectangle {   // boton de todas las apps, como el real
+                        width: dock.icono; height: dock.icono; radius: dock.radioIcono
+                        color: Qt.rgba(1, 1, 1, 0.12)
+                        Simbolo { anchors.centerIn: parent; text: "apps"; color: "#ffffff"; font.pixelSize: Math.round(dock.icono * 0.55) }
                     }
                 }
             }

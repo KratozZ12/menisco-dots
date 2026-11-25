@@ -77,7 +77,7 @@ PanelWindow {
         path: Estilo.carpeta + "/dock.json"
         watchChanges: true
         onFileChanged: reload()
-        onLoaded: { try { const l = JSON.parse(text()).map(a => a.escritorio); if (l.length) ventana.iconosDock = l; } catch (e) {} }
+        onLoaded: { try { const l = JSON.parse(text()).filter(a => !a.carpeta).map(a => a.escritorio); if (l.length) ventana.iconosDock = l; } catch (e) {} }
     }
     function iconoApp(id) {
         const e = DesktopEntries.applications.values.find(d => d.id === id);

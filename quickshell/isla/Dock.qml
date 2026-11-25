@@ -38,18 +38,22 @@ PanelWindow {
         { escritorio: "claude-desktop-unofficial", ventana: "com.anthropic.Claude" },
         { escritorio: "org.gnome.Nautilus", ventana: "org.gnome.Nautilus" }
     ]
-    property var ancladas: porDefecto
+    // dock.json guarda apps ({ escritorio, ventana }) y carpetas ({ carpeta, nombre, icono }),
+    // estas ultimas puestas desde el modo edicion; van junto al boton del lanzador.
+    property var crudo: porDefecto
+    readonly property var ancladas: crudo.filter(a => !a.carpeta)
+    readonly property var carpetas: crudo.filter(a => !!a.carpeta)
 
     FileView {
         id: guardado
         path: Quickshell.env("HOME") + "/.config/quickshell/isla/dock.json"
         watchChanges: true              // si no existe todavia, lo lee en cuanto aparezca
         onFileChanged: reload()
-        onLoaded: { try { dock.ancladas = JSON.parse(text()); } catch (e) {} }
+        onLoaded: { try { dock.crudo = JSON.parse(text()); } catch (e) {} }
     }
-    function guardar(lista) {
-        ancladas = lista;
-        guardado.setText(JSON.stringify(lista, null, 2));
+    function guardar(lista) {           // lista = las apps; las carpetas se conservan
+        crudo = lista.concat(carpetas);
+        guardado.setText(JSON.stringify(crudo, null, 2));
     }
     function anclar(clave, escritorio) {
         if (ancladas.some(a => a.ventana === clave)) return;
@@ -350,6 +354,39 @@ PanelWindow {
             }
 
             Separador {}
+
+            // Carpetas (se ponen en el modo edicion): un clic la abre; junto al lanzador.
+            Repeater {
+                model: dock.carpetas
+                delegate: Item {
+                    id: carp
+                    required property var modelData
+                    readonly property string nombre: modelData.nombre || modelData.carpeta.split("/").pop()
+                    width: dock.icono; height: dock.icono
+                    Image {
+                        id: imagenCarp
+                        anchors.fill: parent
+                        source: Quickshell.iconPath(carp.modelData.icono || "folder", "folder")
+                        sourceSize: Qt.size(Math.round(dock.icono * 1.25), Math.round(dock.icono * 1.25))
+                        smooth: true; mipmap: true
+                        transformOrigin: Item.Bottom
+                        readonly property bool crece: zCarp.containsMouse && dock.aumento
+                        scale: (crece ? 1.16 : 1) * (zCarp.pressed ? 0.92 : 1)
+                        Behavior on scale { NumberAnimation { duration: dock.anim(180); easing.type: Easing.OutCubic } }
+                        transform: Translate { y: imagenCarp.crece ? -6 : 0; Behavior on y { NumberAnimation { duration: dock.anim(180); easing.type: Easing.OutCubic } } }
+                    }
+                    MouseArea {
+                        id: zCarp
+                        anchors { fill: parent; topMargin: imagenCarp.crece ? -dock.aire : 0 }
+                        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onContainsMouseChanged: {
+                            if (containsMouse && Estilo.valor("dockNombre")) etiqueta.mostrar(carp);
+                            else if (etiqueta.app === carp) etiqueta.ocultar();
+                        }
+                        onClicked: Quickshell.execDetached(["xdg-open", carp.modelData.carpeta])
+                    }
+                }
+            }
 
             // Todas las apps (lo mismo que Super+D): no crece; se aclara al pasar el cursor.
             Rectangle {

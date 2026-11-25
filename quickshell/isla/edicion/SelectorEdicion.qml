@@ -63,72 +63,155 @@ Rectangle {
         text: "Pronto"; color: Estilo.texto3; font.pixelSize: 15
     }
 
-    // ---- Dock: apps instaladas ----
+    // ---- Dock: a la izquierda las apps (solo iconos; el nombre al pasar el cursor), a la derecha
+    // las carpetas. Se arrastran al dock; tocar una la pone al final de su grupo.
     Texto {
-        id: pista
         visible: sel.pestana === "dock"
         x: 18; y: 62
-        text: "Arrastra apps al dock. Para ordenarlas, arrástralas dentro del dock. Arrastra un icono fuera del dock para quitarlo."
+        text: "Arrastra apps y carpetas al dock. Para ordenarlas, arrástralas dentro del dock; fuera del dock, se quitan."
         color: Estilo.texto2; font.pixelSize: 12
     }
-    Flickable {
+    readonly property real anchoApps: Math.round((width - 36 - 14) * 0.64)
+    Rectangle {
+        id: cajaApps
         visible: sel.pestana === "dock"
-        x: 18; y: 86; width: parent.width - 36; height: parent.height - y - 14
-        contentHeight: fichas.height
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        interactive: false            // se mueve con la rueda; arrastrar es para las fichas
-        WheelHandler { onWheel: e => { const f = parent; f.contentY = Math.max(0, Math.min(f.contentHeight - f.height, f.contentY - e.angleDelta.y)); } }
-        Flow {
-            id: fichas
-            width: parent.width
-            spacing: 8
-            Repeater {
-                model: {
-                    if (!sel.ed.abierta) return [];     // sin cargar iconos mientras el modo esta cerrado
-                    const q = busca.text.trim().toLowerCase(), vistos = {};
-                    return DesktopEntries.applications.values
-                        .filter(e => !e.noDisplay && !vistos[e.id] && (vistos[e.id] = true) && (!q || e.name.toLowerCase().includes(q)))
-                        .sort((a, b) => a.name.localeCompare(b.name));
-                }
-                delegate: Rectangle {
-                    id: ficha
-                    required property var modelData
-                    readonly property bool fijada: sel.ed.fijada(modelData)
-                    readonly property string icono: Quickshell.iconPath(modelData.icon, "application-x-executable")
-                    width: filaF.width + 24; height: 32; radius: 16
-                    color: zF.containsMouse ? Estilo.realce : Estilo.tarjeta
-                    border.width: 1; border.color: Estilo.borde
-                    opacity: fijada ? 0.45 : 1
-                    Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
-                    Row {
-                        id: filaF
-                        anchors.centerIn: parent; spacing: 8
-                        Image { width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter; source: ficha.icono; sourceSize: Qt.size(36, 36) }
-                        Texto { text: ficha.modelData.name; anchors.verticalCenter: parent.verticalCenter }
+        x: 18; y: 86; width: sel.anchoApps; height: parent.height - y - 16
+        radius: 14; color: Estilo.fondo; border.width: 1; border.color: Estilo.borde
+        Flickable {
+            id: deslizaApps
+            anchors { fill: parent; margins: 10 }
+            contentHeight: rejilla.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: false            // se mueve con la rueda; arrastrar es para los iconos
+            WheelHandler { onWheel: e => { const f = deslizaApps; f.contentY = Math.max(0, Math.min(f.contentHeight - f.height, f.contentY - e.angleDelta.y)); } }
+            Grid {
+                id: rejilla
+                readonly property int celda: 52
+                columns: Math.max(1, Math.floor((deslizaApps.width + 4) / (celda + 4)))
+                spacing: 4
+                Repeater {
+                    model: {
+                        if (!sel.ed.abierta) return [];     // sin cargar iconos mientras el modo esta cerrado
+                        const q = busca.text.trim().toLowerCase(), vistos = {};
+                        return DesktopEntries.applications.values
+                            .filter(e => !e.noDisplay && !vistos[e.id] && (vistos[e.id] = true) && (!q || e.name.toLowerCase().includes(q)))
+                            .sort((a, b) => a.name.localeCompare(b.name));
                     }
-                    MouseArea {
-                        id: zF
-                        anchors.fill: parent; hoverEnabled: true
-                        cursorShape: arrastrando ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                        preventStealing: true
-                        property point inicio
-                        property bool arrastrando: false
-                        onPressed: m => { inicio = Qt.point(m.x, m.y); arrastrando = false; }
-                        onPositionChanged: m => {
-                            if (!pressed) return;
-                            const p = mapToItem(sel.parent, m.x, m.y);
-                            if (!arrastrando && Math.hypot(m.x - inicio.x, m.y - inicio.y) > 6) {
-                                arrastrando = true;
-                                sel.ed.empezar(-1, { escritorio: ficha.modelData.id, ventana: ficha.modelData.startupClass || ficha.modelData.id }, ficha.icono, p);
-                            } else if (arrastrando) sel.ed.mover(p);
+                    delegate: Rectangle {
+                        id: celdaApp
+                        required property var modelData
+                        readonly property bool fijada: sel.ed.fijada(modelData)
+                        readonly property string icono: Quickshell.iconPath(modelData.icon, "application-x-executable")
+                        width: rejilla.celda; height: rejilla.celda; radius: 12
+                        color: zApp.containsMouse ? Estilo.realce : "transparent"
+                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Image {
+                            anchors.centerIn: parent; width: 40; height: 40
+                            source: celdaApp.icono; sourceSize: Qt.size(80, 80)
+                            opacity: celdaApp.fijada ? 0.35 : 1
                         }
-                        onReleased: { if (arrastrando) sel.ed.soltar(); else sel.ed.fijarAlFinal(ficha.modelData); arrastrando = false; }
-                        onCanceled: { if (arrastrando) { sel.ed.arrastre = null; sel.ed.destino = -1; } arrastrando = false; }
+                        Arrastre {
+                            id: zApp
+                            grupo: "apps"
+                            entrada: ({ escritorio: celdaApp.modelData.id, ventana: celdaApp.modelData.startupClass || celdaApp.modelData.id })
+                            icono: celdaApp.icono
+                            nombre: celdaApp.modelData.name + (celdaApp.fijada ? " · en el dock" : "")
+                            onTocar: sel.ed.fijarAlFinal(celdaApp.modelData)
+                        }
                     }
                 }
             }
         }
+        Texto {
+            visible: rejilla.children.length <= 1 && sel.ed.abierta
+            anchors.centerIn: parent; text: "Ninguna app se llama así"; color: Estilo.texto3
+        }
+    }
+    Rectangle {
+        visible: sel.pestana === "dock"
+        x: 18 + sel.anchoApps + 14; y: 86; width: parent.width - x - 18; height: parent.height - y - 16
+        radius: 14; color: Estilo.fondo; border.width: 1; border.color: Estilo.borde
+        Flickable {
+            id: deslizaCarp
+            anchors { fill: parent; margins: 10 }
+            contentHeight: listaCarp.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: false
+            WheelHandler { onWheel: e => { const f = deslizaCarp; f.contentY = Math.max(0, Math.min(f.contentHeight - f.height, f.contentY - e.angleDelta.y)); } }
+        Column {
+            id: listaCarp
+            width: parent.width
+            spacing: 2
+            Texto { text: "CARPETAS"; color: Estilo.texto3; leftPadding: 6; bottomPadding: 6; font { pixelSize: 11; weight: Font.DemiBold; letterSpacing: 0.8 } }
+            Repeater {
+                model: sel.ed.carpetasDisponibles.filter(c => !busca.text.trim() || c.nombre.toLowerCase().includes(busca.text.trim().toLowerCase()))
+                delegate: Rectangle {
+                    id: filaCarp
+                    required property var modelData
+                    readonly property bool puesta: sel.ed.carpetaPuesta(modelData)
+                    width: parent.width; height: 36; radius: 10
+                    color: zCarp.containsMouse ? Estilo.realce : "transparent"
+                    Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                    opacity: puesta ? 0.45 : 1
+                    Image { id: icoCarp; x: 8; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24; source: sel.ed.iconoCarpeta(filaCarp.modelData); sourceSize: Qt.size(48, 48) }
+                    Texto { anchors { left: icoCarp.right; leftMargin: 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } elide: Text.ElideRight; text: filaCarp.modelData.nombre }
+                    Arrastre {
+                        id: zCarp
+                        grupo: "carpetas"
+                        entrada: filaCarp.modelData
+                        icono: sel.ed.iconoCarpeta(filaCarp.modelData)
+                        onTocar: sel.ed.ponerCarpeta(filaCarp.modelData)
+                    }
+                }
+            }
+        }
+        }
+    }
+    // Nombre de la app bajo el cursor, encima de su icono.
+    Rectangle {
+        id: nombreApp
+        property Item sobre: null
+        property string texto: ""
+        visible: !!sobre && !sel.ed.arrastre
+        readonly property point p: sobre ? sobre.mapToItem(sel, sobre.width / 2, 0) : Qt.point(0, 0)
+        x: Math.max(8, Math.min(sel.width - width - 8, p.x - width / 2)); y: p.y - height - 4
+        width: tNombre.implicitWidth + 18; height: 26; radius: 8
+        color: Estilo.tarjeta; border.width: 1; border.color: Estilo.borde
+        z: 10
+        Texto { id: tNombre; anchors.centerIn: parent; text: nombreApp.texto; font.pixelSize: 12 }
+    }
+
+    // Zona que distingue un toque de un arrastre (6 px). Arrastrando, el icono sigue al cursor.
+    component Arrastre: MouseArea {
+        id: ar
+        property string grupo
+        property var entrada
+        property string icono
+        property string nombre: ""
+        signal tocar()
+        property point inicio
+        property bool arrastrando: false
+        anchors.fill: parent; hoverEnabled: true
+        cursorShape: arrastrando ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        preventStealing: true
+        onContainsMouseChanged: {
+            if (!nombre) return;
+            if (containsMouse) { nombreApp.texto = nombre; nombreApp.sobre = parent; }
+            else if (nombreApp.sobre === parent) nombreApp.sobre = null;
+        }
+        onPressed: m => { inicio = Qt.point(m.x, m.y); arrastrando = false; }
+        onPositionChanged: m => {
+            if (!pressed) return;
+            const p = mapToItem(sel.parent, m.x, m.y);
+            if (!arrastrando && Math.hypot(m.x - inicio.x, m.y - inicio.y) > 6) {
+                arrastrando = true;
+                sel.ed.empezar(grupo, -1, entrada, icono, p);
+            } else if (arrastrando) sel.ed.mover(p);
+        }
+        onReleased: { if (arrastrando) sel.ed.soltar(); else ar.tocar(); arrastrando = false; }
+        onCanceled: { if (arrastrando) { sel.ed.arrastre = null; sel.ed.destino = -1; } arrastrando = false; }
     }
 
     component Texto: Text {

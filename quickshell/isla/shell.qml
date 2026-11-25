@@ -6,6 +6,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Mpris
 import Quickshell.Bluetooth
+import qs.edicion
 
 // Isla dinamica de adorno, pegada al borde de arriba como una muesca del monitor.
 // Abajo esquinas redondeadas; arriba, curvas hacia afuera que la funden con el borde.
@@ -354,6 +355,21 @@ ShellRoot {
     Novedades { id: novedades; raiz: raiz }
     // Clic derecho en el fondo. Para probar: ... ipc call escritorio menu 400 300 | cerrar
     MenuEscritorio { id: menuEscritorio; raiz: raiz }
+    // Modo edicion del escritorio (edicion/): desde el menu del fondo o "ipc call edicion toggle".
+    // En modo juego no se abre.
+    ModoEdicion { id: edicion; raiz: raiz }
+    function abrirEdicion() { lanzadorAbierto = false; barraAbierta = false; edicion.abrir(); }
+    IpcHandler {
+        target: "edicion"
+        function toggle(): void { if (edicion.abierta) edicion.cerrar(); else if (!raiz.modoJuego) raiz.abrirEdicion(); }
+        // Para probar sin raton (mismo camino que arrastrar): mover 0 2, fijar <id .desktop>, quitar 1, deshacer, restablecer
+        function mover(de: int, a: int): void { const l = edicion.lista.slice(); const x = l.splice(de, 1)[0]; if (x) { l.splice(a, 0, x); edicion.cambiar(l); } }
+        function fijar(id: string): void { const e = DesktopEntries.applications.values.find(d => d.id === id); if (e) edicion.fijarAlFinal(e); }
+        function quitar(i: int): void { const l = edicion.lista.slice(); l.splice(i, 1); edicion.cambiar(l); }
+        function deshacer(): void { edicion.deshacer() }
+        function restablecer(): void { edicion.restablecer() }
+        function pestana(p: string): void { edicion.elegirDock(); if (p !== "dock") edicion.seleccion = ""; }
+    }
     VistaGeneral { raiz: raizShell }   // acompana a la vista general de niri
     IpcHandler {
         target: "escritorio"

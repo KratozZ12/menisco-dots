@@ -231,6 +231,30 @@ Scope {
                     }
                 }
 
+                // ---- Editar escritorio (no en modo juego) ----
+                Rectangle {
+                    visible: !m.raiz.modoJuego
+                    width: parent.width; height: 54; radius: 14
+                    color: zonaEditar.containsMouse ? Estilo.realce : Estilo.tarjeta
+                    Behavior on color { ColorAnimation { duration: Estilo.t(120) } }
+                    scale: zonaEditar.pressed ? 0.97 : 1
+                    Behavior on scale { NumberAnimation { duration: Estilo.t(140); easing.type: Easing.OutCubic } }
+                    Rectangle {
+                        id: burbujaEditar
+                        anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                        width: 34; height: 34; radius: 17
+                        color: Estilo.hover
+                        Simbolo { anchors.centerIn: parent; text: "edit"; tam: 18; color: Estilo.acento }
+                    }
+                    Column {
+                        anchors { left: burbujaEditar.right; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                        spacing: 1
+                        Text { text: "Editar escritorio"; color: Estilo.texto; font { family: Estilo.letra; pixelSize: 13; weight: Font.DemiBold; letterSpacing: -0.08 } }
+                        Text { text: "Dock y widgets"; color: Estilo.texto2; font { family: Estilo.letra; pixelSize: 11 } }
+                    }
+                    MouseArea { id: zonaEditar; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { m.abierto = false; m.raiz.abrirEdicion(); } }
+                }
+
                 // ---- Atajos a Ajustes ----
                 Column {
                     width: parent.width; spacing: 6

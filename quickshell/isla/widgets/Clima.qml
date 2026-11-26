@@ -122,6 +122,7 @@ Item {
         Shape {
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
+            visible: cv.width > 10 && cv.height > 10 && cv.trazo !== ""   // sin tamaño, la forma degenerada atasca el hilo de dibujo
             ShapePath {
                 strokeWidth: -1
                 fillGradient: LinearGradient {

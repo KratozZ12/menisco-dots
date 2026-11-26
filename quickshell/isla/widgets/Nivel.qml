@@ -19,6 +19,7 @@ ClippingRectangle {
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
+        visible: n.width > 2 * n.curva + 2 && n.height > 2 * n.curva + 2   // sin tamaño, una forma degenerada atasca el hilo de dibujo
         ShapePath {
             strokeWidth: -1
             fillColor: Qt.alpha(n.tono, 0.13)

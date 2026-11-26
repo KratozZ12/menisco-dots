@@ -38,8 +38,34 @@ Rectangle {
         }
     }
 
+    // ---- Estilo de los widgets (solo en la pestaña Widgets): Menisco · iOS · Material y, segun el
+    // elegido, su sub-opcion. Segmentos: el elegido relleno (es un segmento, no lleva borde de acento).
+    Row {
+        visible: sel.pestana === "widgets"
+        anchors { right: cajaBusca.left; rightMargin: 12 }
+        y: 16; spacing: 8
+        Segmentos {
+            opciones: [["menisco", "Menisco"], ["ios", "iOS"], ["material", "Material"]]
+            elegida: sel.ed.widgetsEstilo.estilo || "menisco"
+            onElegir: c => sel.ed.cambiarEstilo({ estilo: c })
+        }
+        Segmentos {
+            visible: (sel.ed.widgetsEstilo.estilo || "menisco") === "ios"
+            opciones: [["vidrio", "Vidrio"], ["solido", "Sólido"]]
+            elegida: sel.ed.widgetsEstilo.iosMaterial || "vidrio"
+            onElegir: c => sel.ed.cambiarEstilo({ iosMaterial: c })
+        }
+        Segmentos {
+            visible: sel.ed.widgetsEstilo.estilo === "material"
+            opciones: [["fondo", "Del fondo"], ["azul", "Azul"], ["rosa", "Rosa"]]
+            elegida: sel.ed.widgetsEstilo.materialSemilla || "fondo"
+            onElegir: c => sel.ed.cambiarEstilo({ materialSemilla: c })
+        }
+    }
+
     // ---- Buscador ----
     Rectangle {
+        id: cajaBusca
         anchors { right: parent.right; rightMargin: 18 }
         y: 16; width: Math.min(286, parent.width * 0.3); height: 32; radius: 16
         color: Estilo.fondo
@@ -370,6 +396,30 @@ Rectangle {
         y: f ? 10 + (parent.height - 20 - height) * (f.contentY / Math.max(1, f.contentHeight - f.height)) : 0
         height: f ? Math.max(24, (parent.height - 20) * f.height / Math.max(1, f.contentHeight)) : 0
         color: Estilo.texto3; opacity: 0.6
+    }
+    component Segmentos: Rectangle {
+        id: sg
+        property var opciones: []
+        property string elegida: ""
+        signal elegir(string clave)
+        width: filaSg.width + 6; height: 32; radius: 16
+        color: Estilo.fondo; border.width: 1; border.color: Estilo.borde
+        Row {
+            id: filaSg
+            anchors.centerIn: parent
+            Repeater {
+                model: sg.opciones
+                delegate: Rectangle {
+                    required property var modelData
+                    readonly property bool activa: sg.elegida === modelData[0]
+                    width: tSg.implicitWidth + 24; height: 26; radius: 13
+                    color: activa ? Estilo.texto : zSg.containsMouse ? Estilo.realce : "transparent"
+                    Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                    Texto { id: tSg; anchors.centerIn: parent; text: parent.modelData[1]; font.pixelSize: 12; color: parent.activa ? Estilo.fondo : Estilo.texto2 }
+                    MouseArea { id: zSg; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sg.elegir(parent.modelData[0]) }
+                }
+            }
+        }
     }
     component Texto: Text {
         color: Estilo.texto

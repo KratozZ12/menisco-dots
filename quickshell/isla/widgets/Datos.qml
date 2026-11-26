@@ -23,7 +23,11 @@ Singleton {
     readonly property var diasCortos: ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"]
     readonly property var letrasDia: ["D", "L", "M", "M", "J", "V", "S"]
     readonly property var meses: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
-    function hora(f) { return Qt.formatTime(f, Estilo.valor("reloj12") ? "h:mm" : "H:mm"); }
+    // 12 h a mano: en Qt "h:mm" sin "AP" sigue dando 24 h.
+    function hora(f) {
+        if (!Estilo.valor("reloj12")) return Qt.formatTime(f, "H:mm");
+        return (f.getHours() % 12 || 12) + ":" + String(f.getMinutes()).padStart(2, "0");
+    }
     readonly property bool semanaLunes: Estilo.barra.semanaLunes
     // Fracción del dia que ya paso (0..1), para el "agua" de algunos relojes.
     readonly property real fraccionDia: (ahora.getHours() * 60 + ahora.getMinutes()) / 1440
@@ -52,11 +56,11 @@ Singleton {
         const ahoraMin = ahora.getHours() * 60 + ahora.getMinutes();
         const amanece = hhmm(astro.sunrise), anochece = hhmm(astro.sunset);
         // Tramos de 3 horas desde ahora: los de hoy que faltan y los de mañana.
-        const horas = [{ h: "Ahora", t: +c.temp_C }];
+        const horas = [{ h: "Ahora", t: +c.temp_C, codigo: +c.weatherCode }];
         for (let k = 0; k < 2 && horas.length < 6; k++)
             for (const x of j.weather[k].hourly) {
                 const min = +x.time / 100 * 60 + k * 1440;
-                if (min > ahoraMin && horas.length < 6) horas.push({ h: (+x.time / 100) + ":00", t: +x.tempC });
+                if (min > ahoraMin && horas.length < 6) horas.push({ h: (+x.time / 100) + ":00", t: +x.tempC, codigo: +x.weatherCode, hora: +x.time / 100 });
             }
         d.clima = {
             ciudad: (j.nearest_area[0].areaName[0] || {}).value || "",
@@ -69,7 +73,7 @@ Singleton {
             horas: horas,
             dias: j.weather.map((w, i) => {
                 const f = new Date(w.date + "T12:00:00");
-                return { nombre: i === 0 ? "Hoy" : d.dias[f.getDay()].slice(0, 3), min: +w.mintempC, max: +w.maxtempC };
+                return { nombre: i === 0 ? "Hoy" : d.dias[f.getDay()].slice(0, 3), min: +w.mintempC, max: +w.maxtempC, codigo: +(w.hourly[4] || w.hourly[0]).weatherCode };
             })
         };
         d.climaHora = Date.now();
@@ -110,6 +114,34 @@ Singleton {
     // ---- Musica (MPRIS: el que suena, o el primero) ----
     readonly property var reproductor: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
     Timer { interval: 1000; repeat: true; running: d.usa("musica") && !!d.reproductor && d.reproductor.isPlaying; onTriggered: d.reproductor.positionChanged() }
+    // Color de la caratula (Musica iOS solido). ColorQuantizer solo lee archivos locales: las
+    // caratulas de internet se bajan a $XDG_RUNTIME_DIR, como hace Esquina.qml.
+    readonly property string arte: reproductor ? reproductor.trackArtUrl || "" : ""
+    property string arteLocal: ""
+    property int arteN: 0
+    onArteChanged: {
+        arteLocal = "";
+        if (!arte || !usa("musica")) return;
+        if (arte.startsWith("file://")) { arteLocal = arte; return; }
+        arteN++;
+        bajarArte.destino = Estilo.tmp + "/menisco-widget-arte-" + (arteN % 2);
+        bajarArte.command = ["curl", "-sfL", "--max-time", "8", arte, "-o", bajarArte.destino];
+        bajarArte.running = true;
+    }
+    Process {
+        id: bajarArte
+        property string destino: ""
+        onExited: code => { if (code === 0) d.arteLocal = "file://" + destino; }
+    }
+    ColorQuantizer { id: cuantizador; source: d.arteLocal; depth: 3; rescaleSize: 64 }
+    // El mas vivo de la caratula, oscurecido para fondo (texto blanco encima).
+    readonly property color colorCaratula: {
+        const l = cuantizador.colors || [];
+        if (!l.length) return "#4a1d2a";
+        let mejor = l[0];
+        for (const c of l) if (c.hslSaturation * (1 - Math.abs(c.hslLightness - 0.5)) > mejor.hslSaturation * (1 - Math.abs(mejor.hslLightness - 0.5))) mejor = c;
+        return Qt.hsla(mejor.hslHue, Math.min(0.65, mejor.hslSaturation), 0.24, 1);
+    }
     function minutos(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 
     // ---- Notas (notas.json en la carpeta de Menisco: [{ texto, hecha }]) ----

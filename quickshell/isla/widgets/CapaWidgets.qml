@@ -19,7 +19,9 @@ Scope {
             id: ventana
             required property var modelData
             screen: modelData
-            readonly property real k: height / 1080
+            // Mientras la ventana aparece mide 0: sin esta guarda k = 0 y el lienzo mide 0/0 (NaN), y Qt
+            // se cuelga en el hilo de dibujo (ShaderEffectSource duplica una textura de 0 px para siempre).
+            readonly property real k: height > 0 ? height / 1080 : 1
             readonly property var mios: capa.lista.filter(w => w.monitor === modelData.name)
             property bool escribiendo: false
             visible: mios.length > 0 && !capa.raiz.modoJuego
@@ -44,7 +46,7 @@ Scope {
 
             Item {
                 id: lienzo
-                width: ventana.width / ventana.k; height: ventana.height / ventana.k
+                width: Math.max(1, ventana.width / ventana.k); height: Math.max(1, ventana.height / ventana.k)
                 transform: Scale { xScale: ventana.k; yScale: ventana.k }
 
                 // El wallpaper desenfocado, del que cada tarjeta Velo toma su trozo (no se ve solo).
@@ -55,14 +57,19 @@ Scope {
                     source: Estilo.fondoPantalla ? "file://" + Estilo.fondoPantalla : ""
                     fillMode: Image.PreserveAspectCrop; sourceSize.width: 1280; asynchronous: true
                 }
-                MultiEffect {           // invisible: las tarjetas lo leen con ShaderEffectSource
+                // El desenfocado es VISIBLE y lo oculta "ocultador" (hideSource, la forma que documenta Qt).
+                // Con visible: false, ShaderEffectSource::updatePaintNode se quedaba en bucle en el hilo
+                // de dibujo al aparecer la ventana (atasco al 100 % de CPU; visto con eu-stack).
+                MultiEffect {
                     id: fondoBlur
                     anchors.fill: parent
-                    visible: false
+                    visible: ventana.width > 0 && ventana.height > 0
                     source: fondoNitido
                     blurEnabled: true; blur: 1; blurMax: 32
                     saturation: 0.4
                 }
+
+                ShaderEffectSource { id: ocultador; sourceItem: fondoBlur; hideSource: true; width: 1; height: 1; opacity: 0.01; live: false }
 
                 Repeater {
                     model: ventana.mios

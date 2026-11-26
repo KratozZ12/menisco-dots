@@ -21,9 +21,11 @@ Item {
         color: "transparent"
         ShaderEffectSource {
             anchors.fill: parent
-            visible: !!v.fondo
+            visible: !!v.fondo && v.width >= 1 && v.height >= 1
+            // Qt duplica el tamaño de la textura en un bucle hasta el minimo: con 0 px no termina nunca
+            // (cuelga el hilo de dibujo). Por eso: nunca menos de 1 px, y sin dibujar hasta tener tamaño.
             sourceItem: v.fondo
-            sourceRect: Qt.rect(v.gx, v.gy, v.width, v.height)
+            sourceRect: Qt.rect(v.gx, v.gy, Math.max(1, v.width), Math.max(1, v.height))
             live: true
         }
         Rectangle { anchors.fill: parent; color: Menisco.velo }

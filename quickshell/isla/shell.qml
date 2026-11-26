@@ -372,6 +372,8 @@ ShellRoot {
         function navegar(ruta: string): void { edicion.navegar(ruta) }
         // Widgets sin raton: widget clima | widgetEn clima M 40 80 | tamanoWidget clima G | quitarWidget clima
         function widget(tipo: string): void { edicion.anadirWidget(tipo) }
+        function estiloWidgets(estilo: string, material: string): void { edicion.cambiarEstilo({ estilo: estilo, iosMaterial: material }) }
+        function vaciarWidgets(): void { edicion.cambiarWidgets([]) }
         function widgetEn(tipo: string, tamano: string, x: int, y: int): void {
             const w = Object.assign(edicion.nuevoWidget(tipo), { tamano: tamano, x: x, y: y });
             if (edicion.cabeWidget(w)) edicion.ponerWidget(w);

@@ -48,7 +48,7 @@ PanelWindow {
                 let nombre = "";
                 try { nombre = JSON.parse(text)?.name ?? ""; } catch (e) {}
                 ed.screen = Quickshell.screens.find(s => s.name === nombre) ?? Quickshell.screens[0];
-                ed.inicial = { dock: ed.lista.slice(), widgets: ed.widgets.slice() };
+                ed.inicial = { dock: ed.lista.slice(), widgets: ed.widgets.slice(), estilo: ed.widgetsEstilo };
                 ed.pila = [];
                 ed.seleccion = "";
                 selector.pestana = "widgets";
@@ -85,14 +85,23 @@ PanelWindow {
     // ---- Estado editable: el dock (dock.json) y los widgets (clave "widgets" de menisco.json) ----
     // Deshacer = pila de estados de esta sesion; Restablecer = el estado al entrar.
     readonly property var widgets: Estilo.valor("widgets") || []
-    property var inicial: ({ dock: [], widgets: [] })
+    readonly property var widgetsEstilo: Estilo.valor("widgetsEstilo") || ({ estilo: "menisco", iosMaterial: "vidrio", materialSemilla: "fondo" })
+    property var inicial: ({ dock: [], widgets: [], estilo: null })
     property var pila: []
-    function estado() { return { dock: lista, widgets: widgets }; }
+    function estado() { return { dock: lista, widgets: widgets, estilo: widgetsEstilo }; }
     function igual(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
     function escribir(l) { lista = l; archivoDock.setText(JSON.stringify(l, null, 2)); }
     function aplicar(e) {
         if (!igual(e.dock, lista)) escribir(e.dock);
         if (!igual(e.widgets, widgets)) Estilo.poner("widgets", e.widgets);
+        if (e.estilo && !igual(e.estilo, widgetsEstilo)) Estilo.poner("widgetsEstilo", e.estilo);
+    }
+    // Estilo de los widgets (Menisco · iOS · Material) y sus sub-opciones; entra en Deshacer.
+    function cambiarEstilo(campos) {
+        const e = Object.assign({}, widgetsEstilo, campos);
+        if (!abierta || igual(e, widgetsEstilo)) return;
+        pila = pila.concat([estado()]);
+        Estilo.poner("widgetsEstilo", e);
     }
     // Solo con el modo abierto: tras una recarga "inicial" esta vacio y Restablecer vaciaria el dock.
     function cambiar(l) {
@@ -119,7 +128,7 @@ PanelWindow {
     readonly property bool cambiado: !igual(estado(), inicial)
 
     // ---- Widgets en la pantalla pequeña (medidas a 1080p, como la capa real) ----
-    readonly property real kW: height / 1080
+    readonly property real kW: height > 0 ? height / 1080 : 1     // sin guarda: 0/0 al aparecer y Qt se cuelga (ver CapaWidgets.qml)
     readonly property real anchoRef: width / kW
     readonly property real altoRef: height / kW
     readonly property string nombrePantalla: screen ? screen.name : ""
@@ -392,16 +401,18 @@ PanelWindow {
             // ---- Widgets (a 1080p y escalados, como la capa real) ----
             Item {
                 id: lienzoW
-                width: pantalla.width / ed.kW; height: pantalla.height / ed.kW
+                width: Math.max(1, pantalla.width / ed.kW); height: Math.max(1, pantalla.height / ed.kW)
                 transform: Scale { xScale: ed.kW; yScale: ed.kW }
-                MultiEffect {           // el wallpaper desenfocado del Velo (invisible: lo leen las tarjetas)
+                // El wallpaper desenfocado del Velo: visible y oculto con hideSource (con visible: false el
+                // hilo de dibujo se atascaba; ver CapaWidgets.qml).
+                MultiEffect {
                     id: fondoBlurMini
                     anchors.fill: parent
-                    visible: false
                     source: fondoNitido
                     blurEnabled: true; blur: 1; blurMax: 32
                     saturation: 0.4
                 }
+                ShaderEffectSource { sourceItem: fondoBlurMini; hideSource: true; width: 1; height: 1; opacity: 0.01; live: false }
                 Repeater {
                     model: ed.widgetsAqui
                     delegate: Item {

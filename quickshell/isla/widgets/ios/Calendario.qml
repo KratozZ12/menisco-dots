@@ -39,7 +39,7 @@ Item {
             visible: ca.tamano !== "G"
             x: ca.m + 1; y: ca.m; width: 170; height: parent.height - 2 * ca.m
             Text { text: Datos.dias[ca.f.getDay()].toUpperCase(); color: ca.solido ? Ios.rojo : Ios.texto2; font { family: Ios.letra; pixelSize: 14; weight: Font.DemiBold; letterSpacing: 0.3 } }
-            Text { y: 14; text: ca.f.getDate(); color: Ios.texto; font { family: Ios.letra; pixelSize: 58; weight: Font.Light } }
+            Text { y: 14; text: ca.f.getDate(); color: Ios.texto; font { family: Ios.letraCifras; pixelSize: 56; weight: Font.Normal } }
             Text { anchors.bottom: parent.bottom; text: "Sin más eventos hoy"; color: ca.solido ? Ios.gris : Ios.texto2; font { family: Ios.letra; pixelSize: 16; weight: Font.DemiBold } }
         }
         // ---- El mes: en M a la derecha, en G en grande ----
@@ -58,7 +58,7 @@ Item {
                 readonly property real celda: width / 7
                 Repeater {
                     model: ca.letras
-                    Text { required property string modelData; width: rej.celda; horizontalAlignment: Text.AlignHCenter; text: modelData; color: ca.solido ? Ios.gris : Ios.texto2; font { family: Ios.letra; pixelSize: Math.round(13 * rej.parent.k); weight: Font.DemiBold } }
+                    Text { required property string modelData; width: rej.celda; horizontalAlignment: Text.AlignHCenter; text: modelData; color: ca.solido ? Ios.gris : Ios.texto2; font { family: Ios.letra; pixelSize: Math.round(11 * rej.parent.k); weight: Font.Bold } }
                 }
                 Repeater {
                     model: ca.mes
@@ -78,7 +78,7 @@ Item {
                             text: parent.modelData
                             color: parent.hoy ? (ca.solido ? "#ffffff" : Ios.hoyVidrioTexto) : Ios.texto
                             opacity: !parent.hoy && parent.modelData < ca.f.getDate() ? 0.55 : 1
-                            font { family: Ios.letra; pixelSize: Math.round(13 * rej.parent.k); weight: Font.DemiBold }
+                            font { family: Ios.letra; pixelSize: Math.round(12 * rej.parent.k); weight: Font.Bold }
                         }
                     }
                 }

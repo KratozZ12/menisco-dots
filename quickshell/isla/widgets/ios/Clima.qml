@@ -36,7 +36,7 @@ Item {
                 Text { text: c.cl ? c.cl.ciudad : "Clima"; color: Ios.texto; font { family: Ios.letra; pixelSize: 19; weight: Font.DemiBold } }
                 Simbolo { visible: c.solido; text: "near_me"; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
             }
-            Text { text: c.grados; color: Ios.texto; font { family: Ios.letra; pixelSize: 56; weight: Font.ExtraLight; letterSpacing: -1 } topPadding: -2 }
+            Text { text: c.grados; color: Ios.texto; font { family: Ios.letraCifras; pixelSize: 54; weight: Font.Light; letterSpacing: -1 } topPadding: -2 }
         }
         // ---- P: abajo ----
         Column {

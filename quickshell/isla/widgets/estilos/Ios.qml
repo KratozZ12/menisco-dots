@@ -41,6 +41,10 @@ Singleton {
 
     // ---- Solido (widgets oscuros de iOS a todo color) ----
     readonly property color fondoSolido: gris6
+    // Tarjeta oscura de Apple: un gris algo mas claro que systemGray6 arriba, con un degradado leve (aproximado, de sus imagenes).
+    readonly property var solidoGris: ["#2a2a2c", "#1c1c1e"]
+    // Cifras grandes: Inter Display (la version de Inter para tamaños grandes, mas apretada; parecida a SF en cifras).
+    readonly property string letraCifras: "Inter Display"
     readonly property color pistaSolido: gris5
     readonly property var climaNoche: ["#1f2c4a", "#3a4f7a"]          // aproximado (maqueta aprobada)
     readonly property var climaDia: ["#2a6fc9", "#5a9be0"]            // aproximado

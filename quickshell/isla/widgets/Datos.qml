@@ -99,7 +99,7 @@ Singleton {
 
     // ---- Disco (df de /, cada minuto) ----
     property var disco: null    // { usado, total, libre } en bytes
-    Timer { interval: 60000; repeat: true; triggeredOnStart: true; running: d.usa("almacenamiento"); onTriggered: leerDisco.running = true }
+    Timer { interval: 60000; repeat: true; triggeredOnStart: true; running: d.usa("almacenamiento") || d.usa("rendimiento"); onTriggered: leerDisco.running = true }
     Process {
         id: leerDisco
         command: ["sh", "-c", "df -B1 --output=used,size,avail / | tail -1"]

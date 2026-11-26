@@ -4,9 +4,10 @@ import qs
 import qs.widgets
 import qs.widgets.estilos
 
-// Musica iOS. T: caratula, titulo, artista y controles. M: caratula, titulo y artista arriba,
-// avance y controles abajo. G: caratula grande, "REPRODUCIENDO", avance con tiempos, controles
-// grandes y el reproductor (MPRIS no da la cola). Solido: el color de la caratula (Datos.colorCaratula).
+// Musica iOS (maqueta aprobada, como el widget de Podcasts/Musica de Apple): caratula redondeada,
+// icono de la app arriba a la derecha, artista en mayusculas pequeñas, titulo, y la pildora
+// "pausa · lo que falta" (un clic pausa o reanuda). Solido: fondo con el color de la caratula.
+// T: tira. M: caratula a la izquierda. G: caratula grande, avance y anterior/siguiente.
 Item {
     id: mu
     property string tamano: "M"
@@ -16,6 +17,7 @@ Item {
     property real gy: 0
     readonly property var r: Datos.reproductor
     readonly property real m: Ios.margen
+    readonly property bool solido: material === "solido"
     readonly property bool suena: !!r && r.isPlaying
     readonly property string titulo: r ? r.trackTitle || "Sin título" : "Nada sonando"
     readonly property string artista: r ? r.trackArtist || r.identity || "" : "Abre un reproductor"
@@ -26,93 +28,96 @@ Item {
     Tarjeta {
         anchors.fill: parent
         material: mu.material; fondo: mu.fondo; gx: mu.gx; gy: mu.gy
-        degradado: [Qt.lighter(Datos.colorCaratula, 1.15), Datos.colorCaratula]
+        degradado: [Qt.lighter(Datos.colorCaratula, 1.25), Datos.colorCaratula]
 
         // ---- T ----
         Item {
             visible: mu.tamano === "T"
             anchors.fill: parent
-            Caratula { id: cT; x: 16; anchors.verticalCenter: parent.verticalCenter; width: 66; height: 66; radius: 12 }
+            Caratula { id: cT; x: 18; anchors.verticalCenter: parent.verticalCenter; width: 64; height: 64; radius: 12 }
             Column {
-                anchors { left: cT.right; leftMargin: 14; right: ctlT.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                Text { width: parent.width; elide: Text.ElideRight; text: mu.titulo; color: Ios.texto; font { family: Ios.letra; pixelSize: 16; weight: Font.DemiBold } }
-                Text { width: parent.width; elide: Text.ElideRight; text: mu.artista; color: Ios.texto2; font { family: Ios.letra; pixelSize: 14 } }
+                anchors { left: cT.right; leftMargin: 14; right: pT.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                Etiqueta { text: mu.artista.toUpperCase(); width: parent.width }
+                Text { width: parent.width; elide: Text.ElideRight; text: mu.titulo; color: Ios.texto; font { family: Ios.letra; pixelSize: 17; weight: Font.Medium } }
             }
-            Controles { id: ctlT; anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter } tam: 22 }
+            Pildora { id: pT; anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter } }
         }
 
         // ---- M ----
         Item {
             visible: mu.tamano === "M"
             anchors { fill: parent; margins: mu.m }
-            Caratula { id: cM; width: 64; height: 64; radius: 12 }
+            Caratula { id: cM; width: 166; height: 166; radius: 16 }
+            Glifo { anchors.right: parent.right }
             Column {
-                anchors { left: cM.right; leftMargin: 14; right: parent.right; rightMargin: 24; top: cM.top; topMargin: 8 }
-                Text { width: parent.width; elide: Text.ElideRight; text: mu.titulo; color: Ios.texto; font { family: Ios.letra; pixelSize: 16; weight: Font.DemiBold } }
-                Text { width: parent.width; elide: Text.ElideRight; text: mu.artista; color: Ios.texto2; font { family: Ios.letra; pixelSize: 14 } }
+                anchors { left: cM.right; leftMargin: 16; right: parent.right; bottom: parent.bottom }
+                spacing: 2
+                Etiqueta { text: mu.artista.toUpperCase(); width: parent.width }
+                Text { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; text: mu.titulo; color: Ios.texto; font { family: Ios.letra; pixelSize: 17; weight: Font.Medium } }
+                Item { width: 1; height: 8 }
+                Pildora {}
             }
-            Simbolo { anchors.right: parent.right; text: "volume_up"; font.pixelSize: 14; color: Ios.texto2 }
-            Barra { y: 96; width: parent.width }
-            Controles { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom } tam: 24 }
         }
 
         // ---- G ----
         Item {
             visible: mu.tamano === "G"
             anchors { fill: parent; margins: mu.m }
-            Caratula { id: cG; width: 186; height: 186; radius: 16 }
+            Caratula { id: cG; width: 210; height: 210; radius: 20 }
+            Glifo { anchors.right: parent.right }
             Column {
-                anchors { left: cG.right; leftMargin: 18; right: parent.right; bottom: cG.bottom }
-                spacing: 1
-                Text { text: "REPRODUCIENDO"; color: Ios.texto2; font { family: Ios.letra; pixelSize: 12; weight: Font.Bold; letterSpacing: 0.3 } bottomPadding: 4 }
-                Text { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; text: mu.titulo; color: Ios.texto; font { family: Ios.letra; pixelSize: 22; weight: Font.Bold } }
-                Text { width: parent.width; elide: Text.ElideRight; text: mu.artista; color: Ios.texto2; font { family: Ios.letra; pixelSize: 16 } }
+                y: cG.height + 16; width: parent.width
+                spacing: 2
+                Etiqueta { text: mu.artista.toUpperCase(); width: parent.width }
+                Text { width: parent.width; elide: Text.ElideRight; text: mu.titulo; color: Ios.texto; font { family: Ios.letra; pixelSize: 24; weight: Font.Medium } }
+                Item { width: 1; height: 12 }
+                Item {
+                    width: parent.width; height: 5
+                    Rectangle { width: parent.width; height: 5; radius: 2.5; color: Qt.rgba(1, 1, 1, 0.25) }
+                    Rectangle { width: parent.width * mu.avance; height: 5; radius: 2.5; color: Ios.texto }
+                }
             }
-            Barra { y: cG.height + 22; width: parent.width }
-            Text { y: cG.height + 34; text: Datos.minutos(mu.pos); color: Ios.texto2; font { family: Ios.letra; pixelSize: 12; weight: Font.DemiBold } }
-            Text { anchors.right: parent.right; y: cG.height + 34; text: mu.largo > 0 ? "-" + Datos.minutos(mu.largo - mu.pos) : ""; color: Ios.texto2; font { family: Ios.letra; pixelSize: 12; weight: Font.DemiBold } }
-            Controles { anchors.horizontalCenter: parent.horizontalCenter; y: cG.height + 62; tam: 34; espacio: 40 }
-            Item {
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                height: 20
-                Text { text: "Reproductor"; color: Ios.texto2; font { family: Ios.letra; pixelSize: 14; weight: Font.DemiBold } }
-                Text { anchors.right: parent.right; text: mu.r ? mu.r.identity : "—"; color: Ios.texto; font { family: Ios.letra; pixelSize: 14; weight: Font.DemiBold } }
+            Row {
+                anchors { left: parent.left; bottom: parent.bottom }
+                spacing: 12
+                Pildora {}
+                Boton { icono: "skip_previous"; onPulsado: if (mu.r) mu.r.previous() }
+                Boton { icono: "skip_next"; onPulsado: if (mu.r) mu.r.next() }
             }
         }
     }
 
     component Caratula: ClippingRectangle {
-        color: Qt.rgba(1, 1, 1, 0.12)
-        Image { anchors.fill: parent; source: mu.r ? mu.r.trackArtUrl || "" : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(372, 372) }
+        color: Qt.rgba(1, 1, 1, 0.15)
+        Image { anchors.fill: parent; source: mu.r ? mu.r.trackArtUrl || "" : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(420, 420) }
     }
-    component Barra: Item {
-        height: 4
-        Rectangle { width: parent.width; height: 4; radius: 2; color: Qt.rgba(1, 1, 1, 0.25) }
-        Rectangle { width: parent.width * mu.avance; height: 4; radius: 2; color: Ios.texto }
+    component Glifo: Simbolo { text: "music_note"; color: mu.solido ? Ios.rosa : Ios.texto; font.pixelSize: 21 }
+    component Etiqueta: Text { elide: Text.ElideRight; color: Ios.texto2; font { family: Ios.letra; pixelSize: 14; weight: Font.DemiBold } }
+    // "❚❚ 2:21": pausar o reanudar y lo que falta.
+    component Pildora: Rectangle {
+        width: filaP.width + 26; height: 34; radius: 17
+        color: zP.pressed ? Qt.rgba(1, 1, 1, 0.32) : Qt.rgba(1, 1, 1, 0.2)
+        Row {
+            id: filaP
+            anchors.centerIn: parent; spacing: 6
+            Simbolo { text: mu.suena ? "pause" : "play_arrow"; font.pixelSize: 18; anchors.verticalCenter: parent.verticalCenter }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: mu.largo > 0 ? Datos.minutos(mu.largo - mu.pos) : (mu.suena ? "Sonando" : "En pausa"); color: Ios.texto; font { family: Ios.letra; pixelSize: 15; weight: Font.DemiBold } }
+        }
+        MouseArea { id: zP; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (mu.r) mu.r.togglePlaying() }
     }
-    component Controles: Row {
-        id: ctl
-        property int tam: 24
-        property int espacio: 30
-        spacing: espacio
-        Boton { icono: "fast_rewind"; tam: ctl.tam * 0.8; onPulsado: if (mu.r) mu.r.previous() }
-        Boton { icono: mu.suena ? "pause" : "play_arrow"; tam: ctl.tam; onPulsado: if (mu.r) mu.r.togglePlaying() }
-        Boton { icono: "fast_forward"; tam: ctl.tam * 0.8; onPulsado: if (mu.r) mu.r.next() }
-    }
-    component Boton: Item {
+    component Boton: Rectangle {
         id: b
         property string icono
-        property real tam: 24
         signal pulsado()
-        width: tam + 8; height: tam + 8
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        Simbolo { anchors.centerIn: parent; text: b.icono; font.pixelSize: Math.round(b.tam); opacity: zB.pressed ? 0.5 : 1 }
+        width: 34; height: 34; radius: 17
+        color: zB.pressed ? Qt.rgba(1, 1, 1, 0.32) : Qt.rgba(1, 1, 1, 0.2)
+        Simbolo { anchors.centerIn: parent; text: b.icono; font.pixelSize: 20 }
         MouseArea { id: zB; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: b.pulsado() }
     }
     component Simbolo: Text {
         color: Ios.texto
-        font { family: "Material Symbols Rounded"; pixelSize: 16 }
-        font.variableAxes: { "FILL": 1, "wght": 600, "opsz": 24 }
+        font { family: "Material Symbols Rounded"; pixelSize: 20 }
+        font.variableAxes: { "FILL": 1, "wght": 500, "opsz": 24 }
         renderType: Text.NativeRendering
     }
 }

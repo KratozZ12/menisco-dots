@@ -3,33 +3,47 @@ import qs
 import qs.widgets
 import qs.widgets.estilos
 
-// Rendimiento Material You (solo M): CPU, RAM y GPU como progreso lineal de M3 (tramo, hueco,
-// pista y punto de parada), con el porcentaje a la derecha.
+// Rendimiento Material You vivo (solo M; maqueta aprobada): CPU, RAM y GPU como formas de M3
+// (galleta de 9, trebol, gema) que se llenan de color desde abajo segun el uso.
 Item {
     id: re
     property string tamano: "M"
     readonly property var e: Datos.equipo
     readonly property var k: Material.r
     readonly property var valores: [
-        ["CPU", e.cpuUso],
-        ["RAM", e.ramTotal ? 100 * e.ramUsada / e.ramTotal : undefined],
-        ["GPU", e.gpuUso]
+        ["CPU", e.cpuUso, "galleta9", k.primary, k.onPrimary],
+        ["RAM", e.ramTotal ? 100 * e.ramUsada / e.ramTotal : undefined, "trebol4", k.tertiary, k.onTertiary],
+        ["GPU", e.gpuUso, "gema", k.secondary, k.onSecondary]
     ]
     Tarjeta {
         anchors.fill: parent
-        Column {
+        fondo: re.k.surfaceContainer
+        Row {
             anchors.centerIn: parent
-            width: parent.width - 2 * Material.margen - 12
-            spacing: 18
+            spacing: 26
             Repeater {
                 model: re.valores
-                delegate: Item {
+                delegate: Column {
+                    id: col
                     required property var modelData
                     readonly property bool hay: modelData[1] !== undefined && modelData[1] !== null
-                    width: parent.width; height: 26
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[0]; color: re.k.onSurface; font { family: Material.letra; pixelSize: 16; weight: Font.DemiBold } }
-                    Lineal { x: 56; width: parent.width - 56 - 62; anchors.verticalCenter: parent.verticalCenter; valor: parent.hay ? parent.modelData[1] / 100 : 0 }
-                    Text { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: parent.hay ? Math.round(parent.modelData[1]) + "%" : "–"; color: re.k.onSurfaceVariant; font { family: Material.letra; pixelSize: 16 } }
+                    spacing: 6
+                    Vaso {
+                        width: 118; height: 118
+                        forma: col.modelData[2]
+                        nivel: col.hay ? col.modelData[1] / 100 : 0
+                        tono: col.modelData[3]
+                        pista: re.k.surfaceContainerHighest
+                        Text {
+                            anchors.centerIn: parent
+                            text: col.hay ? Math.round(col.modelData[1]) + "%" : "–"
+                            // con el relleno por encima de la mitad, el numero queda sobre el color
+                            color: col.hay && col.modelData[1] > 50 ? col.modelData[4] : re.k.onSurface
+                            font { family: Material.letra; pixelSize: 28 }
+                            font.variableAxes: { "wght": 800, "wdth": 120 }
+                        }
+                    }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: col.modelData[0]; color: re.k.onSurfaceVariant; font { family: Material.letra; pixelSize: 15; weight: Font.Bold } }
                 }
             }
         }

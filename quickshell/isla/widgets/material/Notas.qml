@@ -3,9 +3,10 @@ import qs
 import qs.widgets
 import qs.widgets.estilos
 
-// Notas Material You (solo M): "Pendientes" y la lista con casillas de M3 (borde de 2 dp; marcada:
-// rellena en primary con la palomita en onPrimary). Cada fila en su contenedor redondeado.
-// Clic en la casilla la marca; clic en el texto lo edita; Enter guarda y abre otra.
+// Notas Material You vivas (solo M; maqueta aprobada): sobre primaryContainer, "Pendientes" con el
+// numero dentro de un estallido (tertiary). Pendiente = galleta de 4 en contorno; hecha = se
+// transforma en flor rellena (tertiary) y el texto se tacha. Clic en la forma la marca; clic en el
+// texto lo edita; Enter guarda y abre otra.
 Item {
     id: no
     property string tamano: "M"
@@ -25,52 +26,55 @@ Item {
 
     Tarjeta {
         anchors.fill: parent
-        Text { x: Material.margen + 2; y: Material.margen - 2; text: "Pendientes"; color: no.k.onSurface; font { family: Material.letra; pixelSize: 20; weight: Font.DemiBold } }
+        fondo: no.k.primaryContainer
+        Text { x: Material.margen + 2; y: Material.margen - 2; text: "Pendientes"; color: no.k.onPrimaryContainer; font { family: Material.letra; pixelSize: 22 } font.variableAxes: { "wght": 800, "wdth": 110 } }
+        Forma {
+            anchors { right: parent.right; rightMargin: Material.margen; top: parent.top; topMargin: Material.margen - 6 }
+            width: 44; height: 44
+            forma: "estallido"; color: no.k.tertiary
+            Text { anchors.centerIn: parent; text: no.l.filter(x => !x.hecha).length; color: no.k.onTertiary; font { family: Material.letra; pixelSize: 17; weight: Font.ExtraBold } }
+        }
         Flickable {
-            x: Material.margen; y: Material.margen + 32; width: parent.width - 2 * Material.margen; height: parent.height - y - 12
+            x: Material.margen; y: Material.margen + 38; width: parent.width - 2 * Material.margen; height: parent.height - y - 10
             contentHeight: filas.height; clip: true; boundsBehavior: Flickable.StopAtBounds
             Column {
                 id: filas
-                width: parent.width; spacing: 3
+                width: parent.width
                 Repeater {
                     model: no.l.length + 1
-                    delegate: Rectangle {
+                    delegate: Item {
                         id: fila
                         required property int index
                         readonly property bool nueva: index >= no.l.length
                         readonly property var nota: nueva ? { texto: "", hecha: false } : no.l[index]
-                        width: filas.width; height: 40; radius: 14
-                        color: nueva ? "transparent" : no.k.surfaceContainerHigh
-                        Rectangle {
+                        width: filas.width; height: 36
+                        property real t: nota.hecha ? 1 : 0
+                        Behavior on t { NumberAnimation { duration: Estilo.t(450); easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
+                        Forma {
                             id: casilla
                             visible: !fila.nueva
-                            x: 12; anchors.verticalCenter: parent.verticalCenter
-                            width: 18; height: 18; radius: 3
-                            color: fila.nota.hecha ? no.k.primary : "transparent"
-                            border.width: fila.nota.hecha ? 0 : 2; border.color: no.k.onSurfaceVariant
-                            Text {
-                                anchors.centerIn: parent; visible: fila.nota.hecha
-                                text: "check"; color: no.k.onPrimary
-                                font { family: "Material Symbols Rounded"; pixelSize: 16 }
-                                font.variableAxes: { "FILL": 0, "wght": 700, "opsz": 20 }
-                                renderType: Text.NativeRendering
-                            }
-                            MouseArea { anchors { fill: parent; margins: -8 } enabled: no.editable; cursorShape: Qt.PointingHandCursor; onClicked: no.poner(fila.index, { hecha: !fila.nota.hecha }) }
+                            x: 2; anchors.verticalCenter: parent.verticalCenter
+                            width: 24; height: 24
+                            forma: "galleta4"; otra: "flor"; t: fila.t; giro: fila.t * 45
+                            color: fila.nota.hecha ? no.k.tertiary : no.k.onPrimaryContainer
+                            borde: fila.nota.hecha ? 0 : 2
+                            MouseArea { anchors { fill: parent; margins: -6 } enabled: no.editable; cursorShape: Qt.PointingHandCursor; onClicked: no.poner(fila.index, { hecha: !fila.nota.hecha }) }
                         }
                         Text {
                             visible: no.editando !== fila.index
-                            x: fila.nueva ? 12 : 44; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 10
+                            x: fila.nueva ? 2 : 36; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x
                             elide: Text.ElideRight
                             text: fila.nueva ? "+ Añadir" : fila.nota.texto
-                            color: fila.nueva || fila.nota.hecha ? no.k.onSurfaceVariant : no.k.onSurface
-                            font { family: Material.letra; pixelSize: 16; strikeout: !fila.nueva && fila.nota.hecha }
+                            color: no.k.onPrimaryContainer
+                            opacity: fila.nueva || fila.nota.hecha ? 0.6 : 1
+                            font { family: Material.letra; pixelSize: 17; weight: Font.Medium; strikeout: !fila.nueva && fila.nota.hecha }
                             MouseArea { anchors.fill: parent; enabled: no.editable; cursorShape: Qt.IBeamCursor; onClicked: no.editando = fila.index }
                         }
                         TextInput {
                             visible: no.editando === fila.index
-                            x: 44; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 10; clip: true
-                            color: no.k.onSurface; selectionColor: Qt.alpha(no.k.primary, 0.4)
-                            font { family: Material.letra; pixelSize: 16 }
+                            x: 36; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x; clip: true
+                            color: no.k.onPrimaryContainer; selectionColor: Qt.alpha(no.k.tertiary, 0.5)
+                            font { family: Material.letra; pixelSize: 17 }
                             onVisibleChanged: if (visible) { text = fila.nota.texto; forceActiveFocus(); }
                             onActiveFocusChanged: if (!activeFocus && no.editando === fila.index) guardar(false)
                             function guardar(seguir) {

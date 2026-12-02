@@ -376,6 +376,18 @@ Singleton {
     property color sobreAcento: tema.sobreAcento
     Behavior on sobreAcento { ColorAnimation { duration: estilo.t(450); easing.type: Easing.InOutQuad } }
     readonly property color peligro: "#ff6b6b"
+    // En Ónix cada funcion lleva su color de sistema de iOS (la tabla "tonos", mas abajo): azul red y
+    // bluetooth, indigo no molestar, rojo grabar/apagar/hoy, naranja microfono, amarillo brillo...
+    // En los demas temas ios(...) devuelve el acento del tema, como siempre.
+    readonly property bool coloresIos: valor("tema") === "onix"
+    function ios(nombre, otro) {
+        return coloresIos && tonos[nombre] ? tonos[nombre] : (otro === undefined ? acento : otro);
+    }
+    // Texto o icono encima de un color de iOS: negro sobre amarillo y cian, blanco en el resto.
+    function sobreIos(nombre, otro) {
+        if (!coloresIos || !tonos[nombre]) return otro === undefined ? sobreAcento : otro;
+        return ["brillo", "cronometro", "captura", "vidrio", "isla", "fondo"].includes(nombre) ? "#000000" : "#ffffff";
+    }
 
     // Hokum dibuja las notificaciones: su tema (themes/menisco.kdl, que parte de "capsule") se
     // reescribe con los colores del tema elegido. Hokum lee #RRGGBBAA; Qt da #AARRGGBB.
@@ -460,11 +472,13 @@ tokens {
     // ---- Color propio de cada ajuste (la paleta de sistema de Apple) ----
     // Solo en detalles: la burbuja del icono, el interruptor encendido y un filo fino. Nunca de relleno.
     readonly property var tonos: ({
-        bt: "#0a84ff", red: "#30d158", wifi: "#30d158", dnd: "#bf5af2", cafe: "#ff9f0a", captura: "#64d2ff",
+        bt: "#0a84ff", red: "#0a84ff", wifi: "#0a84ff", dnd: "#5e5ce6", cafe: "#ff9f0a", captura: "#64d2ff",
         isla: "#5ac8fa", vidrio: "#64d2ff", grabar: "#ff375f", juego: "#ff375f", mic: "#ff9f0a", sonido: "#ff2d55",
         temporizador: "#ff9f0a", cronometro: "#ffd60a", color: "#ff6482", portapapeles: "#a2845e", fondo: "#32ade6",
         tema: "#bf5af2", ajustes: "#8e8e93", bloquear: "#7d7aff", salir: "#8e8e93", suspender: "#5e5ce6",
-        reiniciar: "#ff9f0a", apagar: "#ff453a", papelera: "#ff453a"
+        reiniciar: "#ff9f0a", apagar: "#ff453a", papelera: "#ff453a",
+        brillo: "#ffd60a", hoy: "#ff453a", musica: "#ff375f", gris: "#8e8e93", verde: "#30d158", indigo: "#5e5ce6",
+        azul: "#0a84ff", rojo: "#ff453a", cian: "#64d2ff", morado: "#bf5af2", menta: "#63e6e2"
     })
     function tono(id) { return tonos[id] || "#8e8e93"; }
     // Siguiente fondo de ~/Imágenes/Wallpapers, en orden (isla y lanzador).

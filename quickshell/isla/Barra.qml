@@ -471,7 +471,7 @@ PanelWindow {
                 Volver { text: "Bluetooth" }
                 Rapido {
                     width: parent.width
-                    icono: "bluetooth"; titulo: activa ? "Encendido" : "Apagado"; detalle: ""
+                    icono: "bluetooth"; titulo: activa ? "Encendido" : "Apagado"; detalle: ""; clave: "bt"
                     activa: Bluetooth.defaultAdapter ? Bluetooth.defaultAdapter.enabled : false
                     onPulsado: Estilo.bluetooth(Bluetooth.defaultAdapter, !activa)
                 }
@@ -488,7 +488,7 @@ PanelWindow {
                     model: Bluetooth.devices.values.filter(d => !d.paired && d.name && Bluetooth.defaultAdapter && Bluetooth.defaultAdapter.enabled).slice(0, 6)
                     delegate: FilaLista {
                         required property var modelData
-                        icono: "devices_other"; titulo: modelData.name
+                        icono: "devices_other"; titulo: modelData.name; clave: "bt"
                         detalle: modelData.pairing ? "Emparejando…" : "Toca para emparejar"
                         tenue: true
                         onPulsada: { modelData.trusted = true; modelData.pair(); }
@@ -506,7 +506,7 @@ PanelWindow {
                         required property var modelData
                         icono: "lan"; titulo: "Cable (" + modelData.dispositivo + ")"
                         detalle: modelData.conectado ? "Conectado" + (modelData.velocidad > 0 ? " · " + (modelData.velocidad >= 1000 ? modelData.velocidad / 1000 + " Gb/s" : modelData.velocidad + " Mb/s") : "") : "Desconectado"
-                        marcada: modelData.conectado
+                        marcada: modelData.conectado; clave: "red"
                     }
                 }
                 Encabezado { text: "Wi-Fi" }
@@ -524,7 +524,7 @@ PanelWindow {
                             icono: modelData.senal > 66 ? "network_wifi" : modelData.senal > 33 ? "network_wifi_2_bar" : "network_wifi_1_bar"
                             titulo: modelData.ssid
                             detalle: modelData.activa ? "Conectada" : modelData.segura ? "Protegida" : "Abierta"
-                            marcada: modelData.activa
+                            marcada: modelData.activa; clave: "red"
                             onPulsada: if (!modelData.activa) { if (modelData.segura) barra.redPidiendo = modelData.ssid; else barra.conectarWifi(modelData.ssid, ""); }
                         }
                         Rectangle {
@@ -664,7 +664,7 @@ PanelWindow {
                     readonly property var info: barra.rapido(modelData) || ({})
                     width: botones.ancho
                     icono: info.icono || ""; titulo: info.titulo || ""; detalle: info.detalle || ""
-                    activa: !!info.activa; flecha: !!info.flecha
+                    activa: !!info.activa; flecha: !!info.flecha; clave: modelData
                     onPulsado: if (info.fn) info.fn()
                     onAbrir: if (info.abrir) info.abrir()
                 }
@@ -699,7 +699,7 @@ PanelWindow {
                     }
                     ColumnaNivel {
                         width: filaNiveles.ancho
-                        icono: barra.entrada && barra.entrada.audio && barra.entrada.audio.muted ? "mic_off" : "mic"
+                        icono: barra.entrada && barra.entrada.audio && barra.entrada.audio.muted ? "mic_off" : "mic"; clave: "mic"
                         valor: barra.entrada && barra.entrada.audio ? Math.min(1, barra.entrada.audio.volume) : 0
                         pulsable: true
                         onCambiar: v => { if (barra.entrada && barra.entrada.audio) { barra.entrada.audio.muted = false; barra.entrada.audio.volume = v; } }
@@ -708,7 +708,7 @@ PanelWindow {
                     ColumnaNivel {
                         visible: niveles.columnas === 3
                         width: filaNiveles.ancho
-                        icono: "light_mode"
+                        icono: "light_mode"; clave: "brillo"
                         valor: Math.max(0, barra.brillo)
                         onCambiar: v => barra.ponerBrillo(v)
                     }
@@ -918,11 +918,12 @@ PanelWindow {
                     Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
                     Column {
                         anchors.centerIn: parent; spacing: 5
-                        Simbolo { anchors.horizontalCenter: parent.horizontalCenter; text: tarjetaE.modelData.icono; font.pixelSize: 18; color: tarjetaE.peligro ? Estilo.peligro : Estilo.texto }
+                        Simbolo { anchors.horizontalCenter: parent.horizontalCenter; text: tarjetaE.modelData.icono; font.pixelSize: 18
+                            color: tarjetaE.peligro ? Estilo.ios("apagar", Estilo.peligro) : tarjetaE.modelData.id === "reiniciar" ? Estilo.ios("reiniciar", Estilo.texto) : Estilo.texto }
                         Texto {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: barra.confirmar === tarjetaE.modelData.id ? "¿Seguro?" : tarjetaE.modelData.texto
-                            color: tarjetaE.peligro ? Estilo.peligro : Estilo.texto2; font.pixelSize: 12
+                            color: tarjetaE.peligro ? Estilo.ios("apagar", Estilo.peligro) : Estilo.texto2; font.pixelSize: 12
                         }
                     }
                     MouseArea { id: zonaE; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barra.accionEnergia(tarjetaE.modelData.id) }
@@ -1013,19 +1014,21 @@ PanelWindow {
         property string detalle
         property bool activa
         property bool flecha: false
+        property string clave: ""           // id de la funcion: en Onix da su color de iOS (Estilo.ios)
+        readonly property color tono: Estilo.ios(clave)
         signal pulsado()
         signal abrir()
         height: 62; radius: 16
         color: zonaQ.containsMouse ? Estilo.realce : Estilo.tarjeta
-        border.width: activa ? 1.5 : 0; border.color: Estilo.acento
+        border.width: activa ? 1.5 : 0; border.color: rap.tono
         Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
         Rectangle {
             id: cuadro
             x: 14; anchors.verticalCenter: parent.verticalCenter
             width: 32; height: 32; radius: 10
-            color: rap.activa ? Estilo.acento : Estilo.hundido
+            color: rap.activa ? rap.tono : Estilo.hundido
             Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
-            Simbolo { anchors.centerIn: parent; text: rap.icono; relleno: rap.activa ? 1 : 0; font.pixelSize: 19; color: rap.activa ? Estilo.sobreAcento : Estilo.texto2
+            Simbolo { anchors.centerIn: parent; text: rap.icono; relleno: rap.activa ? 1 : 0; font.pixelSize: 19; color: rap.activa ? Estilo.sobreIos(rap.clave) : Estilo.texto2
                 Behavior on color { ColorAnimation { duration: Estilo.t(180) } } }
         }
         Column {
@@ -1051,6 +1054,7 @@ PanelWindow {
         property string icono
         property real valor                 // 0..1, lo que dice el sistema
         property bool pulsable: false       // el icono alterna silencio
+        property string clave: ""           // en Onix: color de iOS (mic naranja, brillo amarillo)
         signal cambiar(real v)
         signal iconoPulsado()
         property real vivo: valor
@@ -1128,20 +1132,20 @@ PanelWindow {
             Shape {
                 width: cn.width; height: cn.alto
                 preferredRendererType: Shape.CurveRenderer
-                ShapePath { fillColor: Estilo.acento; strokeWidth: -1; PathSvg { path: cn.ruta } }
+                ShapePath { fillColor: Estilo.ios(cn.clave); strokeWidth: -1; PathSvg { path: cn.ruta } }
             }
         }
         Texto {
             x: 12; y: 10
             text: Math.round(cn.vivo * 100)
-            color: cn.cima < 26 ? Estilo.sobreAcento : Estilo.texto
+            color: cn.cima < 26 ? Estilo.sobreIos(cn.clave) : Estilo.texto
             font { family: Estilo.fuenteMono; pixelSize: 15 }
             Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
         }
         Simbolo {
             x: 12; y: cn.alto - height - 10
             text: cn.icono; font.pixelSize: 17
-            color: cn.cima < cn.alto - 36 ? Estilo.sobreAcento : Estilo.texto2
+            color: cn.cima < cn.alto - 36 ? Estilo.sobreIos(cn.clave) : Estilo.texto2
             Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
         }
         Rectangle { anchors.fill: parent; radius: 14; color: "transparent"; border.width: 1.5; border.color: Estilo.acento; visible: cn.activeFocus }
@@ -1223,7 +1227,7 @@ PanelWindow {
         width: parent ? parent.width : 0; height: 52; radius: 14
         color: (conectado || fallo || conectando) ? Estilo.tarjeta : (zonaB.containsMouse ? Estilo.realce : Estilo.nada)
         Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
-        border.width: conectado || fallo ? 1.5 : 0; border.color: fallo ? rojo : Estilo.acento
+        border.width: conectado || fallo ? 1.5 : 0; border.color: fallo ? rojo : Estilo.ios("bt")
         opacity: desconectando ? 0.6 : 1
         Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
 
@@ -1235,7 +1239,7 @@ PanelWindow {
                 anchors.centerIn: parent; font.pixelSize: 19
                 text: fb.fallo ? "error" : fb.dispositivo && fb.dispositivo.icon && (fb.dispositivo.icon.includes("headset") || fb.dispositivo.icon === "audio-headphones") ? "headphones"
                     : fb.dispositivo && fb.dispositivo.icon && fb.dispositivo.icon.includes("audio") ? "speaker" : "devices_other"
-                color: fb.fallo ? fb.rojo : fb.conectado ? Estilo.acento : Estilo.texto2
+                color: fb.fallo ? fb.rojo : fb.conectado ? Estilo.ios("bt") : Estilo.texto2
                 Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
             }
         }
@@ -1259,9 +1263,9 @@ PanelWindow {
             id: lado
             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
             width: fb.fallo ? reintentar.implicitWidth : 20; height: 20
-            Ruedita { anchors.centerIn: parent; visible: fb.conectando || fb.desconectando; tinta: fb.desconectando ? Estilo.texto2 : Estilo.acento }
+            Ruedita { anchors.centerIn: parent; visible: fb.conectando || fb.desconectando; tinta: fb.desconectando ? Estilo.texto2 : Estilo.ios("bt") }
             Simbolo {
-                anchors.centerIn: parent; text: "check"; font.pixelSize: 19; color: Estilo.acento
+                anchors.centerIn: parent; text: "check"; font.pixelSize: 19; color: Estilo.ios("bt")
                 opacity: fb.conectado ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
             }
@@ -1295,20 +1299,21 @@ PanelWindow {
         property string titulo
         property string detalle
         property bool marcada: false
+        property string clave: ""           // en Onix: color de iOS de la lista (redes en azul)
         property bool tenue: false
         signal pulsada()
         width: parent ? parent.width : 0; height: detalle ? 52 : 44; radius: 14
         color: marcada ? Estilo.tarjeta : (zonaL.containsMouse ? Estilo.realce : Estilo.nada)
         Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
-        border.width: marcada ? 1.5 : 0; border.color: Estilo.acento
+        border.width: marcada ? 1.5 : 0; border.color: Estilo.ios(fl2.clave)
         opacity: tenue ? 0.75 : 1
-        Simbolo { id: il; x: 12; anchors.verticalCenter: parent.verticalCenter; text: fl2.icono; font.pixelSize: 19; color: fl2.marcada ? Estilo.acento : Estilo.texto2 }
+        Simbolo { id: il; x: 12; anchors.verticalCenter: parent.verticalCenter; text: fl2.icono; font.pixelSize: 19; color: fl2.marcada ? Estilo.ios(fl2.clave) : Estilo.texto2 }
         Column {
             anchors { left: il.right; leftMargin: 11; right: parent.right; rightMargin: 38; verticalCenter: parent.verticalCenter }
             Texto { text: fl2.titulo; width: parent.width; elide: Text.ElideRight; font { pixelSize: 14; weight: Font.DemiBold } }
             Texto { visible: fl2.detalle !== ""; text: fl2.detalle; color: Estilo.texto2; font.pixelSize: 12; width: parent.width; elide: Text.ElideRight }
         }
-        Simbolo { visible: fl2.marcada; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: "check"; font.pixelSize: 19; color: Estilo.acento }
+        Simbolo { visible: fl2.marcada; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: "check"; font.pixelSize: 19; color: Estilo.ios(fl2.clave) }
         MouseArea { cursorShape: Qt.PointingHandCursor; id: zonaL; anchors.fill: parent; hoverEnabled: true; onClicked: fl2.pulsada() }
     }
     // Anillo de medida: el arco se llena con 260 ms; en rojo solo en estado critico.
@@ -1443,12 +1448,14 @@ PanelWindow {
                         required property int index
                         readonly property date fecha: new Date(cal.hoy.getFullYear(), cal.hoy.getMonth(), cal.hoy.getDate() - ((cal.hoy.getDay() + (cal.lunes ? 6 : 0)) % 7) + index)
                         readonly property bool esHoy: fecha.getDate() === cal.hoy.getDate() && fecha.getMonth() === cal.hoy.getMonth()
-                        width: parent.celda; height: 58; radius: 12; color: "transparent"
-                        border.width: esHoy ? 1.5 : 0; border.color: Estilo.acento
+                        width: parent.celda; height: 58; radius: 12
+                        // En Onix hoy va relleno de rojo, como el calendario de iOS
+                        color: esHoy && Estilo.coloresIos ? Estilo.ios("hoy") : "transparent"
+                        border.width: esHoy && !Estilo.coloresIos ? 1.5 : 0; border.color: Estilo.acento
                         Column {
                             anchors.centerIn: parent; spacing: 5
-                            Texto { anchors.horizontalCenter: parent.horizontalCenter; text: cal.letras[chipDia.index]; color: Estilo.texto3; font.pixelSize: 12 }
-                            Texto { anchors.horizontalCenter: parent.horizontalCenter; text: chipDia.fecha.getDate(); color: chipDia.esHoy ? Estilo.texto : Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 15 } }
+                            Texto { anchors.horizontalCenter: parent.horizontalCenter; text: cal.letras[chipDia.index]; color: chipDia.esHoy && Estilo.coloresIos ? "#ffffff" : Estilo.texto3; font.pixelSize: 12 }
+                            Texto { anchors.horizontalCenter: parent.horizontalCenter; text: chipDia.fecha.getDate(); color: chipDia.esHoy ? (Estilo.coloresIos ? "#ffffff" : Estilo.texto) : Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 15 } }
                         }
                     }
                 }
@@ -1494,12 +1501,12 @@ PanelWindow {
                                 Rectangle {
                                     visible: celda.esHoy
                                     anchors.centerIn: parent; width: Math.min(parent.width - 4, 40); height: 30; radius: 10
-                                    color: "transparent"; border.width: 1.5; border.color: Estilo.acento
+                                    color: Estilo.coloresIos ? Estilo.ios("hoy") : "transparent"; border.width: Estilo.coloresIos ? 0 : 1.5; border.color: Estilo.acento
                                 }
                                 Texto {
                                     anchors.centerIn: parent; visible: celda.valido; text: celda.dia
                                     font { family: Estilo.fuenteMono; pixelSize: 13 }
-                                    color: celda.esHoy ? Estilo.texto
+                                    color: celda.esHoy ? (Estilo.coloresIos ? "#ffffff" : Estilo.texto)
                                          : (cal.diseno === "semana" && celda.finde) || (cal.diseno === "progreso" && cal.esActual && celda.dia < cal.hoy.getDate()) ? Estilo.texto3
                                          : Estilo.texto2
                                 }

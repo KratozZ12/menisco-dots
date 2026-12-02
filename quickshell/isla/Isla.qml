@@ -1544,7 +1544,7 @@ PanelWindow {
                         spacing: 8
                         BotonRedondo { icono: "shuffle"; tenue: !(pm.r && pm.r.shuffle); anchors.verticalCenter: parent.verticalCenter; onPulsado: if (pm.r && pm.r.shuffleSupported) pm.r.shuffle = !pm.r.shuffle }
                         BotonRedondo { icono: "skip_previous"; grande: true; onPulsado: pm.r.previous() }
-                        BotonRedondo { icono: pm.r && pm.r.isPlaying ? "pause" : "play_arrow"; grande: true; blanco: true; onPulsado: pm.r.togglePlaying() }
+                        BotonRedondo { icono: pm.r && pm.r.isPlaying ? "pause" : "play_arrow"; grande: true; blanco: true; clave: "musica"; onPulsado: pm.r.togglePlaying() }
                         BotonRedondo { icono: "skip_next"; grande: true; onPulsado: pm.r.next() }
                         BotonRedondo { icono: "repeat"; tenue: !(pm.r && pm.r.loopState !== MprisLoopState.None); anchors.verticalCenter: parent.verticalCenter; onPulsado: if (pm.r && pm.r.loopSupported) pm.r.loopState = pm.r.loopState === MprisLoopState.None ? MprisLoopState.Playlist : MprisLoopState.None }
                     }
@@ -1670,14 +1670,14 @@ PanelWindow {
                 color: Estilo.tarjeta
                 Row {
                     anchors.fill: parent
-                    Segmento { icono: "screenshot_region"; texto: "Zona"
+                    Segmento { icono: "screenshot_region"; texto: "Zona"; colorIcono: Estilo.ios("captura", Estilo.texto)
                                onPulsado: { win.fijada = false; win.encima = false; pa.hacer(["sh", "-c", "sleep 0.5; qs -p '" + Estilo.carpeta + "' ipc call captura abrir zona"]); } }
-                    Segmento { icono: "fullscreen"; texto: "Pantalla"
+                    Segmento { icono: "fullscreen"; texto: "Pantalla"; colorIcono: Estilo.ios("captura", Estilo.texto)
                                onPulsado: { win.fijada = false; win.encima = false; pa.hacer(["sh", "-c", "sleep 0.6; niri msg action screenshot-screen"]); } }
                     Segmento { icono: win.raiz.grabando ? "stop_circle" : "radio_button_checked"; colorIcono: "#ff453a"
                                texto: win.raiz.grabando ? win.mmss(win.raiz.segundosGrabando) : "Grabar"
                                onPulsado: { if (!win.raiz.grabando) { win.fijada = false; win.encima = false; } win.raiz.alternarGrabacion(); } }
-                    Segmento { icono: "colorize"; texto: "Color"; ultimo: true
+                    Segmento { icono: "colorize"; texto: "Color"; ultimo: true; colorIcono: Estilo.ios("color", Estilo.texto)
                                onPulsado: { win.fijada = false; win.encima = false; tomarColor.running = true; } }
                 }
             }
@@ -1685,8 +1685,8 @@ PanelWindow {
             Row {
                 width: parent.width
                 spacing: 10
-                Interruptor { icono: "sports_esports"; texto: "Modo juego"; encendido: win.raiz.modoJuego; onPulsado: win.raiz.alternarModoJuego() }
-                Interruptor { icono: pa.micMudo ? "mic_off" : "mic"; texto: "Micrófono"; encendido: !pa.micMudo
+                Interruptor { icono: "sports_esports"; texto: "Modo juego"; clave: "juego"; encendido: win.raiz.modoJuego; onPulsado: win.raiz.alternarModoJuego() }
+                Interruptor { icono: pa.micMudo ? "mic_off" : "mic"; texto: "Micrófono"; clave: "mic"; encendido: !pa.micMudo
                               onPulsado: if (Pipewire.defaultAudioSource && Pipewire.defaultAudioSource.audio) Pipewire.defaultAudioSource.audio.muted = !pa.micMudo }
             }
 
@@ -1846,25 +1846,27 @@ PanelWindow {
         property string icono
         property string texto
         property bool encendido: false
+        property string clave: ""           // en Onix, encendido lleva su color de iOS
+        readonly property bool conTono: Estilo.coloresIos && clave !== ""
         signal pulsado()
         width: (parent.width - 10) / 2; height: 52; radius: 18
-        color: encendido ? Estilo.activo : (zi.containsMouse ? Estilo.realce : Estilo.tarjeta)
+        color: encendido ? (conTono ? Estilo.ios(clave) : Estilo.activo) : (zi.containsMouse ? Estilo.realce : Estilo.tarjeta)
         border.width: 1; border.color: encendido ? Estilo.activoBorde : Estilo.linea
         Behavior on color { ColorAnimation { duration: Estilo.t(220) } }
         scale: zi.pressed ? 0.96 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(zi.pressed ? 80 : 400); easing.type: zi.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2.4) } }
-        Simbolo { x: 12; anchors.verticalCenter: parent.verticalCenter; text: itr.icono; font.pixelSize: 21; color: itr.encendido ? Estilo.iconoActivo : Estilo.texto }
-        Texto { x: 43; anchors.verticalCenter: parent.verticalCenter; text: itr.texto; font.pixelSize: 12; font.weight: Font.DemiBold; color: itr.encendido ? Estilo.enActivo : Estilo.texto }
+        Simbolo { x: 12; anchors.verticalCenter: parent.verticalCenter; text: itr.icono; font.pixelSize: 21; color: itr.encendido ? (itr.conTono ? Estilo.sobreIos(itr.clave) : Estilo.iconoActivo) : Estilo.texto }
+        Texto { x: 43; anchors.verticalCenter: parent.verticalCenter; text: itr.texto; font.pixelSize: 12; font.weight: Font.DemiBold; color: itr.encendido ? (itr.conTono ? Estilo.sobreIos(itr.clave) : Estilo.enActivo) : Estilo.texto }
         Rectangle {
             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
             width: 34; height: 20; radius: 10
-            color: itr.encendido ? Estilo.enActivo : Estilo.apagado
+            color: itr.encendido ? (itr.conTono ? Estilo.sobreIos(itr.clave) : Estilo.enActivo) : Estilo.apagado
             Behavior on color { ColorAnimation { duration: Estilo.t(220) } }
             Rectangle {
                 y: 3; width: 14; height: 14; radius: 7
                 x: itr.encendido ? 17 : 3
                 Behavior on x { NumberAnimation { duration: Estilo.t(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
-                color: itr.encendido ? Estilo.activo : Estilo.texto2
+                color: itr.encendido ? (itr.conTono ? Estilo.ios(itr.clave) : Estilo.activo) : Estilo.texto2
             }
         }
         MouseArea { cursorShape: Qt.PointingHandCursor; id: zi; anchors.fill: parent; hoverEnabled: true; onClicked: itr.pulsado() }
@@ -2208,14 +2210,16 @@ PanelWindow {
         property bool grande: false
         property bool blanco: false
         property bool tenue: false
+        property string clave: ""           // en Onix, el boton blanco lleva su color de iOS
+        readonly property bool conTono: Estilo.coloresIos && clave !== ""
         signal pulsado()
         width: grande ? 44 : 32; height: width; radius: width / 2
-        color: blanco ? Estilo.activo : (zb.containsMouse ? Estilo.realce : Estilo.nada)
-        border.width: 1; border.color: blanco ? Estilo.activoBorde : Estilo.linea
+        color: blanco ? (conTono ? Estilo.ios(clave) : Estilo.activo) : (zb.containsMouse ? Estilo.realce : Estilo.nada)
+        border.width: 1; border.color: blanco ? (conTono ? "transparent" : Estilo.activoBorde) : Estilo.linea
         Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
         scale: zb.pressed ? 0.86 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(zb.pressed ? 80 : 400); easing.type: zb.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2.4) } }
-        Simbolo { anchors.centerIn: parent; text: br.icono; font.pixelSize: br.grande ? 26 : 20; color: br.blanco ? Estilo.iconoActivo : br.tenue ? Estilo.texto3 : Estilo.texto }
+        Simbolo { anchors.centerIn: parent; text: br.icono; font.pixelSize: br.grande ? 26 : 20; color: br.blanco ? (br.conTono ? Estilo.sobreIos(br.clave) : Estilo.iconoActivo) : br.tenue ? Estilo.texto3 : Estilo.texto }
         MouseArea { cursorShape: Qt.PointingHandCursor; id: zb; anchors.fill: parent; hoverEnabled: true; onClicked: br.pulsado() }
     }
     // Selector con pastilla que se desliza (pestanas y perfil de energia)

@@ -571,7 +571,8 @@ PanelWindow {
                             visible: !fila.cab && !fila.sep
                             anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 9 }
                             width: 24; height: 24
-                            readonly property string base: Qt.resolvedUrl("assets/iconos-ajustes/")
+                            // En Onix, la variante con los colores de sistema de iOS (assets/iconos-ajustes/ios)
+                            readonly property string base: Qt.resolvedUrl("assets/iconos-ajustes/" + (Estilo.coloresIos ? "ios/" : ""))
                             Image {
                                 anchors.fill: parent
                                 source: fila.modelData.archivo ? cuadroIcono.base + "normal/" + fila.modelData.archivo + ".svg" : ""

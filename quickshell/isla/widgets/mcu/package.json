@@ -1,0 +1,7 @@
+{
+  "name": "menisco-mcu",
+  "private": true,
+  "type": "module",
+  "description": "Roles de color Material 3 para los widgets de Menisco (Material Color Utilities de Google)",
+  "dependencies": { "@material/material-color-utilities": "0.3.0" }
+}

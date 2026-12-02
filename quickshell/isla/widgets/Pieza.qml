@@ -2,11 +2,13 @@ import QtQuick
 import qs
 import qs.widgets.estilos
 import qs.widgets.ios as IOS
+import qs.widgets.material as MAT
 import "Catalogo.js" as Catalogo
 
 // Un widget puesto, en el estilo elegido (clave widgetsEstilo de menisco.json):
 //   menisco: tarjeta Velo (el reloj no lleva) + contenido de widgets/
 //   ios:     widgets/ios/ (cada uno trae su tarjeta: vidrio o solido)
+//   material: widgets/material/ (roles de color de Material Color Utilities, estilos/Material.qml)
 // Al cambiar de estilo, fundido cruzado de 200 ms (las dos caras a la vez, solo durante el cambio).
 // fondo/gx/gy: el wallpaper desenfocado y donde cae esta pieza sobre el.
 // interactivo: fuera del modo edicion, Musica y Notas reciben clics; en el modo edicion, nada.
@@ -15,7 +17,7 @@ Item {
     property string tipo: "reloj"
     property string tamano: "M"
     readonly property var cfg: Estilo.valor("widgetsEstilo") || ({})
-    property string estilo: cfg.estilo === "ios" ? "ios" : "menisco"   // material: fase 3 (de momento, como Menisco)
+    property string estilo: ["ios", "material"].includes(cfg.estilo) ? cfg.estilo : "menisco"
     readonly property string iosMaterial: cfg.iosMaterial || "vidrio"
     property Item fondo: null
     property real gx: 0
@@ -49,6 +51,9 @@ Item {
             sourceComponent: (cara.est === "ios" ? {
                 reloj: iReloj, clima: iClima, calendario: iCalendario, musica: iMusica,
                 rendimiento: iRendimiento, notas: iNotas, almacenamiento: iAlmacenamiento
+            } : cara.est === "material" ? {
+                reloj: mReloj, clima: mClima, calendario: mCalendario, musica: mMusica,
+                rendimiento: mRendimiento, notas: mNotas, almacenamiento: mAlmacenamiento
             } : {
                 reloj: cReloj, clima: cClima, calendario: cCalendario, musica: cMusica,
                 rendimiento: cRendimiento, notas: cNotas, almacenamiento: cAlmacenamiento
@@ -63,6 +68,14 @@ Item {
     Component { id: cRendimiento; Rendimiento { tamano: p.tamano } }
     Component { id: cNotas; Notas { tamano: p.tamano; editable: p.interactivo; onQuiereTeclado: si => p.quiereTeclado(si) } }
     Component { id: cAlmacenamiento; Almacenamiento { tamano: p.tamano } }
+    // ---- Material You ----
+    Component { id: mReloj; MAT.Reloj { tamano: p.tamano } }
+    Component { id: mClima; MAT.Clima { tamano: p.tamano } }
+    Component { id: mCalendario; MAT.Calendario { tamano: p.tamano } }
+    Component { id: mMusica; MAT.Musica { tamano: p.tamano } }
+    Component { id: mRendimiento; MAT.Rendimiento { tamano: p.tamano } }
+    Component { id: mNotas; MAT.Notas { tamano: p.tamano; editable: p.interactivo; onQuiereTeclado: si => p.quiereTeclado(si) } }
+    Component { id: mAlmacenamiento; MAT.Almacenamiento { tamano: p.tamano } }
     // ---- iOS ----
     Component { id: iReloj; IOS.Reloj { tamano: p.tamano; material: p.iosMaterial; fondo: p.fondo; gx: p.gx; gy: p.gy } }
     Component { id: iClima; IOS.Clima { tamano: p.tamano; material: p.iosMaterial; fondo: p.fondo; gx: p.gx; gy: p.gy } }

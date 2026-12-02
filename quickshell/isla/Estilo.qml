@@ -274,7 +274,20 @@ Singleton {
         if (!mejor || mejor.hsvSaturation < 0.12) return Qt.color("#d8d8dc");
         return Qt.hsla(mejor.hslHue, Math.min(0.8, Math.max(0.45, mejor.hslSaturation)), 0.72, 1);
     }
-    readonly property color acentoFondo: valor("seguirFondo") || !valor("fondoAcento") ? colorVivo(cuantizador.colors) : Qt.color(valor("fondoAcento"))
+    // ---- "Del fondo" con Material Color Utilities (Google): roles M3 del wallpaper (QuantizerCelebi +
+    // Score, SchemeTonalSpot oscuro), los mismos que usan los widgets Material. Si node o la biblioteca
+    // no estan, se usa la formula de antes (colorVivo / colorVivo2).
+    property var rolesFondo: null
+    readonly property bool usaRolesFondo: valor("tema") === "delfondo" && valor("seguirFondo")
+    onUsaRolesFondoChanged: if (usaRolesFondo) leerRolesFondo.restart()
+    onFondoPantallaChanged: if (usaRolesFondo) leerRolesFondo.restart()
+    Timer { id: leerRolesFondo; interval: 200; onTriggered: if (estilo.fondoPantalla) { rolesProceso.command = ["node", estilo.carpeta + "/widgets/mcu/roles.mjs", "--imagen", estilo.fondoPantalla]; rolesProceso.running = true; } }
+    Process {
+        id: rolesProceso
+        stdout: StdioCollector { onStreamFinished: { try { const j = JSON.parse(text); if (j.primary) estilo.rolesFondo = j; } catch (e) {} } }
+    }
+    readonly property bool conRoles: usaRolesFondo && !!rolesFondo
+    readonly property color acentoFondo: valor("seguirFondo") || !valor("fondoAcento") ? (conRoles ? Qt.color(rolesFondo.primary) : colorVivo(cuantizador.colors)) : Qt.color(valor("fondoAcento"))
     // acento2 de "Del fondo": el segundo color mas vivo del mismo cuantizador, con otro matiz si lo hay;
     // si el fondo solo tiene uno, el acento oscurecido.
     function colorVivo2(colores, a) {
@@ -287,9 +300,19 @@ Singleton {
         if (!mejor) return Qt.hsla(a.hslHue, a.hslSaturation * 0.8, 0.42, 1);
         return Qt.hsla(mejor.hslHue, Math.min(0.75, Math.max(0.4, mejor.hslSaturation)), 0.6, 1);
     }
-    readonly property color acento2Fondo: valor("seguirFondo") || !valor("fondoAcento2") ? colorVivo2(cuantizador.colors, acentoFondo) : Qt.color(valor("fondoAcento2"))
+    readonly property color acento2Fondo: valor("seguirFondo") || !valor("fondoAcento2") ? (conRoles ? Qt.color(rolesFondo.tertiary) : colorVivo2(cuantizador.colors, acentoFondo)) : Qt.color(valor("fondoAcento2"))
     readonly property var temaFondo: {
         const a = acentoFondo, t = (base, k) => Qt.tint(base, Qt.alpha(a, k));
+        // Con los roles de Google: superficies y textos del esquema M3 (todo teñido por la semilla).
+        if (conRoles) {
+            const r = rolesFondo;
+            return { nombre: "Del fondo", desc: "Material You", fondo: r.surface, tarjeta: r.surfaceContainer, hover: r.surfaceContainerHigh,
+                     hundido: r.surfaceContainerLow, lateral: r.surface, luz: a,
+                     borde: Qt.alpha(r.outlineVariant, 0.9), linea: Qt.alpha(r.outlineVariant, 0.6),
+                     texto: r.onSurface, texto2: r.onSurfaceVariant, texto3: r.outline, apagado: r.surfaceContainerHighest,
+                     activo: a, enActivo: r.onPrimary, iconoActivo: r.onPrimary, activoBorde: "#00000000",
+                     acento: a, acento2: acento2Fondo, sobreAcento: r.onPrimary };
+        }
         return { nombre: "Del fondo", desc: "Automático", fondo: t("#000000", 0.045), tarjeta: t("#141416", 0.05), hover: t("#1c1c1f", 0.06),
                  hundido: t("#0c0c0e", 0.05), lateral: t("#060607", 0.045), luz: a,
                  borde: Qt.alpha(t("#ffffff", 0.3), 0.12), linea: Qt.alpha(t("#ffffff", 0.3), 0.08),
@@ -374,7 +397,7 @@ tokens {
 `);
     }
     onTemaChanged: escribirHokum()
-    Component.onCompleted: escribirHokum()
+    Component.onCompleted: { escribirHokum(); if (usaRolesFondo) leerRolesFondo.restart(); }
 
     // Mitad izquierda de la forma de la isla (Ajustes > Isla > Forma). Todas tienen los mismos
     // 8 puntos (inicio arriba, hombro, lado, esquina de abajo), asi se puede pasar de una a la

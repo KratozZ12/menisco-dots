@@ -60,7 +60,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "ajustes"
-    WlrLayershell.keyboardFocus: abierta ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: abierta && !Estilo.capturando ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     function abrir() {
         leerEstado.running = true;
@@ -1748,13 +1748,13 @@ PanelWindow {
                 clave: "isla"; activa: ventana.seccion === clave
                 property string huecoElegido: "izquierda"
                 property bool masPiezas: false
-                // [clave, nombre, icono]
+                // [clave, nombre]; el icono de cada una sale de IconoPieza.qml por su clave.
                 // Las cinco primeras se ven siempre; las demas, con "Mostrar más".
-                readonly property var catalogo: [["hora", "Hora", "schedule"], ["fecha", "Fecha y hora", "calendar_today"], ["volumen", "Volumen", "volume_up"],
-                    ["visualizador", "Visualizador", "graphic_eq"], ["caratula", "Reproductor", "play_circle"],
-                    ["asistente", "Gota", "face"], ["temperatura", "Temperatura", "thermostat"], ["cpu", "Uso de CPU", "memory"],
-                    ["escritorios", "Escritorios", "view_week"], ["clima", "Clima", "partly_cloudy_day"], ["red", "Red", "arrow_downward"], ["ram", "RAM", "memory_alt"],
-                    ["micro", "Micrófono", "mic_off"], ["bateria", "Batería", "headphones"], ["nada", "Nada", "block"]]
+                readonly property var catalogo: [["hora", "Hora"], ["fecha", "Fecha y hora"], ["volumen", "Volumen"],
+                    ["visualizador", "Visualizador"], ["caratula", "Reproductor"],
+                    ["asistente", "Gota"], ["temperatura", "Temperatura"], ["cpu", "Uso de CPU"],
+                    ["escritorios", "Escritorios"], ["clima", "Clima"], ["red", "Red"], ["ram", "RAM"],
+                    ["micro", "Micrófono"], ["bateria", "Batería"], ["nada", "Nada"]]
                 function nombreForma(k) { return ((Estilo.formasIsla.find(f => f[0] === k) || ["", k])[1] || "").toLowerCase() }
                 // Cuando aparece cada contenido en la isla pequeña.
                 readonly property var cuando: ({ hora: "Siempre", fecha: "Solo en el centro", volumen: "Siempre", visualizador: "Con música",
@@ -1846,11 +1846,11 @@ PanelWindow {
                                         anchors.centerIn: parent; spacing: 3
                                         Repeater { model: [6, 11, 16, 11, 6]; Rectangle { required property int modelData; width: 3; height: modelData; radius: 1.5; color: "#fff"; anchors.verticalCenter: parent.verticalCenter } }
                                     }
-                                    Simbolo {     // el resto: su icono; vacio, un "+"
+                                    IconoPieza {  // el resto: su icono; vacio, un "+"
                                         visible: !["asistente", "visualizador", "hora", "fecha"].includes(hueco.tipo)
-                                        font.pixelSize: hueco.vacio ? 26 : 34
                                         anchors.centerIn: parent
-                                        text: hueco.vacio ? "add" : (paginaIsla.catalogo.find(c => c[0] === hueco.tipo) || ["", "", "help"])[2]
+                                        nombre: hueco.vacio ? "mas" : hueco.tipo
+                                        tam: hueco.vacio ? 26 : 36      // el dibujo ocupa ~3/4 del cuadro: 36 = como el simbolo de antes
                                         color: hueco.vacio ? Estilo.texto2 : Estilo.texto
                                     }
                                     MouseArea { id: zonaHueco; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: paginaIsla.huecoElegido = hueco.modelData }
@@ -1884,12 +1884,7 @@ PanelWindow {
                                 Behavior on color { ColorAnimation { duration: Estilo.t(160) } }
                                 scale: zonaPieza.pressed ? 0.96 : 1
                                 Behavior on scale { NumberAnimation { duration: Estilo.t(zonaPieza.pressed ? 80 : 340); easing.type: zonaPieza.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
-                                Simbolo { visible: pieza.modelData[0] !== "asistente"; x: 14; anchors.verticalCenter: parent.verticalCenter; text: pieza.modelData[2]; font.pixelSize: 20 }
-                                Rectangle {   // la Gota: circulo oscuro con dos ojos
-                                    visible: pieza.modelData[0] === "asistente"
-                                    x: 13; anchors.verticalCenter: parent.verticalCenter; width: 22; height: 22; radius: 11; color: Estilo.hover
-                                    Row { anchors.centerIn: parent; spacing: 4; Repeater { model: 2; Rectangle { width: 3; height: 8; radius: 2; color: "#fff" } } }
-                                }
+                                IconoPieza { x: 13; anchors.verticalCenter: parent.verticalCenter; nombre: pieza.modelData[0] }
                                 Column {
                                     x: 46; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 54; spacing: 1
                                     Texto { width: parent.width; elide: Text.ElideRight; text: pieza.modelData[1]; font { pixelSize: 14; weight: Font.DemiBold } }

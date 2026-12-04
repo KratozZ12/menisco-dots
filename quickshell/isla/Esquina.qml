@@ -33,10 +33,7 @@ PanelWindow {
     // La ventana empieza en la esquina de la pantalla (sin margenes: niri no aplica un margen
     // que cambia antes de mostrarse) y los botones van dentro, a 10 px del borde.
     readonly property bool conMarco: Estilo.grosorMarco > 0 && !raiz.modoJuego && !junto
-    // Mientras el mini reproductor se estira o se encoge, la ventana ya mide lo que medira abierto
-    // (extraRepro = lo que le falta): cambia de tamaño al empezar y al terminar, no en cada cuadro.
-    property real extraRepro: 0
-    readonly property real anchoFila: anchoVisible + extraRepro + faltaGota
+    readonly property real anchoFila: anchoVisible + faltaGota
     implicitWidth: conMarco ? anchoFila + 20 + oreja.s : anchoFila + 10
     implicitHeight: conMarco ? oreja.height : junto ? 42 + Estilo.grosorMarco : 38
     mask: Region { item: fila }
@@ -51,7 +48,6 @@ PanelWindow {
         espejo: esq.derecha
         x: esq.derecha ? esq.width - width : 0      // pegada a su borde aunque la ventana mida mas
         ancho: esq.anchoVisible + 20
-        animar: esq.extraRepro === 0
     }
 
     // Lo que se dibuja: la lista elegida mas los botones que se estan yendo (en su sitio viejo hasta
@@ -154,8 +150,7 @@ PanelWindow {
             implicitWidth: Estilo.anchoBandeja; width: implicitWidth; height: 34; visible: mostrar
             // La bandeja se pone sola encima: le dice cuanto hay entre el borde y este hueco.
             // Se cuenta con los anchos, no con posiciones (la Row las acomoda tarde y la bandeja quedaba
-            // donde no era). El mini reproductor cuenta ya su ancho final mientras se anima: la bandeja
-            // se aparta una vez al empezar a abrirse y vuelve una vez al terminar de cerrarse.
+            // donde no era).
             Binding {
                 when: !esq.junto
                 target: Estilo; property: "sepBandeja"
@@ -166,7 +161,7 @@ PanelWindow {
                         if (esq.derecha ? i <= idx : i >= idx) continue;
                         const l = repBotones.count > i ? repBotones.itemAt(i) : null;
                         if (!l || !l.visible || !l.item) continue;
-                        x += (l.item.anchoFinal ?? l.item.implicitWidth) + 8;
+                        x += l.item.implicitWidth + 8;
                     }
                     return x;
                 }
@@ -194,7 +189,7 @@ PanelWindow {
     readonly property bool micMudo: !!Pipewire.defaultAudioSource?.audio?.muted
     readonly property bool volMudo: !!Pipewire.defaultAudioSink?.audio?.muted
 
-    // ---- Mini reproductor: caratula y pausa; con el cursor encima, titulo y controles ----
+    // ---- Mini reproductor: caratula y pausa; con el cursor encima baja una tarjeta con la cancion ----
     readonly property var musica: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
     readonly property bool pildora: Estilo.valor("reproductorForma") === "pildora"
     readonly property string modoTinte: Estilo.valor("reproductorTinte")
@@ -237,69 +232,132 @@ PanelWindow {
 
     Component {
         id: reproductor
-        Rectangle {
+        Item {
             id: rp
             readonly property bool mostrar: !!esq.musica
             visible: mostrar
-            // abre: el ancho, con la curva de los paneles y sin rebote. Titulo y botones entran
-            // despues, cada uno con su retraso; al cerrar se van sin esperar.
-            readonly property bool encima: hoverRp.hovered   // HoverHandler: sigue "encima" aunque el cursor pase a un boton
-            property real abre: encima ? 1 : 0
-            Behavior on abre { NumberAnimation { duration: Estilo.t(460); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
-            property real info: encima ? 1 : 0
-            Behavior on info { SequentialAnimation {
-                PauseAnimation { duration: rp.encima ? Estilo.t(90) : 0 }
-                NumberAnimation { duration: Estilo.t(rp.encima ? 380 : 180); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } } }
-            property real ctl1: encima ? 1 : 0
-            Behavior on ctl1 { SequentialAnimation {
-                PauseAnimation { duration: rp.encima ? Estilo.t(120) : 0 }
-                NumberAnimation { duration: Estilo.t(rp.encima ? 320 : 140); easing.type: rp.encima ? Easing.OutBack : Easing.OutCubic; easing.overshoot: Estilo.o(2) } } }
-            property real ctl2: encima ? 1 : 0
-            Behavior on ctl2 { SequentialAnimation {
-                PauseAnimation { duration: rp.encima ? Estilo.t(170) : 0 }
-                NumberAnimation { duration: Estilo.t(rp.encima ? 320 : 140); easing.type: rp.encima ? Easing.OutBack : Easing.OutCubic; easing.overshoot: Estilo.o(2) } } }
-            readonly property real anchoInfo: Math.min(140, Math.max(tituloRp.implicitWidth, artistaRp.implicitWidth))
-            readonly property real anchoAbierto: 64 + anchoInfo + 9 + 12 + 56
-            readonly property real anchoFinal: abre > 0 ? anchoAbierto : 64   // lo que medira al terminar (o ya mide)
-            implicitWidth: 64 + abre * (anchoAbierto - 64); width: implicitWidth; height: 34
-            Binding { target: esq; property: "extraRepro"; value: rp.abre > 0 && rp.visible ? rp.anchoAbierto - rp.width : 0 }
-            Component.onDestruction: esq.extraRepro = 0
-            radius: esq.pildora ? 17 : 12
-            color: Estilo.fondo
-            clip: true
-            HoverHandler { id: hoverRp }
-            // Tinte de la caratula: desde ella hacia el centro, o subiendo desde abajo.
+            // Siempre mide lo mismo: caratula y pausa. Lo demas (cancion, avance, controles) va en la
+            // tarjeta que baja con el cursor encima. Asi la pausa nunca se mueve bajo el cursor.
+            implicitWidth: 64; width: implicitWidth; height: 34
+            // Junto a la isla la fila lleva detras una pildora negra 2 px mas alta y 4 px mas ancha por
+            // lado: el fondo del reproductor la cubre entera (si no, su tinte quedaba con un aro negro).
+            readonly property real extX: esq.junto ? 4 : 0
+            readonly property real extY: esq.junto ? 2 : 0
             Rectangle {
-                id: tinteRp
-                anchors.fill: parent; radius: parent.radius
-                visible: esq.modoTinte !== "nada"
-                readonly property bool abajo: esq.modoTinte === "abajo"
-                gradient: Gradient {
-                    orientation: tinteRp.abajo ? Gradient.Vertical : Gradient.Horizontal
-                    GradientStop { position: 0; color: tinteRp.abajo ? Qt.alpha(esq.tinte, 0) : esq.tinte }
-                    GradientStop { position: tinteRp.abajo ? 0.3 : 0.45; color: Qt.alpha(esq.tinte, tinteRp.abajo ? 0 : 0.35) }
-                    GradientStop { position: 1; color: tinteRp.abajo ? esq.tinte : Qt.alpha(esq.tinte, 0) }
+                id: fondoRp
+                x: -rp.extX; y: -rp.extY
+                width: rp.width + 2 * rp.extX; height: rp.height + 2 * rp.extY
+                radius: (esq.pildora ? 17 : 12) + rp.extY
+                color: Estilo.fondo
+                // Tinte de la caratula: desde ella hacia el centro, o subiendo desde abajo.
+                Rectangle {
+                    id: tinteRp
+                    anchors.fill: parent; radius: parent.radius
+                    visible: esq.modoTinte !== "nada"
+                    readonly property bool abajo: esq.modoTinte === "abajo"
+                    gradient: Gradient {
+                        orientation: tinteRp.abajo ? Gradient.Vertical : Gradient.Horizontal
+                        GradientStop { position: 0; color: tinteRp.abajo ? Qt.alpha(esq.tinte, 0) : esq.tinte }
+                        GradientStop { position: tinteRp.abajo ? 0.3 : 0.45; color: Qt.alpha(esq.tinte, tinteRp.abajo ? 0 : 0.35) }
+                        GradientStop { position: 1; color: tinteRp.abajo ? esq.tinte : Qt.alpha(esq.tinte, 0) }
+                    }
                 }
             }
+            HoverHandler { id: hoverRp }
             ClippingRectangle {
                 x: 5; anchors.verticalCenter: parent.verticalCenter
                 width: 24; height: 24; radius: esq.pildora ? 12 : 7; color: Estilo.hover
                 Text { anchors.centerIn: parent; text: "music_note"; font { family: "Material Symbols Rounded"; pixelSize: 15 } renderType: Text.NativeRendering; color: Estilo.texto2; visible: !arteRp.source.toString() }
                 Image { id: arteRp; anchors.fill: parent; source: esq.musica ? esq.musica.trackArtUrl || "" : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(64, 64) }
             }
-            Column {
-                x: 38 - 8 * (1 - rp.info); anchors.verticalCenter: parent.verticalCenter
-                width: rp.anchoInfo
-                opacity: rp.info
-                visible: opacity > 0.01
-                Text { id: tituloRp; width: parent.width; elide: Text.ElideRight; text: esq.musica ? esq.musica.trackTitle : ""; color: Estilo.texto; font { family: Estilo.letra; pixelSize: 12; weight: Font.DemiBold } }
-                Text { id: artistaRp; width: parent.width; elide: Text.ElideRight; text: esq.musica ? esq.musica.trackArtist : ""; color: Qt.alpha(Estilo.texto, 0.65); font { family: Estilo.letra; pixelSize: 11 } }
+            BotonMini { x: rp.width - 30; icono: esq.musica && esq.musica.isPlaying ? "pause" : "play_arrow"; tam: 20; onPulsado: if (esq.musica) esq.musica.togglePlaying() }
+
+            // ---- Tarjeta: baja con el cursor encima de la pildora y sigue mientras este en ella ----
+            // Un retraso corto para abrir (pasar de largo hacia la isla no la saca) y otro para cerrar
+            // (el cursor cruza los 8 px que hay entre la pildora y la tarjeta).
+            readonly property bool quiere: hoverRp.hovered || hoverTarjeta.hovered
+            onQuiereChanged: if (quiere) { cierra.stop(); abre.restart(); } else { abre.stop(); cierra.restart(); }
+            Timer { id: abre; interval: 140; onTriggered: tarjeta.abierta = true }
+            Timer { id: cierra; interval: 260; onTriggered: tarjeta.abierta = false }
+            onMostrarChanged: if (!mostrar) tarjeta.abierta = false
+            PopupWindow {
+                id: tarjeta
+                property bool abierta: false
+                // 0 = arriba y transparente; 1 = en su sitio. Al cerrarse sigue visible hasta irse.
+                property real t: abierta ? 1 : 0
+                Behavior on t { NumberAnimation { duration: Estilo.t(tarjeta.abierta ? 260 : 150); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+                visible: abierta || t > 0.01
+                anchor.item: rp
+                // Pegada al lado fijo de la fila (el de la isla, o el borde de la pantalla) y 8 px por
+                // debajo de la pildora; la ventana mide 6 px mas porque la tarjeta baja esos 6 al entrar.
+                anchor.rect: Qt.rect(-rp.extX, rp.height + rp.extY + 2, rp.width + 2 * rp.extX, 0)
+                anchor.edges: Edges.Top | (esq.derecha ? Edges.Right : Edges.Left)
+                anchor.gravity: Edges.Bottom | (esq.derecha ? Edges.Left : Edges.Right)
+                implicitWidth: 250; implicitHeight: 96 + 6
+                color: "transparent"
+                // Avance: Mpris no lo actualiza solo.
+                Timer { interval: 1000; repeat: true; running: tarjeta.visible; triggeredOnStart: true; onTriggered: esq.musica?.positionChanged() }
+                Rectangle {
+                    id: caja
+                    y: 6 * tarjeta.t
+                    width: 250; height: 96; radius: 18
+                    color: Estilo.fondo
+                    border.width: 1; border.color: Estilo.borde
+                    opacity: tarjeta.t
+                    scale: 0.96 + 0.04 * tarjeta.t
+                    transformOrigin: esq.derecha ? Item.TopRight : Item.TopLeft
+                    HoverHandler { id: hoverTarjeta }
+                    ClippingRectangle {
+                        id: portada
+                        x: 12; y: 12; width: 40; height: 40; radius: 10; color: Estilo.hover
+                        Text { anchors.centerIn: parent; text: "music_note"; font { family: "Material Symbols Rounded"; pixelSize: 20 } renderType: Text.NativeRendering; color: Estilo.texto2; visible: !arteGrande.source.toString() }
+                        Image { id: arteGrande; anchors.fill: parent; source: arteRp.source; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(96, 96) }
+                    }
+                    Column {
+                        anchors { left: portada.right; leftMargin: 10; right: parent.right; rightMargin: 12; verticalCenter: portada.verticalCenter }
+                        Text { width: parent.width; elide: Text.ElideRight; text: esq.musica ? esq.musica.trackTitle : ""; color: Estilo.texto; font { family: Estilo.letra; pixelSize: 13; weight: Font.DemiBold } }
+                        Text { width: parent.width; elide: Text.ElideRight; text: esq.musica ? esq.musica.trackArtist : ""; color: Qt.alpha(Estilo.texto, 0.65); font { family: Estilo.letra; pixelSize: 12 } }
+                    }
+                    Row {
+                        id: controles
+                        anchors { right: parent.right; rightMargin: 12; bottom: parent.bottom; bottomMargin: 8 }
+                        BotonTarjeta { icono: "skip_previous"; onPulsado: if (esq.musica) esq.musica.previous() }
+                        BotonTarjeta { icono: esq.musica && esq.musica.isPlaying ? "pause" : "play_arrow"; onPulsado: if (esq.musica) esq.musica.togglePlaying() }
+                        BotonTarjeta { icono: "skip_next"; onPulsado: if (esq.musica) esq.musica.next() }
+                    }
+                    // Barra de avance, a la izquierda de los controles
+                    Rectangle {
+                        readonly property real largo: esq.musica && esq.musica.lengthSupported ? esq.musica.length : 0
+                        anchors { left: parent.left; leftMargin: 12; right: controles.left; rightMargin: 8; verticalCenter: controles.verticalCenter }
+                        height: 3; radius: 1.5
+                        color: Qt.alpha(Estilo.texto, 0.18)
+                        Rectangle {
+                            width: parent.largo > 0 ? parent.width * Math.max(0, Math.min(1, esq.musica.position / parent.largo)) : 0
+                            height: parent.height; radius: parent.radius
+                            color: Estilo.texto
+                        }
+                    }
+                }
             }
-            // Pausa siempre a la vista; al abrirse le deja el borde a "siguiente" y "anterior" sale a su izquierda.
-            BotonMini { x: rp.width - 30 - 28 * rp.abre; icono: esq.musica && esq.musica.isPlaying ? "pause" : "play_arrow"; tam: 20; onPulsado: if (esq.musica) esq.musica.togglePlaying() }
-            BotonMini { x: rp.width - 30 - 56 * rp.abre; icono: "skip_previous"; opacity: rp.ctl1; scale: 0.6 + 0.4 * rp.ctl1; visible: opacity > 0.01; onPulsado: if (esq.musica) esq.musica.previous() }
-            BotonMini { x: rp.width - 30; icono: "skip_next"; opacity: rp.ctl2; scale: 0.6 + 0.4 * rp.ctl2; visible: opacity > 0.01; onPulsado: if (esq.musica) esq.musica.next() }
         }
+    }
+    // Boton redondo de la tarjeta: al pasar el cursor solo se aclara el fondo (no crece, no se mueve).
+    component BotonTarjeta: Rectangle {
+        id: bt
+        property string icono
+        signal pulsado()
+        width: 26; height: 26; radius: 13
+        color: zonaBt.containsMouse ? Estilo.realce : "transparent"
+        Behavior on color { ColorAnimation { duration: Estilo.t(120) } }
+        Text {
+            anchors.centerIn: parent
+            text: bt.icono
+            font { family: "Material Symbols Rounded"; pixelSize: 18 }
+            font.variableAxes: { "FILL": 1, "wght": 500, "opsz": 24 }
+            renderType: Text.NativeRendering   // sin esto el relleno no se aplica y salen huecos
+            color: Estilo.texto
+        }
+        MouseArea { id: zonaBt; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: bt.pulsado() }
     }
     component BotonMini: Text {
         id: bm

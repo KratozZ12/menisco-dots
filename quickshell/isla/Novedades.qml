@@ -29,7 +29,7 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "novedades"
-    WlrLayershell.keyboardFocus: abierta ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: abierta && !Estilo.capturando ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // versiones.json: fuente unica de las actualizaciones (tambien la lee Ajustes > Menisco). Aqui
     // solo la primera, la actual: su id es la version y salen sus 4 primeros puntos.

@@ -17,6 +17,7 @@ PanelWindow {
     id: cap
 
     property bool abierta: false
+    onAbiertaChanged: Estilo.capturando = abierta   // las otras ventanas de Menisco sueltan el teclado
     property string modo: "zona"            // zona | ventana | pantalla
     property string forma: "rectangulo"     // rectangulo | circulo | triangulo | corazon | lazo
     property bool menuFormas: false

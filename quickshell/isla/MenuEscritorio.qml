@@ -104,7 +104,7 @@ Scope {
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "menu-escritorio"
-        WlrLayershell.keyboardFocus: m.abierto ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: m.abierto && !Estilo.capturando ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; onClicked: m.abierto = false }
         Item { id: foco; focus: m.abierto; Keys.onEscapePressed: m.abierto = false }

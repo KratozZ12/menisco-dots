@@ -30,32 +30,49 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "menisco-edicion"
-    WlrLayershell.keyboardFocus: abierta ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: abierta && !Estilo.capturando ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // ---- Abrir y cerrar ----
     function abrir() {
-        if (raiz.modoJuego || abierta) return;
+        // visible sin abierta = todavia cerrandose: la foto de la barra saldria con este modo encima
+        if (raiz.modoJuego || abierta || visible) return;
         monitor.running = true;
     }
     function cerrar() { abierta = false; seleccion = ""; arrastre = null; destino = -1; }
     function alternar() { if (abierta) cerrar(); else abrir(); }
-    // En el monitor con el foco, como Ajustes.
+    // En el monitor con el foco, como Ajustes. Antes de mostrarse se fotografia la barra de arriba
+    // de ese monitor y la pantalla pequeña la enseña tal cual (isla, botones, bandeja, reproductor):
+    // dibujarla aparte la dejaba distinta de la real. Las ventanas empiezan debajo de la franja que
+    // reserva la isla, asi que en la foto no salen.
+    readonly property string fotoBarra: Estilo.tmp + "/menisco-edicion-barra.png"
+    readonly property int altoBarra: Math.ceil(42 + Estilo.grosorMarco)
+    property int vezBarra: 0           // cambia la url de la foto para que no salga la anterior; 0 = sin foto
     Process {
         id: monitor
         command: ["niri", "msg", "-j", "focused-output"]
         stdout: StdioCollector {
             onStreamFinished: {
-                let nombre = "";
-                try { nombre = JSON.parse(text)?.name ?? ""; } catch (e) {}
-                ed.screen = Quickshell.screens.find(s => s.name === nombre) ?? Quickshell.screens[0];
-                ed.inicial = { dock: ed.lista.slice(), widgets: ed.widgets.slice(), estilo: ed.widgetsEstilo };
-                ed.pila = [];
-                ed.seleccion = "";
-                selector.pestana = "widgets";
-                ed.abierta = true;
-                foco.forceActiveFocus();
+                let o = null;
+                try { o = JSON.parse(text); } catch (e) {}
+                ed.screen = Quickshell.screens.find(s => s.name === (o?.name ?? "")) ?? Quickshell.screens[0];
+                const l = o?.logical;
+                if (!l) { ed.vezBarra = 0; ed.mostrar(); return; }
+                fotografiar.command = ["grim", "-g", `${l.x},${l.y} ${l.width}x${ed.altoBarra}`, ed.fotoBarra];
+                fotografiar.running = true;
             }
         }
+    }
+    Process {
+        id: fotografiar
+        onExited: code => { ed.vezBarra = code === 0 ? ed.vezBarra + 1 : 0; ed.mostrar(); }
+    }
+    function mostrar() {
+        inicial = { dock: lista.slice(), widgets: widgets.slice(), estilo: widgetsEstilo };
+        pila = [];
+        seleccion = "";
+        selector.pestana = "widgets";
+        abierta = true;
+        foco.forceActiveFocus();
     }
     Connections { target: ed.raiz; function onModoJuegoChanged() { if (ed.raiz.modoJuego) ed.cerrar(); } }
 
@@ -341,61 +358,12 @@ PanelWindow {
                 }
             }
 
-            // ---- Barra de arriba: la isla y los botones (solo se ven; se editan en Ajustes) ----
-            Item {
-                id: barraArriba
-                width: parent.width; height: 60
-                readonly property real g: Estilo.grosorMarco
-                readonly property real anchoIsla: 300
-                readonly property real hombro: 18
-                readonly property string forma: Estilo.valor("islaForma")
-                readonly property var ajuste: Estilo.ajusteForma(forma)
-                Shape {
-                    id: islaMini
-                    x: (parent.width - width) / 2; y: barraArriba.g
-                    width: barraArriba.anchoIsla + 4 * barraArriba.hombro; height: 42
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        strokeWidth: -1; fillColor: Estilo.fondo
-                        PathSvg { path: Estilo.trazoForma(Estilo.mitadForma(barraArriba.forma, (islaMini.width - barraArriba.anchoIsla) / 2 - barraArriba.ajuste[0], 42, 20, 18), islaMini.width / 2) }
-                    }
-                    Text {
-                        anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: barraArriba.ajuste[1] / 2 }
-                        text: Qt.formatTime(reloj.date, Estilo.valor("reloj12") ? "h:mm AP" : "H:mm")
-                        color: Estilo.texto; font { family: Estilo.fuenteMono; pixelSize: 15; weight: Font.DemiBold }
-                    }
-                }
-                SystemClock { id: reloj; precision: SystemClock.Minutes }
-                Repeater {
-                    model: Estilo.zonasBotones
-                    delegate: Rectangle {
-                        id: zonaB
-                        required property string modelData
-                        required property int index
-                        readonly property var botones: Estilo.botones[modelData] || []
-                        visible: botones.length > 0
-                        y: barraArriba.g + 4
-                        width: filaB.width + 8; height: 34; radius: 17
-                        color: Estilo.fondo
-                        x: index === 0 ? 10 + barraArriba.g : index === 3 ? barraArriba.width - width - 10 - barraArriba.g
-                            : index === 1 ? islaMini.x + barraArriba.hombro - 8 - width : islaMini.x + islaMini.width - barraArriba.hombro + 8
-                        Row {
-                            id: filaB
-                            anchors.centerIn: parent
-                            Repeater {
-                                model: zonaB.botones
-                                delegate: Item {
-                                    required property string modelData
-                                    width: 30; height: 30
-                                    Simbolo {
-                                        anchors.centerIn: parent; font.pixelSize: 17; color: Estilo.texto
-                                        text: (Estilo.botonesCatalogo.find(x => x[0] === parent.modelData) || ["", "", "circle"])[2]
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+            // ---- Barra de arriba: la foto de la real, tomada al abrir (solo se ve; se edita en Ajustes) ----
+            Image {
+                width: parent.width; height: ed.altoBarra
+                source: ed.vezBarra ? "file://" + ed.fotoBarra + "?" + ed.vezBarra : ""
+                cache: false
+                mipmap: true    // se ve al 66 %: sin mipmap el texto y los iconos salen dentados
             }
 
             // ---- Widgets (a 1080p y escalados, como la capa real) ----

@@ -643,6 +643,10 @@ tokens {
     // con una ola de colores (Gelatina) y salen el fondo borroso y el minimapa.
     property bool vistaGeneral: false
     onVistaGeneralChanged: if (vistaGeneral) leerFondo.running = true
+    // Modo recorte abierto (lo pone Captura.qml). niri le da el teclado a la PRIMERA ventana con
+    // teclado exclusivo de la capa Overlay: con Ajustes, el lanzador o el modo edicion abiertos, el
+    // Espacio y el Enter del recorte se iban a ellas. Mientras vale true, sueltan el teclado.
+    property bool capturando: false
     property bool noMolestar: false
     function ponerNoMolestar(v) { Quickshell.execDetached(["hokum", "dnd", v ? "on" : "off"]); }
     Process {

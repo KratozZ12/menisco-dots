@@ -7,10 +7,11 @@ import "formasM3.js" as F
 // hasta el nivel (0..1). El nivel cambia en 600 ms; en reposo no se mueve.
 Item {
     id: v
+    property var mat: Material.base
     property string forma: "galleta9"
     property real nivel: 0
-    property color tono: Material.r.primary
-    property color pista: Material.r.secondaryContainer
+    property color tono: v.mat.r.primary
+    property color pista: v.mat.r.secondaryContainer
     property real visto: Math.max(0, Math.min(1, nivel))
     Behavior on visto { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
     default property alias contenido: centro.data

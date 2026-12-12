@@ -8,6 +8,7 @@ import qs.widgets.estilos
 // del 80 %; vidrio: blanco.
 Item {
     id: al
+    property var ios: Ios.base
     property string tamano: "P"
     property string material: "vidrio"
     property Item fondo: null
@@ -15,29 +16,34 @@ Item {
     property real gy: 0
     readonly property var dk: Datos.disco
     readonly property real uso: dk && dk.total ? dk.usado / dk.total : 0
-    readonly property bool solido: material === "solido"
+    readonly property bool solido: !al.ios.vidrio
+    readonly property real k: Math.min(1, height / 208)     // recortado a 160 junto al reproductor alto: todo mas chico
     Tarjeta {
+ios: al.ios
+
         anchors.fill: parent
-        material: al.material; fondo: al.fondo; gx: al.gx; gy: al.gy
+        fondo: al.fondo; gx: al.gx; gy: al.gy
         Anillo {
+ios: al.ios
+
             id: anillo
-            width: 112; height: 112; grosor: 10
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Ios.margen + 2 }
+            width: Math.round(112 * al.k); height: width; grosor: Math.round(10 * al.k)
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Math.round((al.ios.margen + 2) * al.k) }
             valor: al.uso
-            pista: al.solido ? Ios.pistaSolido : Ios.pistaVidrio
-            tono: !al.solido ? Ios.texto : al.uso > 0.8 ? Ios.naranja : Ios.verde
+            pista: al.solido ? al.ios.pistaSolido : al.ios.pistaVidrio
+            tono: !al.solido ? al.ios.texto : al.uso > 0.8 ? al.ios.naranja : al.ios.verde
             Text {
                 anchors.centerIn: parent
-                text: "folder"; color: Ios.texto
-                font { family: "Material Symbols Rounded"; pixelSize: 38 }
+                text: "folder"; color: al.ios.texto
+                font { family: "Material Symbols Rounded"; pixelSize: Math.round(38 * al.k) }
                 font.variableAxes: { "FILL": 1, "wght": 500, "opsz": 40 }
                 renderType: Text.NativeRendering
             }
         }
         Column {
-            anchors { horizontalCenter: parent.horizontalCenter; top: anillo.bottom; topMargin: 10 }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: al.dk ? Math.round(al.uso * 100) + "%" : "–"; color: Ios.texto; font { family: Ios.letra; pixelSize: 19; weight: Font.DemiBold } }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: al.dk ? Math.round(al.dk.libre / 1e9) + " GB libres" : ""; color: al.solido ? Ios.gris : Ios.texto2; font { family: Ios.letra; pixelSize: 14; weight: Font.DemiBold } }
+            anchors { horizontalCenter: parent.horizontalCenter; top: anillo.bottom; topMargin: Math.round(10 * al.k * al.k) }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: al.dk ? Math.round(al.uso * 100) + "%" : "–"; color: al.ios.texto; font { family: al.ios.letra; pixelSize: Math.round(19 * al.k); weight: Font.DemiBold } }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: al.dk ? Math.round(al.dk.libre / 1e9) + " GB libres" : ""; color: al.solido ? al.ios.gris : al.ios.texto2; font { family: al.ios.letra; pixelSize: Math.round(14 * al.k); weight: Font.DemiBold } }
         }
     }
 }

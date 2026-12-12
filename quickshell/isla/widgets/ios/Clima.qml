@@ -3,118 +3,181 @@ import qs
 import qs.widgets
 import qs.widgets.estilos
 
-// Clima iOS (maqueta aprobada, como el widget del Tiempo de Apple). Ciudad en seminegrita,
-// temperatura grande y muy fina; icono, estado y "Máx.: · Mín.:" a la derecha; fila de las
-// proximas horas (hora, icono, grados). P: ciudad y grados arriba, icono, estado y max/min abajo.
-// G: M + los dias con su tramo. Solido: azul nocturno de noche, azul de dia; vidrio: blanco.
+// Clima iOS: copia del widget del clima de jaxparrow07/liquidglass-kde-widgets.
+//   P  pequeño: ciudad con la flecha de ubicacion, temperatura grande y fina, icono con maxima y
+//      minima a la derecha, y abajo Precipitacion y Viento.
+//   M  ancho: ciudad y temperatura a la izquierda, icono, estado y M/m a la derecha; las proximas
+//      horas debajo.
+//   G  grande: lo de M, separador, las horas, separador y los dias con su barra de rango.
+// Vidrio: iconos monocromos; solido: degradado segun el tiempo (despejado, nublado, lluvia,
+// tormenta, nieve, niebla, de noche) e iconos a color. Datos: wttr.in (Datos.qml), tramos de 3 h y
+// tres dias, que es lo que da.
 Item {
     id: c
+    property var ios: Ios.base
     property string tamano: "M"
-    property string material: "vidrio"
+    property string material
     property Item fondo: null
     property real gx: 0
     property real gy: 0
     readonly property var cl: Datos.clima
-    readonly property real m: Ios.margen
-    readonly property bool solido: material === "solido"
-    readonly property string grados: cl ? Math.round(cl.temp) + "°" : "—"
-    readonly property string maxmin: cl ? "Máx.:" + cl.max + "° Mín.:" + cl.min + "°" : ""
-    function icono(codigo, noche) { return Datos.iconoClima(codigo, noche); }
-    // El sol en amarillo solo en solido (como Apple a todo color); en vidrio todo blanco.
-    function tono(ic) { return c.solido && (ic === "sunny" || ic === "partly_cloudy_day") ? Ios.amarillo : Ios.texto; }
+    readonly property bool ancho: width >= height * 2
+    readonly property bool chico: !ancho && Math.min(width, height) < 350
+    readonly property real et: Math.max(10, Math.round(Math.min(height, 350) * 0.065))                       // labelSize
+    readonly property real etG: Math.max(10, Math.round(Math.min(Math.min(height, width / 2), 350) * 0.065))  // bigLabelSize
+    readonly property color tx: c.ios.climaTexto
+    readonly property string temp: cl ? cl.temp + "°" : "--°"
+    readonly property string ciudad: cl ? cl.ciudad : "Clima"
+    readonly property string icono: cl ? Datos.iconoApple(cl.codigo, cl.noche) : "cloudy"
+    readonly property string maxMin: cl ? "M:" + cl.max + "°  m:" + cl.min + "°" : ""
+    readonly property var grad: c.ios.climaDegradados[cl ? Datos.categoriaClima(cl.codigo, cl.noche) : "clear"]
+    readonly property bool doce: !!Estilo.valor("reloj12")
 
     Tarjeta {
-        anchors.fill: parent
-        material: c.material; fondo: c.fondo; gx: c.gx; gy: c.gy
-        degradado: c.cl && c.cl.noche ? Ios.climaNoche : Ios.climaDia
+ios: c.ios
 
-        // ---- Ciudad y temperatura (todas) ----
-        Column {
-            x: c.m; y: c.m - 2
+        anchors.fill: parent
+        fondo: c.fondo; gx: c.gx; gy: c.gy
+        solido: c.grad[0]; solidoAbajo: c.grad[1]
+
+        // ---- P ----
+        Item {
+            visible: c.chico
+            anchors { fill: parent; margins: Math.round(c.height * 0.09) }
             Row {
-                spacing: 4
-                Text { text: c.cl ? c.cl.ciudad : "Clima"; color: Ios.texto; font { family: Ios.letra; pixelSize: 19; weight: Font.DemiBold } }
-                Simbolo { visible: c.solido; text: "near_me"; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
-            }
-            Text { text: c.grados; color: Ios.texto; font { family: Ios.letraCifras; pixelSize: 54; weight: Font.Light; letterSpacing: -1 } topPadding: -2 }
-        }
-        // ---- P: abajo ----
-        Column {
-            visible: c.tamano === "P"
-            x: c.m; anchors { bottom: parent.bottom; bottomMargin: c.m - 2 }
-            Simbolo { readonly property string ic: c.cl ? c.icono(c.cl.codigo, c.cl.noche) : "cloud"; text: ic; color: c.tono(ic); font.pixelSize: 21; bottomPadding: 4 }
-            Text { width: 166; elide: Text.ElideRight; text: c.cl ? c.cl.estado : ""; color: Ios.texto; font { family: Ios.letra; pixelSize: 16; weight: Font.DemiBold } }
-            Text { text: c.maxmin; color: Ios.texto; font { family: Ios.letra; pixelSize: 16; weight: Font.DemiBold } }
-        }
-        // ---- M y G: arriba a la derecha ----
-        Column {
-            visible: c.tamano !== "P"
-            anchors { right: parent.right; rightMargin: c.m; top: parent.top; topMargin: c.m - 2 }
-            Simbolo { anchors.right: parent.right; readonly property string ic: c.cl ? c.icono(c.cl.codigo, c.cl.noche) : "cloud"; text: ic; color: c.tono(ic); font.pixelSize: 22; bottomPadding: 8 }
-            Text { anchors.right: parent.right; text: c.cl ? c.cl.estado : ""; color: Ios.texto; font { family: Ios.letra; pixelSize: 16; weight: Font.DemiBold } }
-            Text { anchors.right: parent.right; text: c.maxmin; color: Ios.texto; font { family: Ios.letra; pixelSize: 16; weight: Font.DemiBold } }
-        }
-        // ---- M y G: las proximas horas ----
-        Row {
-            visible: c.tamano !== "P"
-            x: c.m; y: 108; width: parent.width - 2 * c.m
-            Repeater {
-                model: c.cl ? c.cl.horas : []
-                delegate: Column {
-                    required property var modelData
-                    required property int index
-                    readonly property string ic: c.icono(modelData.codigo, index === 0 ? c.cl.noche : modelData.hora < 7 || modelData.hora > 19)
-                    width: (c.width - 2 * c.m) / Math.max(1, c.cl.horas.length)
-                    spacing: 4
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: index === 0 ? "Ahora" : modelData.h.split(":")[0]; color: Ios.texto; font { family: Ios.letra; pixelSize: 14; weight: Font.DemiBold } }
-                    Simbolo { anchors.horizontalCenter: parent.horizontalCenter; text: parent.ic; color: c.tono(parent.ic); font.pixelSize: 21 }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: Math.round(modelData.t) + "°"; color: Ios.texto; font { family: Ios.letra; pixelSize: 17; weight: Font.DemiBold } }
+                id: ciudadP
+                spacing: Math.round(c.et * 0.25)
+                Text { text: c.ciudad; color: c.tx; font { family: c.ios.letra; pixelSize: Math.round(c.et * 1.1); weight: Font.Medium } }
+                Image {
+                    visible: !c.ios.vidrioClaro
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.round(c.et * 0.85); height: width
+                    source: c.ios.recurso("clima/location.png"); smooth: true; mipmap: true
                 }
             }
+            Text { anchors.top: ciudadP.bottom; text: c.temp; color: c.tx; font { family: c.ios.letra; pixelSize: c.et * 4; weight: Font.Thin } }
+            IconoClima { id: iconoP; anchors { top: parent.top; right: parent.right } nombre: c.icono; tam: c.et * 3 }
+            Column {
+                anchors { top: iconoP.bottom; topMargin: Math.round(c.et * 0.3); right: parent.right }
+                spacing: Math.round(c.et * 0.15)
+                Text { text: "↑ " + (c.cl ? c.cl.max + "°" : "--"); color: c.tx; font { family: c.ios.letra; pixelSize: c.et } }
+                Text { text: "↓ " + (c.cl ? c.cl.min + "°" : "--"); color: c.tx; opacity: 0.70; font { family: c.ios.letra; pixelSize: c.et } }
+            }
+            Column {
+                anchors { left: parent.left; bottom: parent.bottom }
+                readonly property real t: Math.round(c.et * 0.88)
+                Text { text: "Precipitación"; color: c.tx; font { family: c.ios.letra; pixelSize: parent.t; weight: Font.Medium } }
+                Text { visible: text !== ""; text: c.cl ? c.cl.lluvia || "" : ""; color: c.tx; opacity: 0.55; font { family: c.ios.letra; pixelSize: parent.t } }
+                Item { width: 1; height: Math.round(c.et * 0.35) }
+                Text { text: "Viento"; color: c.tx; font { family: c.ios.letra; pixelSize: parent.t; weight: Font.Medium } }
+                Text { text: c.cl ? c.cl.viento + " km/h " + c.cl.vientoDir : "--"; color: c.tx; opacity: 0.55; font { family: c.ios.letra; pixelSize: parent.t } }
+            }
         }
-        // ---- G: los dias ----
+
+        // ---- M ----
+        Item {
+            visible: c.ancho
+            anchors { fill: parent; margins: Math.round(c.height * 0.09) }
+            Cabecera { id: cabM; width: parent.width; height: parent.height * 0.50; t: c.et }
+            Horas { anchors.top: cabM.bottom; width: parent.width; height: parent.height - cabM.height; t: c.et }
+        }
+
+        // ---- G ----
+        Item {
+            id: g
+            visible: !c.chico && !c.ancho
+            anchors { fill: parent; margins: Math.round(c.height * 0.06) }
+            readonly property real sep: Math.round(height * 0.02)
+            Cabecera { id: cabG; width: parent.width; height: g.height * 0.30; t: c.etG }
+            Rectangle { id: s1; anchors { top: cabG.bottom; topMargin: g.sep } width: parent.width; height: 1; color: c.ios.climaSeparador }
+            Horas { id: horasG; anchors { top: s1.bottom; topMargin: g.sep } width: parent.width; height: g.height * 0.22; t: c.etG }
+            Rectangle { id: s2; anchors { top: horasG.bottom; topMargin: g.sep } width: parent.width; height: 1; color: c.ios.climaSeparador }
+            Dias { anchors { top: s2.bottom; topMargin: g.sep; bottom: parent.bottom } width: parent.width; t: c.etG }
+        }
+    }
+
+    component IconoClima: Image {
+        property string nombre: "cloudy"
+        property real tam: 48
+        width: tam; height: tam
+        source: c.ios.recurso("clima/" + c.ios.climaIconos + "/" + nombre + ".png")
+        fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true
+    }
+    // Ciudad y temperatura a la izquierda; icono, estado y M/m a la derecha.
+    component Cabecera: Item {
+        id: cb
+        property real t: 14
         Column {
-            visible: c.tamano === "G"
-            x: c.m; y: 214; width: parent.width - 2 * c.m
-            Rectangle { width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.22) }
-            Item { width: 1; height: 6 }
-            Repeater {
-                model: c.cl ? c.cl.dias : []
-                delegate: Item {
-                    id: dia
-                    required property var modelData
-                    readonly property real bajo: Math.min(...c.cl.dias.map(x => x.min))
-                    readonly property real alto: Math.max(...c.cl.dias.map(x => x.max))
-                    readonly property string ic: c.icono(dia.modelData.codigo, false)
-                    width: parent.width; height: 38
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: dia.modelData.nombre; color: Ios.texto; font { family: Ios.letra; pixelSize: 17; weight: Font.DemiBold } }
-                    Simbolo { x: 68; anchors.verticalCenter: parent.verticalCenter; text: dia.ic; color: c.tono(dia.ic); font.pixelSize: 19 }
-                    Text { x: 102; width: 36; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter; text: dia.modelData.min + "°"; color: Ios.texto2; font { family: Ios.letra; pixelSize: 17; weight: Font.DemiBold } }
-                    Rectangle {
-                        id: pista
-                        x: 150; width: parent.width - 150 - 48; height: 5; radius: 2.5
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: Qt.rgba(1, 1, 1, 0.22)
-                        Rectangle {
-                            readonly property real esc: pista.width / Math.max(1, dia.alto - dia.bajo)
-                            x: (dia.modelData.min - dia.bajo) * esc; width: Math.max(8, (dia.modelData.max - dia.modelData.min) * esc)
-                            height: 5; radius: 2.5
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0; color: c.solido ? "#5ac8fa" : "#ffffff" }
-                                GradientStop { position: 1; color: c.solido ? Ios.amarillo : "#ffffff" }
-                            }
-                        }
-                    }
-                    Text { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: dia.modelData.max + "°"; color: Ios.texto; font { family: Ios.letra; pixelSize: 17; weight: Font.DemiBold } }
+            Text { text: c.ciudad; color: c.tx; font { family: c.ios.letra; pixelSize: Math.round(cb.t * 1.15); weight: Font.Medium } }
+            Text { text: c.temp; color: c.tx; font { family: c.ios.letra; pixelSize: Math.round(cb.t * 3.5); weight: Font.Thin } }
+        }
+        Column {
+            anchors.right: parent.right
+            spacing: Math.round(cb.t * 0.3)
+            IconoClima { anchors.right: parent.right; nombre: c.icono; tam: cb.t * 3 }
+            Text { anchors.right: parent.right; text: c.cl ? c.cl.estado : ""; color: c.tx; font { family: c.ios.letra; pixelSize: cb.t; weight: Font.Medium } }
+            Text { anchors.right: parent.right; text: c.maxMin; color: c.tx; opacity: 0.70; font { family: c.ios.letra; pixelSize: cb.t; weight: Font.Medium } }
+        }
+    }
+    // HourlyForecast: hora, icono y temperatura, repartidos a lo ancho.
+    component Horas: Item {
+        id: hs
+        property real t: 14
+        readonly property var l: c.cl ? c.cl.horas : []
+        readonly property real fs: t * 0.85
+        Repeater {
+            model: hs.l.length
+            Column {
+                required property int index
+                readonly property var e: hs.l[index]
+                x: hs.width / hs.l.length * (index + 0.5) - width / 2
+                y: (hs.height - height) / 2
+                spacing: Math.round(hs.height * 0.04)
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: parent.e.hora === undefined ? parent.e.h : c.doce ? (parent.e.hora % 12 || 12) + (parent.e.hora < 12 ? " AM" : " PM") : parent.e.h
+                    color: c.tx; opacity: 0.70; font { family: c.ios.letra; pixelSize: hs.fs }
                 }
+                IconoClima {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    nombre: Datos.iconoApple(parent.e.codigo, parent.e.hora === undefined ? !!(c.cl && c.cl.noche) : parent.e.hora < 6 || parent.e.hora >= 19)
+                    tam: Math.round(hs.height * 0.36)
+                }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: parent.e.t + "°"; color: c.tx; font { family: c.ios.letra; pixelSize: hs.fs } }
             }
         }
     }
-    component Simbolo: Text {
-        color: Ios.texto
-        font { family: "Material Symbols Rounded"; pixelSize: 20 }
-        font.variableAxes: { "FILL": 1, "wght": 500, "opsz": 24 }
-        renderType: Text.NativeRendering
+    // DailyForecast: dia, icono, minima, barra de rango (sobre el rango de todos los dias) y maxima.
+    component Dias: Column {
+        id: ds
+        property real t: 14
+        readonly property var l: c.cl ? c.cl.dias : []
+        readonly property real bajo: l.length ? Math.min(...l.map(x => x.min)) : 0
+        readonly property real alto: l.length ? Math.max(...l.map(x => x.max)) : 1
+        spacing: Math.round(height * 0.02)
+        Repeater {
+            model: ds.l.length
+            Item {
+                required property int index
+                readonly property var e: ds.l[index]
+                readonly property real rango: ds.alto - ds.bajo
+                width: ds.width
+                height: (ds.height - (ds.l.length - 1) * ds.spacing) / Math.max(1, ds.l.length)
+                Text { id: dia; anchors.verticalCenter: parent.verticalCenter; width: parent.width * 0.13; text: parent.e.nombre; color: c.tx; font { family: c.ios.letra; pixelSize: ds.t; weight: Font.Medium } }
+                IconoClima { id: ic; anchors { left: dia.right; leftMargin: parent.width * 0.02; verticalCenter: parent.verticalCenter } nombre: Datos.iconoApple(parent.e.codigo, false); tam: Math.min(parent.height * 0.75, ds.t * 1.8) }
+                Text { id: mn; anchors { left: ic.right; leftMargin: parent.width * 0.03; verticalCenter: parent.verticalCenter } width: parent.width * 0.08; horizontalAlignment: Text.AlignRight; text: parent.e.min + "°"; color: c.tx; opacity: 0.70; font { family: c.ios.letra; pixelSize: ds.t } }
+                Item {
+                    anchors { left: mn.right; leftMargin: parent.width * 0.03; right: mx.left; rightMargin: parent.width * 0.03; verticalCenter: parent.verticalCenter }
+                    height: Math.max(4, Math.round(ds.t * 0.35))
+                    Rectangle { anchors.fill: parent; radius: height / 2; color: c.ios.climaBarra }
+                    Rectangle {
+                        height: parent.height; radius: height / 2; color: c.ios.climaRelleno
+                        x: parent.parent.rango > 0 ? (parent.parent.e.min - ds.bajo) / parent.parent.rango * parent.width : 0
+                        width: parent.parent.rango > 0 ? Math.max(height, (parent.parent.e.max - parent.parent.e.min) / parent.parent.rango * parent.width) : parent.width
+                    }
+                }
+                Text { id: mx; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: parent.width * 0.08; text: parent.e.max + "°"; color: c.tx; font { family: c.ios.letra; pixelSize: ds.t } }
+            }
+        }
     }
 }

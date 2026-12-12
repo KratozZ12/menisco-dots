@@ -638,7 +638,8 @@ PanelWindow {
                              detalle: ajustes.noMolestar ? "Activado" : "Apagado", fn: () => Estilo.ponerNoMolestar(!ajustes.noMolestar) };
         case "cafe": return { icono: "coffee", titulo: "Modo café", activa: ajustes.cafe,
                               detalle: ajustes.cafe ? "Sin suspender" : "Apagado", fn: () => ajustes.cafe = !ajustes.cafe };
-        case "captura": return { icono: "screenshot_region", titulo: "Captura", activa: false, detalle: "Elegir zona",
+        // accion: no se enciende ni se apaga (en la lista no lleva interruptor).
+        case "captura": return { icono: "screenshot_region", titulo: "Captura", activa: false, detalle: "Elegir zona", accion: true,
                                  fn: () => { cerrar(); ejecutar(["sh", "-c", "sleep 0.5; qs -p '" + Estilo.carpeta + "' ipc call captura abrir zona"]); } };
         case "isla": return { icono: "pill", titulo: "Isla", activa: raiz.islaVisible, detalle: raiz.islaVisible ? "Visible" : "Oculta",
                               fn: () => raiz.islaVisible = !raiz.islaVisible };
@@ -651,8 +652,25 @@ PanelWindow {
         return null;
     }
 
+    // Botones rapidos: seis disenos a elegir en Ajustes > Barra lateral (rapidosDiseno). Todos leen
+    // barra.rapido(id). Donde la flecha no se ve (burbujas, chips), el clic derecho abre la pagina
+    // de Red o Bluetooth; en la lista, esas dos filas abren su pagina y las demas llevan interruptor.
     Component {
         id: cRapidos
+        Item {
+            width: parent.width
+            height: disenoRapidos.item ? disenoRapidos.item.implicitHeight : 0
+            Loader {
+                id: disenoRapidos
+                width: parent.width
+                sourceComponent: ({ tarjetas: cRapTarjetas, burbujas: cRapBurbujas, pildoras: cRapPildoras, lista: cRapLista,
+                                    chips: cRapChips, partidos: cRapPartidos })[barra.cfg.rapidosDiseno] ?? cRapTarjetas
+            }
+        }
+    }
+    // Tarjetas (el de siempre): cuadro de color con el icono, nombre y estado.
+    Component {
+        id: cRapTarjetas
         Grid {
             id: botones
             columns: 2; spacing: 8
@@ -667,6 +685,236 @@ PanelWindow {
                     activa: !!info.activa; flecha: !!info.flecha; clave: modelData
                     onPulsado: if (info.fn) info.fn()
                     onAbrir: if (info.abrir) info.abrir()
+                }
+            }
+        }
+    }
+    // A · Burbujas: circulos de 54 px con el nombre debajo; encendido, el circulo toma su color.
+    Component {
+        id: cRapBurbujas
+        Grid {
+            id: gBu
+            columns: 4; columnSpacing: 6; rowSpacing: 12
+            readonly property real celda: (width - 3 * columnSpacing) / 4
+            Repeater {
+                model: barra.cfg.rapidos
+                delegate: Item {
+                    id: bu
+                    required property string modelData
+                    readonly property var info: barra.rapido(modelData) || ({})
+                    readonly property color tono: Estilo.ios(modelData)
+                    width: gBu.celda; height: 54 + 7 + nombreBu.implicitHeight
+                    Rectangle {
+                        id: circuloBu
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 54; height: 54; radius: 27
+                        color: bu.info.activa ? (zonaBu.containsMouse ? Estilo.aclarar(bu.tono) : bu.tono) : zonaBu.containsMouse ? Estilo.realce : Estilo.hover
+                        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                        scale: zonaBu.pressed ? 0.9 : 1
+                        Behavior on scale { NumberAnimation { duration: Estilo.t(zonaBu.pressed ? 80 : 360); easing.type: zonaBu.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
+                        Simbolo { anchors.centerIn: parent; text: bu.info.icono || ""; relleno: bu.info.activa ? 1 : 0; font.pixelSize: 22; color: bu.info.activa ? Estilo.sobreIos(bu.modelData) : Estilo.texto }
+                    }
+                    Texto {
+                        id: nombreBu
+                        anchors { top: circuloBu.bottom; topMargin: 7 }
+                        width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                        text: bu.info.titulo || ""; font.pixelSize: 12
+                        color: bu.info.activa ? Estilo.texto : Estilo.texto2
+                    }
+                    MouseArea {
+                        id: zonaBu
+                        anchors.fill: circuloBu
+                        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: m => { if (m.button === Qt.RightButton) { if (bu.info.abrir) bu.info.abrir(); } else if (bu.info.fn) bu.info.fn(); }
+                    }
+                }
+            }
+        }
+    }
+    // B · Pildoras: encendida, la pildora entera toma su color; Red y Bluetooth llevan un tramo
+    // aparte con la flecha que abre su pagina.
+    Component {
+        id: cRapPildoras
+        Grid {
+            id: gPi
+            columns: 2; spacing: 8
+            readonly property real ancho: (width - 8) / 2
+            Repeater {
+                model: barra.cfg.rapidos
+                delegate: Rectangle {
+                    id: pi
+                    required property string modelData
+                    readonly property var info: barra.rapido(modelData) || ({})
+                    readonly property color tono: Estilo.ios(modelData)
+                    readonly property color tinta: info.activa ? Estilo.sobreIos(modelData) : Estilo.texto
+                    width: gPi.ancho; height: 54; radius: 27
+                    color: info.activa ? (zonaPi.containsMouse ? Estilo.aclarar(tono) : tono) : zonaPi.containsMouse ? Estilo.realce : Estilo.hover
+                    Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                    Simbolo { id: iconoPi; x: 15; anchors.verticalCenter: parent.verticalCenter; text: pi.info.icono || ""; relleno: pi.info.activa ? 1 : 0; font.pixelSize: 20; color: pi.tinta }
+                    Column {
+                        anchors { left: iconoPi.right; leftMargin: 10; right: tramoPi.visible ? tramoPi.left : parent.right; rightMargin: tramoPi.visible ? 4 : 12; verticalCenter: parent.verticalCenter }
+                        Texto { width: parent.width; elide: Text.ElideRight; text: pi.info.titulo || ""; font.pixelSize: 13; font.weight: Font.DemiBold; color: pi.tinta }
+                        Texto { width: parent.width; elide: Text.ElideRight; text: pi.info.detalle || ""; font.pixelSize: 12; color: pi.info.activa ? Qt.alpha(pi.tinta, 0.78) : Estilo.texto2 }
+                    }
+                    MouseArea { id: zonaPi; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (pi.info.fn) pi.info.fn() }
+                    Item {
+                        id: tramoPi
+                        visible: !!pi.info.flecha
+                        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                        width: 34
+                        Rectangle { width: 1; height: parent.height; color: pi.info.activa ? Qt.alpha(pi.tinta, 0.25) : Estilo.linea }
+                        Simbolo { anchors.centerIn: parent; text: "chevron_right"; font.pixelSize: 18; color: pi.info.activa ? pi.tinta : zonaFPi.containsMouse ? Estilo.texto : Estilo.texto2 }
+                        MouseArea { id: zonaFPi; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (pi.info.abrir) pi.info.abrir() }
+                    }
+                }
+            }
+        }
+    }
+    // C · Lista: una tarjeta con filas, como Ajustes del iPhone. Red y Bluetooth dicen su estado y
+    // abren su pagina; Captura (una accion) dice que hace; las demas llevan interruptor.
+    Component {
+        id: cRapLista
+        ClippingRectangle {
+            id: tarjetaLista
+            implicitHeight: colLista.height
+            radius: 16; color: Estilo.tarjeta
+            Column {
+                id: colLista
+                width: tarjetaLista.width   // dentro de ClippingRectangle, parent no es la tarjeta
+                Repeater {
+                    model: barra.cfg.rapidos
+                    delegate: Item {
+                        id: fl
+                        required property string modelData
+                        required property int index
+                        readonly property var info: barra.rapido(modelData) || ({})
+                        readonly property bool interruptor: !info.flecha && !info.accion
+                        width: colLista.width; height: 48
+                        Rectangle { anchors.fill: parent; color: zonaFl.containsMouse ? Estilo.realce : "transparent"; Behavior on color { ColorAnimation { duration: Estilo.t(140) } } }
+                        Rectangle { visible: fl.index > 0; width: parent.width; height: 1; color: Estilo.linea }
+                        Rectangle {
+                            id: cuadroFl
+                            x: 12; anchors.verticalCenter: parent.verticalCenter
+                            width: 28; height: 28; radius: 8; color: Estilo.ios(fl.modelData)
+                            Simbolo { anchors.centerIn: parent; text: fl.info.icono || ""; font.pixelSize: 17; color: Estilo.sobreIos(fl.modelData) }
+                        }
+                        Texto {
+                            anchors { left: cuadroFl.right; leftMargin: 12; right: ladoFl.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            text: fl.info.titulo || ""; font.pixelSize: 14; font.weight: Font.Medium; elide: Text.ElideRight
+                        }
+                        Row {
+                            id: ladoFl
+                            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                            spacing: 2
+                            Texto { visible: !fl.interruptor; anchors.verticalCenter: parent.verticalCenter; text: fl.info.detalle || ""; color: Estilo.texto2; font.pixelSize: 13 }
+                            Simbolo { visible: !!fl.info.flecha; anchors.verticalCenter: parent.verticalCenter; text: "chevron_right"; font.pixelSize: 18; color: Estilo.texto3 }
+                            Rectangle {   // interruptor: verde (en Onix) o el acento del tema
+                                visible: fl.interruptor
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 40; height: 24; radius: 12
+                                color: fl.info.activa ? Estilo.ios("verde") : Estilo.apagado
+                                Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                                Rectangle {
+                                    y: 2; x: fl.info.activa ? 18 : 2
+                                    width: 20; height: 20; radius: 10
+                                    color: fl.info.activa ? Estilo.sobreIos("verde") : "#ffffff"
+                                    Behavior on x { NumberAnimation { duration: Estilo.t(220); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+                                }
+                            }
+                        }
+                        MouseArea {
+                            id: zonaFl
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: { if (fl.info.flecha) { if (fl.info.abrir) fl.info.abrir(); } else if (fl.info.fn) fl.info.fn(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // D · Chips: fichas con icono y nombre que se llenan de color al encenderse.
+    Component {
+        id: cRapChips
+        Flow {
+            spacing: 8
+            Repeater {
+                model: barra.cfg.rapidos
+                delegate: Rectangle {
+                    id: ch
+                    required property string modelData
+                    readonly property var info: barra.rapido(modelData) || ({})
+                    readonly property color tono: Estilo.ios(modelData)
+                    readonly property color tinta: info.activa ? Estilo.sobreIos(modelData) : Estilo.texto
+                    width: filaCh.implicitWidth + 27; height: 38; radius: 19
+                    color: info.activa ? (zonaCh.containsMouse ? Estilo.aclarar(tono) : tono) : zonaCh.containsMouse ? Estilo.realce : Estilo.tarjeta
+                    border.width: 1; border.color: info.activa ? tono : Estilo.borde
+                    Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                    scale: zonaCh.pressed ? 0.94 : 1
+                    Behavior on scale { NumberAnimation { duration: Estilo.t(zonaCh.pressed ? 80 : 360); easing.type: zonaCh.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
+                    Row {
+                        id: filaCh
+                        x: 12; anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+                        Simbolo { anchors.verticalCenter: parent.verticalCenter; text: ch.info.icono || ""; relleno: ch.info.activa ? 1 : 0; font.pixelSize: 18; color: ch.tinta }
+                        Texto { anchors.verticalCenter: parent.verticalCenter; text: ch.info.titulo || ""; font.pixelSize: 13; font.weight: Font.Medium; color: ch.tinta }
+                    }
+                    MouseArea {
+                        id: zonaCh
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: m => { if (m.button === Qt.RightButton) { if (ch.info.abrir) ch.info.abrir(); } else if (ch.info.fn) ch.info.fn(); }
+                    }
+                }
+            }
+        }
+    }
+    // E · Botones partidos (como Windows 11): botones anchos con el nombre debajo; en Red y
+    // Bluetooth el icono alterna y la flecha de la derecha abre su pagina.
+    Component {
+        id: cRapPartidos
+        Grid {
+            id: gPa
+            columns: 4; spacing: 8
+            readonly property real celda: (width - 3 * spacing) / 4
+            Repeater {
+                model: barra.cfg.rapidos
+                delegate: Item {
+                    id: pa
+                    required property string modelData
+                    readonly property var info: barra.rapido(modelData) || ({})
+                    readonly property color tono: Estilo.ios(modelData)
+                    readonly property color tinta: info.activa ? Estilo.sobreIos(modelData) : Estilo.texto
+                    width: gPa.celda; height: 46 + 6 + nombrePa.implicitHeight
+                    Rectangle {
+                        id: botonPa
+                        width: parent.width; height: 46; radius: 10
+                        color: pa.info.activa ? ((zonaPa.containsMouse || zonaFPa.containsMouse) ? Estilo.aclarar(pa.tono) : pa.tono)
+                             : (zonaPa.containsMouse || zonaFPa.containsMouse) ? Estilo.realce : Estilo.hover
+                        border.width: 1; border.color: pa.info.activa ? pa.tono : Estilo.linea
+                        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                        Item {
+                            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: tramoPa.visible ? tramoPa.left : parent.right }
+                            Simbolo { anchors.centerIn: parent; text: pa.info.icono || ""; relleno: pa.info.activa ? 1 : 0; font.pixelSize: 20; color: pa.tinta }
+                            MouseArea { id: zonaPa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (pa.info.fn) pa.info.fn() }
+                        }
+                        Item {
+                            id: tramoPa
+                            visible: !!pa.info.flecha
+                            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                            width: 22
+                            Rectangle { width: 1; height: parent.height; color: pa.info.activa ? Qt.alpha(pa.tinta, 0.3) : Estilo.linea }
+                            Simbolo { anchors.centerIn: parent; text: "chevron_right"; font.pixelSize: 15; color: pa.info.activa ? pa.tinta : Estilo.texto2 }
+                            MouseArea { id: zonaFPa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (pa.info.abrir) pa.info.abrir() }
+                        }
+                    }
+                    Texto {
+                        id: nombrePa
+                        anchors { top: botonPa.bottom; topMargin: 6 }
+                        width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                        text: pa.info.titulo || ""; font.pixelSize: 12
+                        color: pa.info.activa ? Estilo.texto : Estilo.texto2
+                    }
                 }
             }
         }
@@ -1261,7 +1509,7 @@ PanelWindow {
         // Al lado: ruedita mientras conecta o desconecta, la palomita al estar conectado, "Reintentar" si fallo.
         Item {
             id: lado
-            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; rightMargin: 46; verticalCenter: parent.verticalCenter }
             width: fb.fallo ? reintentar.implicitWidth : 20; height: 20
             Ruedita { anchors.centerIn: parent; visible: fb.conectando || fb.desconectando; tinta: fb.desconectando ? Estilo.texto2 : Estilo.ios("bt") }
             Simbolo {
@@ -1272,6 +1520,13 @@ PanelWindow {
             Texto { id: reintentar; anchors.centerIn: parent; visible: fb.fallo; text: "Reintentar"; font.pixelSize: 12; font.weight: Font.DemiBold; color: fb.rojo }
         }
         MouseArea { cursorShape: Qt.PointingHandCursor; id: zonaB; anchors.fill: parent; hoverEnabled: true; onClicked: fb.pulsar() }
+        // Olvidar: quita el emparejamiento (BlueZ lo borra del todo). Va encima de la zona de la fila.
+        Rectangle {
+            width: 30; height: 30; radius: 10; anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter }
+            color: zOlvidar.containsMouse ? Estilo.hundido : Estilo.nada
+            Simbolo { anchors.centerIn: parent; text: "delete"; font.pixelSize: 18; color: zOlvidar.containsMouse ? fb.rojo : Estilo.texto2 }
+            MouseArea { id: zOlvidar; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (fb.dispositivo) fb.dispositivo.forget() }
+        }
     }
     // Ruedita de espera: ocho rayitas que se apagan en circulo.
     component Ruedita: Item {

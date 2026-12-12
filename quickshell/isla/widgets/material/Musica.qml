@@ -9,8 +9,9 @@ import qs.widgets.estilos
 // M3 Expressive); la barra ondula solo mientras suena (Lineal.qml, tokens de androidx).
 Item {
     id: mu
+    property var mat: Material.base
     property string tamano: "M"
-    readonly property var k: Material.r
+    readonly property var k: mu.mat.r
     readonly property real m: Material.margen
     readonly property var r: Datos.reproductor
     readonly property bool suena: !!r && r.isPlaying
@@ -22,6 +23,8 @@ Item {
     Behavior on tBoton { NumberAnimation { duration: Estilo.t(450); easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
 
     Tarjeta {
+mat: mu.mat
+
         anchors.fill: parent
         fondo: mu.k.surfaceContainer
         // ---- T ----
@@ -47,7 +50,9 @@ Item {
                 Texto { width: parent.width; elide: Text.ElideRight; text: mu.artista; color: mu.k.onSurfaceVariant; font.pixelSize: 16 }
             }
             Boton { id: bM; lado: 92; anchors { right: parent.right; verticalCenter: cM.verticalCenter } }
-            Lineal { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } valor: mu.avance; onda: mu.suena }
+            Lineal {
+mat: mu.mat
+ anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } valor: mu.avance; onda: mu.suena }
         }
         // ---- G ----
         Item {
@@ -59,7 +64,9 @@ Item {
                 Texto { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight; text: mu.titulo; font.pixelSize: 24; font.weight: Font.Bold }
                 Texto { width: parent.width; elide: Text.ElideRight; text: mu.artista; color: mu.k.onSurfaceVariant; font.pixelSize: 17 }
             }
-            Lineal { y: cG.height + 22; width: parent.width; valor: mu.avance; onda: mu.suena }
+            Lineal {
+mat: mu.mat
+ y: cG.height + 22; width: parent.width; valor: mu.avance; onda: mu.suena }
             Texto { y: cG.height + 46; text: Datos.minutos(mu.r ? mu.r.position : 0); color: mu.k.onSurfaceVariant; font.pixelSize: 14 }
             Texto { anchors.right: parent.right; y: cG.height + 46; text: Datos.minutos(mu.largo); color: mu.k.onSurfaceVariant; font.pixelSize: 14 }
             Row {
@@ -77,7 +84,7 @@ Item {
         id: ca
         property real lado: 100
         width: lado; height: lado
-        Rectangle { anchors.fill: parent; radius: width / 2; color: Material.r.surfaceContainerHigh; visible: !mu.r || !mu.r.trackArtUrl }
+        Rectangle { anchors.fill: parent; radius: width / 2; color: mu.mat.r.surfaceContainerHigh; visible: !mu.r || !mu.r.trackArtUrl }
         Image {
             id: img
             anchors.fill: parent; visible: false
@@ -98,8 +105,8 @@ Item {
         property real lado: 80
         width: lado; height: lado
         forma: "circulo"; otra: "galleta4"; t: mu.tBoton; giro: mu.tBoton * 45
-        color: zB.pressed ? Qt.lighter(Material.r.primaryContainer, 1.2) : Material.r.primaryContainer
-        Simbolo { anchors.centerIn: parent; text: mu.suena ? "pause" : "play_arrow"; color: Material.r.onPrimaryContainer; font.pixelSize: Math.round(b.lado * 0.42) }
+        color: zB.pressed ? Qt.lighter(mu.mat.r.primaryContainer, 1.2) : mu.mat.r.primaryContainer
+        Simbolo { anchors.centerIn: parent; text: mu.suena ? "pause" : "play_arrow"; color: mu.mat.r.onPrimaryContainer; font.pixelSize: Math.round(b.lado * 0.42) }
         MouseArea { id: zB; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (mu.r) mu.r.togglePlaying() }
     }
     component Icono: Forma {
@@ -107,12 +114,12 @@ Item {
         property string icono
         signal pulsado()
         width: 58; height: 58
-        color: Material.r.secondaryContainer
-        Simbolo { anchors.centerIn: parent; text: ic.icono; color: Material.r.onSecondaryContainer; font.pixelSize: 28 }
+        color: mu.mat.r.secondaryContainer
+        Simbolo { anchors.centerIn: parent; text: ic.icono; color: mu.mat.r.onSecondaryContainer; font.pixelSize: 28 }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ic.pulsado() }
     }
     component Texto: Text {
-        color: Material.r.onSurface
+        color: mu.mat.r.onSurface
         font { family: Material.letra; pixelSize: 16 }
     }
     component Simbolo: Text {

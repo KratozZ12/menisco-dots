@@ -7,7 +7,9 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import qs
 import qs.widgets
+import qs.widgets.ios as IOS
 import "../widgets/Catalogo.js" as Catalogo
+import "../widgets/ios/ciudades.js" as Ciudades
 
 // Modo edicion del escritorio (clic derecho en el fondo > Editar escritorio, o IPC "edicion toggle").
 // La pantalla se encoge al 66 % sobre el fondo desenfocado; debajo, el selector (Widgets / Dock).
@@ -67,13 +69,30 @@ PanelWindow {
         onExited: code => { ed.vezBarra = code === 0 ? ed.vezBarra + 1 : 0; ed.mostrar(); }
     }
     function mostrar() {
+        antes = ({});
         inicial = { dock: lista.slice(), widgets: widgets.slice(), estilo: widgetsEstilo };
         pila = [];
         seleccion = "";
         selector.pestana = "widgets";
         abierta = true;
         foco.forceActiveFocus();
+        encajado = false;
+        encajarTodo();
     }
+    // Los widgets de antes de la rejilla fija pasan a su hueco, una vez y fuera de Deshacer. Hace
+    // falta el tamaño de la ventana, que solo lo tiene ya visible: si aun es 0, se espera a el.
+    property bool encajado: true
+    function encajarTodo() {
+        // Solo con el tamaño final (el de la pantalla): por el camino pasa por tamaños intermedios.
+        if (encajado || !abierta || !screen || width !== screen.width || height !== screen.height) return;
+        encajado = true;
+        const r = Catalogo.recolocar(widgets, nombrePantalla, width * 1080 / height, 1080);
+        if (igual(r, widgets)) return;
+        Estilo.poner("widgets", r);
+        inicial = Object.assign({}, inicial, { widgets: r });
+    }
+    onWidthChanged: encajarTodo()
+    onHeightChanged: encajarTodo()
     Connections { target: ed.raiz; function onModoJuegoChanged() { if (ed.raiz.modoJuego) ed.cerrar(); } }
 
     // ---- Medidas (1920x1080 de referencia; todo escala con la pantalla) ----
@@ -103,6 +122,7 @@ PanelWindow {
     // Deshacer = pila de estados de esta sesion; Restablecer = el estado al entrar.
     readonly property var widgets: Estilo.valor("widgets") || []
     readonly property var widgetsEstilo: Estilo.valor("widgetsEstilo") || ({ estilo: "menisco", iosMaterial: "vidrio", materialSemilla: "fondo" })
+    property var fundirEstilo: function() {}      // lo pone el fundido de la capa (fotoEstilo)
     property var inicial: ({ dock: [], widgets: [], estilo: null })
     property var pila: []
     function estado() { return { dock: lista, widgets: widgets, estilo: widgetsEstilo }; }
@@ -110,24 +130,51 @@ PanelWindow {
     function escribir(l) { lista = l; archivoDock.setText(JSON.stringify(l, null, 2)); }
     function aplicar(e) {
         if (!igual(e.dock, lista)) escribir(e.dock);
-        if (!igual(e.widgets, widgets)) Estilo.poner("widgets", e.widgets);
+        if (!igual(e.widgets, widgets)) { fotoWidgets(); Estilo.poner("widgets", e.widgets); }
         if (e.estilo && !igual(e.estilo, widgetsEstilo)) Estilo.poner("widgetsEstilo", e.estilo);
     }
-    // Estilo de los widgets (Menisco · iOS · Material) y sus sub-opciones; entra en Deshacer.
-    function cambiarEstilo(campos) {
-        const e = Object.assign({}, widgetsEstilo, campos);
-        if (!abierta || igual(e, widgetsEstilo)) return;
+    function estiloDe(w) { return Catalogo.estiloDe(w, widgetsEstilo.estilo); }
+    // Estilo (Menisco · iOS · Material) y variantes (vidrio/solido, oscuro/claro, semilla) del widget
+    // elegido: campos = { estilo } | { iosMaterial } | { iosAspecto } | { materialSemilla }. Sin ninguno
+    // elegido vale para todos: se pone como valor general y se borra el propio de cada widget.
+    // Un solo paso en Deshacer.
+    function elegirEstilo(campos) {
+        if (!abierta) return;
+        const w = widgetElegido;
+        if (w) { const n = Object.assign({}, w, campos); if (!igual(n, w)) ponerWidget(n); return; }
+        const claves = Object.keys(campos), nuevo = Object.assign({}, widgetsEstilo, campos);
+        const propios = widgets.some(x => claves.some(k => k in x));
+        if (igual(nuevo, widgetsEstilo) && !propios) return;
         pila = pila.concat([estado()]);
-        Estilo.poner("widgetsEstilo", e);
+        fotoWidgets();
+        if (propios) Estilo.poner("widgets", widgets.map(x => { const y = Object.assign({}, x); claves.forEach(k => delete y[k]); return y; }));
+        Estilo.poner("widgetsEstilo", nuevo);
     }
+    // Lo que cada widget tiene de propio en estilo y variantes: al cambiar, el fundido de la capa.
+    readonly property string firmaEstilos: JSON.stringify(widgets.filter(w => w.estilo || w.iosMaterial || w.iosAspecto || w.materialSemilla)
+        .map(w => [w.id, w.estilo, w.iosMaterial, w.iosAspecto, w.materialSemilla]))
     // Solo con el modo abierto: tras una recarga "inicial" esta vacio y Restablecer vaciaria el dock.
     function cambiar(l) {
         if (!abierta || igual(l, lista)) return;
         pila = pila.concat([estado()]);
         escribir(l);
     }
-    function cambiarWidgets(w) {
+    // Donde se veia cada widget justo antes de un cambio: las piezas nuevas se transforman desde ahi
+    // (cambiar los widgets recrea todas las piezas). En px de 1080p.
+    property var antes: ({})
+    function fotoWidgets() {
+        const r = {};
+        for (const w of widgetsAqui) {
+            const rc = recortes[w.id], m = Catalogo.medida(w.tamano);
+            r[w.id] = { x: w.x, y: rc ? rc.y : w.y, w: m.ancho, h: rc ? rc.alto : m.alto };
+        }
+        antes = r;
+    }
+    // quieto: el widget que ya esta en su sitio nuevo (soltado tras deslizarse); ese no se transforma.
+    function cambiarWidgets(w, quieto) {
         if (!abierta || igual(w, widgets)) return;
+        fotoWidgets();
+        if (quieto) { const a = Object.assign({}, antes); delete a[quieto]; a[quieto + ":quieto"] = true; antes = a; }
         pila = pila.concat([estado()]);
         Estilo.poner("widgets", w);
     }
@@ -150,9 +197,10 @@ PanelWindow {
     readonly property real altoRef: height / kW
     readonly property string nombrePantalla: screen ? screen.name : ""
     readonly property var widgetsAqui: widgets.filter(w => w.monitor === nombrePantalla)
+    readonly property var recortes: Catalogo.recortes(widgetsAqui)
     Binding { target: Datos; property: "vistaPrevia"; value: ed.abierta }
     function cabeWidget(w) { return Catalogo.cabe(w, widgets, anchoRef, altoRef); }
-    function ponerWidget(w) { cambiarWidgets(widgets.filter(x => x.id !== w.id).concat([w])); }
+    function ponerWidget(w, quieto) { cambiarWidgets(widgets.filter(x => x.id !== w.id).concat([w]), quieto ? w.id : ""); }
     function quitarWidget(id) { if (seleccion === "w:" + id) seleccion = ""; cambiarWidgets(widgets.filter(x => x.id !== id)); }
     function nuevoWidget(tipo) { return { id: "w" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), tipo: tipo, monitor: nombrePantalla, tamano: Catalogo.tamanoInicial(tipo), x: 0, y: 0 }; }
     // Tocar en el catalogo: al primer hueco libre.
@@ -160,13 +208,16 @@ PanelWindow {
         const w = Catalogo.primerHueco(nuevoWidget(tipo), widgets, anchoRef, altoRef);
         if (w) { ponerWidget(w); seleccion = "w:" + w.id; }
     }
-    // Soltar del catalogo en el punto p (coordenadas de la ventana): centrado ahi y a la rejilla.
+    // Soltar del catalogo en el punto p (coordenadas de la ventana): al hueco de la rejilla mas cercano.
     function soltarWidget(tipo, p) {
         const w = nuevoWidget(tipo), m = Catalogo.medida(w.tamano);
-        w.x = Catalogo.ajustar((p.x - pantalla.x) / (s * kW) - m.ancho / 2);
-        w.y = Catalogo.ajustar((p.y - pantalla.y) / (s * kW) - m.alto / 2);
-        if (cabeWidget(w)) { ponerWidget(w); seleccion = "w:" + w.id; }
+        w.x = (p.x - pantalla.x) / (s * kW) - m.ancho / 2;
+        w.y = (p.y - pantalla.y) / (s * kW) - m.alto / 2;
+        const e = Catalogo.encajar(w, anchoRef, altoRef);
+        if (cabeWidget(e)) { ponerWidget(e); seleccion = "w:" + e.id; }
     }
+    property point vivo: Qt.point(0, 0)   // donde esta ahora el widget elegido (sigue al arrastre), en px de 1080p
+    readonly property var malla: Catalogo.malla(anchoRef, altoRef)
     readonly property var widgetElegido: seleccion.startsWith("w:") ? widgets.find(w => "w:" + w.id === seleccion) ?? null : null
     function entradaDe(a) {
         return DesktopEntries.applications.values.find(e => e.id === a.escritorio) ?? DesktopEntries.heuristicLookup(a.ventana);
@@ -340,24 +391,6 @@ PanelWindow {
             }
             MouseArea { anchors.fill: parent; onClicked: ed.seleccion = "" }
 
-            // Cuadricula de puntos: cada 40 px de la miniatura, blanco al 16 %.
-            Canvas {
-                anchors.fill: parent
-                opacity: ed.t
-                readonly property real paso: 40 / ed.escala
-                onPasoChanged: requestPaint()
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-                onPaint: {
-                    const c = getContext("2d");
-                    c.reset();
-                    c.fillStyle = "rgba(255,255,255,0.16)";
-                    const r = 1.1 / ed.escala;
-                    for (let x = paso / 2; x < width; x += paso)
-                        for (let y = paso / 2; y < height; y += paso) { c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill(); }
-                }
-            }
-
             // ---- Barra de arriba: la foto de la real, tomada al abrir (solo se ve; se edita en Ajustes) ----
             Image {
                 width: parent.width; height: ed.altoBarra
@@ -381,6 +414,48 @@ PanelWindow {
                     saturation: 0.4
                 }
                 ShaderEffectSource { sourceItem: fondoBlurMini; hideSource: true; width: 1; height: 1; opacity: 0.01; live: false }
+                Loader {
+                    id: fondosIosMini
+                    anchors.fill: parent
+                    active: ed.widgets.some(w => ed.estiloDe(w) === "ios")
+                    sourceComponent: IOS.Fondos { fuente: fondoNitido }
+                }
+                // Los huecos de la rejilla, como los canales vacios de la Wii; el de destino se marca al arrastrar.
+                Repeater {
+                    model: ed.malla.cols * ed.malla.filas
+                    Rectangle {
+                        required property int index
+                        x: ed.malla.x0 + (index % ed.malla.cols) * Catalogo.paso
+                        y: ed.malla.y0 + Math.floor(index / ed.malla.cols) * Catalogo.paso
+                        width: 208; height: 208; radius: 26
+                        color: Qt.rgba(1, 1, 1, 0.05)
+                        border.width: 1.5; border.color: Qt.rgba(1, 1, 1, 0.10)
+                        opacity: ed.t
+                    }
+                }
+                Rectangle {
+                    id: destinoW
+                    property var w: null          // donde caeria el widget que se arrastra
+                    property bool libre: true
+                    property bool mostrar: false  // aparece y se va con un fundido, ya en su sitio
+                    opacity: mostrar ? 1 : 0
+                    scale: mostrar ? 1 : 0.94
+                    visible: !!w && opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: Estilo.t(160); easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: Estilo.t(200); easing.type: Easing.OutCubic } }
+                    x: w ? w.x : 0; y: w ? w.y : 0
+                    readonly property var med: w ? Catalogo.medida(w.tamano) : null
+                    width: med ? med.ancho : 0; height: med ? med.alto : 0
+                    radius: 26
+                    color: Qt.alpha(libre ? Estilo.acento : "#ff453a", 0.18)
+                    border.width: 2.5; border.color: libre ? Estilo.acento : "#ff453a"
+                    // Solo se desliza de hueco en hueco ya visible; al aparecer sale directamente en el suyo.
+                    Behavior on x { enabled: destinoW.mostrar; NumberAnimation { duration: Estilo.t(140); easing.type: Easing.OutCubic } }
+                    Behavior on y { enabled: destinoW.mostrar; NumberAnimation { duration: Estilo.t(140); easing.type: Easing.OutCubic } }
+                }
+                Item {
+                    id: capaPiezas
+                    anchors.fill: parent
                 Repeater {
                     model: ed.widgetsAqui
                     delegate: Item {
@@ -393,17 +468,66 @@ PanelWindow {
                         property bool soltando: false
                         Behavior on dx { enabled: wi.soltando; NumberAnimation { duration: Estilo.t(180); easing.type: Easing.OutCubic } }
                         Behavior on dy { enabled: wi.soltando; NumberAnimation { duration: Estilo.t(180); easing.type: Easing.OutCubic } }
-                        x: modelData.x + dx; y: modelData.y + dy
-                        width: med.ancho; height: med.alto
-                        z: zW.arrastrando ? 2 : 1
+                        readonly property var rc: zW.arrastrando || guardar.running ? null : ed.recortes[modelData.id] || null
+                        x: modelData.x + dx; y: (rc ? rc.y : modelData.y) + dy
+                        width: med.ancho; height: rc ? rc.alto : med.alto
+                        z: zW.pressed ? 2 : wi.elegido ? 1.5 : 1   // el elegido encima: su asa sobresale
+                        Binding { when: wi.elegido; target: ed; property: "vivo"; value: Qt.point(wi.x, wi.y) }
+                        // Sostenido: se levanta un poco y tiembla (como los iconos en el modo edicion de iOS).
+                        // Al moverlo se mece hacia el lado contrario, colgando del punto por donde se agarro.
+                        scale: zW.pressed ? 1.05 : 1
+                        Behavior on scale { NumberAnimation { duration: Estilo.t(160); easing.type: Easing.OutBack } }
+                        property real inclina: 0
+                        Behavior on inclina { SpringAnimation { spring: 3.5; damping: 0.18; epsilon: 0.05 } }
+                        property real temblor: 0
+                        SequentialAnimation on temblor {
+                            running: zW.pressed
+                            loops: Animation.Infinite
+                            alwaysRunToEnd: true
+                            NumberAnimation { to: 1.4; duration: 70; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: -1.4; duration: 140; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 0; duration: 70; easing.type: Easing.InOutSine }
+                        }
+                        Timer { id: quieto; interval: 90; onTriggered: wi.inclina = 0 }
+                        // Transformacion desde como estaba antes del cambio (tamaño, recorte, deshacer...):
+                        // empieza estirada y movida hasta su rect anterior y vuelve a la suya.
+                        property real kx: 1
+                        property real ky: 1
+                        property real tx: 0
+                        property real ty: 0
+                        ParallelAnimation {
+                            id: transformar
+                            NumberAnimation { target: wi; property: "kx"; to: 1; duration: Estilo.t(320); easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+                            NumberAnimation { target: wi; property: "ky"; to: 1; duration: Estilo.t(320); easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+                            NumberAnimation { target: wi; property: "tx"; to: 0; duration: Estilo.t(320); easing.type: Easing.OutCubic }
+                            NumberAnimation { target: wi; property: "ty"; to: 0; duration: Estilo.t(320); easing.type: Easing.OutCubic }
+                        }
+                        Component.onCompleted: {
+                            const a = ed.antes[modelData.id];
+                            if (ed.antes[modelData.id + ":quieto"]) return;
+                            if (a) {
+                                if (a.x === x && a.y === y && a.w === width && a.h === height) return;
+                                kx = a.w / width; ky = a.h / height; tx = a.x - x; ty = a.y - y;
+                            } else if (Object.keys(ed.antes).length) { kx = 0.85; ky = 0.85; tx = width * 0.075; ty = height * 0.075; }   // nuevo: aparece creciendo
+                            else return;
+                            transformar.start();
+                        }
+                        transform: [
+                            Scale { xScale: wi.kx; yScale: wi.ky },
+                            Translate { x: wi.tx; y: wi.ty },
+                            Rotation { origin.x: zW.agarre.x; origin.y: zW.agarre.y; angle: wi.inclina + wi.temblor }
+                        ]
                         Pieza {
-                            tipo: wi.modelData.tipo; tamano: wi.modelData.tamano
+                            tipo: wi.modelData.tipo; tamano: wi.modelData.tamano; opciones: wi.modelData
+                            alto: wi.rc ? wi.rc.alto : 0
                             fondo: fondoBlurMini; gx: wi.x; gy: wi.y
+                            vidrio: fondosIosMini.item ? fondosIosMini.item.suave : null
+                            vidrioFuerte: fondosIosMini.item ? fondosIosMini.item.fuerte : null
                             interactivo: false
                         }
                         Rectangle {   // seleccion: borde de acento de 1.5 px, 3 px por fuera (en px de pantalla)
                             readonly property real u: 1 / (ed.s * ed.kW)
-                            visible: wi.elegido
+                            visible: wi.elegido && !zW.arrastrando && !guardar.running   // al arrastrar solo se ve el hueco de destino
                             anchors { fill: parent; margins: -3 * u }
                             radius: (wi.modelData.tipo === "reloj" ? 12 : 26) + 3 * u
                             color: "transparent"
@@ -415,24 +539,107 @@ PanelWindow {
                             preventStealing: true
                             cursorShape: arrastrando ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                             property point inicio
+                            property point agarre: Qt.point(wi.width / 2, wi.height / 2)
                             property bool arrastrando: false
-                            onPressed: m => { inicio = mapToItem(lienzoW, m.x, m.y); arrastrando = false; wi.soltando = false; }
+                            function hueco() { return Catalogo.encajar(Object.assign({}, wi.modelData, { x: wi.modelData.x + wi.dx, y: wi.modelData.y + wi.dy }), ed.anchoRef, ed.altoRef); }
+                            onPressed: m => { inicio = mapToItem(lienzoW, m.x, m.y); agarre = Qt.point(m.x, m.y); arrastrando = false; wi.soltando = false; }
                             onPositionChanged: m => {
                                 const p = mapToItem(lienzoW, m.x, m.y);
                                 if (!arrastrando && Math.hypot(p.x - inicio.x, p.y - inicio.y) > 6 / (ed.s * ed.kW)) { arrastrando = true; ed.seleccion = "w:" + wi.modelData.id; }
-                                if (arrastrando) { wi.dx += p.x - inicio.x; wi.dy += p.y - inicio.y; inicio = p; }
+                                if (!arrastrando) return;
+                                const mx = p.x - inicio.x;
+                                wi.dx += mx; wi.dy += p.y - inicio.y; inicio = p;
+                                wi.inclina = Math.max(-12, Math.min(12, mx * 0.35));
+                                quieto.restart();
+                                const h = hueco();
+                                destinoW.w = h;
+                                destinoW.libre = ed.cabeWidget(h);
+                                destinoW.mostrar = true;
                             }
+                            onCanceled: { destinoW.mostrar = false; arrastrando = false; wi.inclina = 0; wi.soltando = true; wi.dx = 0; wi.dy = 0; }
                             onReleased: {
+                                destinoW.mostrar = false;
+                                wi.inclina = 0;
                                 if (!arrastrando) { ed.seleccion = "w:" + wi.modelData.id; selector.pestana = "widgets"; return; }
                                 arrastrando = false;
-                                // A la rejilla; si choca o se sale, vuelve a su sitio.
-                                const w = Object.assign({}, wi.modelData, { x: Catalogo.ajustar(wi.modelData.x + wi.dx), y: Catalogo.ajustar(wi.modelData.y + wi.dy) });
+                                // Al hueco mas cercano, deslizandose hasta el; si esta ocupado, vuelve a su sitio.
+                                const w = hueco();
                                 wi.soltando = true;
-                                if (ed.cabeWidget(w)) { wi.soltando = false; wi.dx = 0; wi.dy = 0; ed.ponerWidget(w); }
-                                else { wi.dx = 0; wi.dy = 0; }
+                                if (ed.cabeWidget(w)) {
+                                    wi.dx = w.x - wi.modelData.x; wi.dy = w.y - wi.modelData.y;
+                                    guardar.w = w; guardar.restart();
+                                } else { wi.dx = 0; wi.dy = 0; }
                             }
                         }
+                        // Asa para estirar, en la esquina de abajo a la derecha (como los widgets del movil):
+                        // al arrastrarla se marca el tamaño mas cercano de los que tiene ese widget y al
+                        // soltar se queda con el, si cabe.
+                        Rectangle {
+                            id: asa
+                            readonly property real u: 1 / (ed.s * ed.kW)
+                            readonly property var tams: Catalogo.tamanosDe(wi.modelData.tipo, ed.estiloDe(wi.modelData))
+                            visible: wi.elegido && !zW.pressed && !guardar.running && tams.length > 1
+                            width: 26 * u; height: width; radius: width / 2
+                            x: wi.width - width * 0.6; y: wi.height - height * 0.6
+                            color: zAsa.pressed ? Estilo.acento : "#ffffff"
+                            border.width: 1 * u; border.color: Qt.rgba(0, 0, 0, 0.25)
+                            scale: zAsa.containsMouse || zAsa.pressed ? 1.15 : 1
+                            Behavior on scale { NumberAnimation { duration: Estilo.t(120); easing.type: Easing.OutCubic } }
+                            Simbolo { anchors.centerIn: parent; text: "open_in_full"; rotation: 90; font.pixelSize: 15 * asa.u; color: "#000000" }
+                            MouseArea {
+                                id: zAsa
+                                anchors { fill: parent; margins: -6 * asa.u }
+                                hoverEnabled: true
+                                preventStealing: true
+                                cursorShape: Qt.SizeFDiagCursor
+                                function elegir(m) {
+                                    const p = mapToItem(lienzoW, m.x, m.y);
+                                    const qw = p.x - wi.modelData.x, qh = p.y - wi.modelData.y;
+                                    let mejor = wi.modelData.tamano, d = Infinity;
+                                    for (const t of asa.tams) {
+                                        const md = Catalogo.medida(t), e = Math.hypot(md.ancho - qw, md.alto - qh);
+                                        if (e < d) { d = e; mejor = t; }
+                                    }
+                                    return Catalogo.encajar(Object.assign({}, wi.modelData, { tamano: mejor }), ed.anchoRef, ed.altoRef);
+                                }
+                                onPositionChanged: m => {
+                                    if (!pressed) return;
+                                    const w = elegir(m);
+                                    destinoW.w = w;
+                                    destinoW.libre = ed.cabeWidget(w);
+                                    destinoW.mostrar = true;
+                                }
+                                onReleased: m => {
+                                    destinoW.mostrar = false;
+                                    const w = elegir(m);
+                                    if (w.tamano !== wi.modelData.tamano && ed.cabeWidget(w)) ed.ponerWidget(w);
+                                }
+                                onCanceled: destinoW.mostrar = false
+                            }
+                        }
+                        // Se guarda cuando termina de deslizarse (guardar recrea las piezas).
+                        Timer { id: guardar; property var w: null; interval: Estilo.t(180) + 20; onTriggered: ed.ponerWidget(w, true) }
                     }
+                }
+                }
+                // Al cambiar de estilo o de material: la foto de como estaba se desvanece sobre lo nuevo.
+                ShaderEffectSource {
+                    id: fotoEstilo
+                    anchors.fill: parent
+                    sourceItem: ed.abierta && width >= 1 && height >= 1 ? capaPiezas : null
+                    live: true
+                    opacity: 0.01
+                    NumberAnimation on opacity { id: desvanecer; running: false; from: 1; to: 0.01; duration: Estilo.t(450); easing.type: Easing.InOutQuad; onFinished: fotoEstilo.live = true }
+                }
+                Component.onCompleted: ed.fundirEstilo = function() {
+                    if (!ed.abierta || !fotoEstilo.sourceItem) return;
+                    fotoEstilo.live = false;      // se queda con el ultimo cuadro, el de antes del cambio
+                    desvanecer.restart();
+                }
+                Connections {
+                    target: ed
+                    function onWidgetsEstiloChanged() { ed.fundirEstilo(); }
+                    function onFirmaEstilosChanged() { ed.fundirEstilo(); }
                 }
             }
 
@@ -621,14 +828,19 @@ PanelWindow {
             enabled: ed.abierta
         }
 
-        // ---- Capsula del widget elegido: tamaños (solo si tiene varios) y quitar ----
+        // ---- Capsula del widget elegido: esfera del reloj iOS y quitar (el tamaño se cambia con el asa) ----
         Rectangle {
             id: capsula
             readonly property var w: ed.widgetElegido
             readonly property var cat: w ? Catalogo.de(w.tipo) : null
+            readonly property bool esReloj: !!w && w.tipo === "reloj" && ed.estiloDe(w) === "ios"
+            readonly property bool conCiudades: esReloj && ["mundo", "mundo2", "ciudad"].includes(w.esfera)
+            property bool ciudadesAbierto: false
+            onWChanged: if (!conCiudades) ciudadesAbierto = false
             visible: !!w && ed.abierta && !ed.arrastre
-            x: w ? pantalla.x + w.x * ed.kW * ed.s : 0
-            y: w ? pantalla.y + w.y * ed.kW * ed.s - height - 8 : 0
+            // Centrada sobre el widget, sea del tamaño que sea.
+            x: w ? pantalla.x + (ed.vivo.x + Catalogo.medida(w.tamano).ancho / 2) * ed.kW * ed.s - width / 2 : 0
+            y: w ? pantalla.y + ed.vivo.y * ed.kW * ed.s - height - 8 : 0
             width: filaCap.width + 8; height: 30; radius: 15
             color: "#000000"
             border.width: 1; border.color: Estilo.borde
@@ -636,26 +848,112 @@ PanelWindow {
                 id: filaCap
                 anchors.centerIn: parent
                 spacing: 2
-                Repeater {
-                    model: capsula.cat && capsula.cat.tamanos.length > 1 ? capsula.cat.tamanos : []
-                    delegate: Rectangle {
-                        id: bt
-                        required property string modelData
-                        readonly property bool actual: capsula.w && capsula.w.tamano === modelData
-                        readonly property bool cabe: actual || (capsula.w && ed.cabeWidget(Object.assign({}, capsula.w, { tamano: modelData })))
-                        width: 26; height: 22; radius: 11
-                        color: actual ? Estilo.acento : zBt.containsMouse && cabe ? Estilo.realce : "transparent"
-                        opacity: cabe ? 1 : 0.3
-                        Text { anchors.centerIn: parent; text: bt.modelData; color: bt.actual ? "#000000" : Estilo.texto; font { family: Estilo.fuenteSans; pixelSize: 11; weight: Font.Medium } }
-                        MouseArea { id: zBt; anchors.fill: parent; hoverEnabled: true; enabled: bt.cabe && !bt.actual; cursorShape: Qt.PointingHandCursor
-                            onClicked: ed.ponerWidget(Object.assign({}, capsula.w, { tamano: bt.modelData })) }
+                // Esfera: ‹ nombre ›, recorre las de los relojes de la referencia (ver ios/Reloj.qml).
+                Row {
+                    id: esferas
+                    visible: capsula.esReloj
+                    anchors.verticalCenter: parent.verticalCenter
+                    readonly property var lista: [["", "Automática"], ["digital", "Digital"], ["clasico", "Clásica"], ["sencillo", "Sencilla"], ["cuartos", "Cuartos"], ["vidrio", "Vidrio"], ["mundo", "Mundo"], ["mundo2", "Mundo lisa"], ["ciudad", "Ciudad"]]
+                    readonly property int i: Math.max(0, lista.findIndex(x => x[0] === ((capsula.w && capsula.w.esfera) || "")))
+                    function ir(d) { ed.ponerWidget(Object.assign({}, capsula.w, { esfera: lista[(i + d + lista.length) % lista.length][0] })); }
+                    Repeater {
+                        model: ["chevron_left", "", "chevron_right"]
+                        Item {
+                            required property string modelData
+                            required property int index
+                            width: modelData ? 22 : 76; height: 22
+                            Rectangle { visible: !!parent.modelData; anchors.fill: parent; radius: 11; color: zEs.containsMouse ? Estilo.realce : "transparent" }
+                            Simbolo { visible: !!parent.modelData; anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 16; color: Estilo.texto }
+                            Text { visible: !parent.modelData; anchors.centerIn: parent; text: esferas.lista[esferas.i][1]; color: Estilo.texto; font { family: Estilo.fuenteSans; pixelSize: 11; weight: Font.Medium } }
+                            MouseArea { id: zEs; anchors.fill: parent; enabled: !!parent.modelData; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: esferas.ir(parent.index === 0 ? -1 : 1) }
+                        }
                     }
                 }
+                Rectangle {
+                    visible: capsula.conCiudades
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 22; height: 22; radius: 11
+                    color: capsula.ciudadesAbierto ? Estilo.acento : zCi.containsMouse ? Estilo.realce : "transparent"
+                    Simbolo { anchors.centerIn: parent; text: "public"; font.pixelSize: 14; color: capsula.ciudadesAbierto ? "#000000" : Estilo.texto }
+                    MouseArea { id: zCi; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: capsula.ciudadesAbierto = !capsula.ciudadesAbierto }
+                }
+                Rectangle { visible: capsula.esReloj; anchors.verticalCenter: parent.verticalCenter; width: 1; height: 14; color: Estilo.borde }
                 Rectangle {
                     width: 22; height: 22; radius: 11
                     color: zQuitar.containsMouse ? Estilo.realce : Qt.rgba(1, 1, 1, 0.1)
                     Simbolo { anchors.centerIn: parent; text: "close"; font.pixelSize: 14; color: Estilo.texto }
                     MouseArea { id: zQuitar; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ed.quitarWidget(capsula.w.id) }
+                }
+            }
+            // Ciudades de los relojes del mundo: hasta cuatro, en el orden en que se marcan (la
+            // primera es la de la esfera Ciudad). Se guardan en la clave "ciudades" del widget.
+            Rectangle {
+                id: listaCiudades
+                visible: capsula.ciudadesAbierto && capsula.conCiudades
+                anchors { top: parent.bottom; topMargin: 6; left: parent.left }
+                width: 236; height: 300; radius: 16
+                color: "#000000"
+                border.width: 1; border.color: Estilo.borde
+                readonly property var elegidas: capsula.w && capsula.w.ciudades && capsula.w.ciudades.length ? capsula.w.ciudades : ["America/Los_Angeles", "Europe/London", "Asia/Tokyo", "Australia/Sydney"]
+                readonly property bool una: !!capsula.w && capsula.w.esfera === "ciudad"
+                function tocar(z) {
+                    let l = elegidas.slice();
+                    if (una) l = [z].concat(l.filter(x => x !== z));                    // pasa a ser la primera
+                    else if (l.includes(z)) { if (l.length > 1) l = l.filter(x => x !== z); }
+                    else if (l.length < 4) l.push(z);
+                    else return;
+                    ed.ponerWidget(Object.assign({}, capsula.w, { ciudades: l.slice(0, 4) }));
+                }
+                MouseArea { anchors.fill: parent }          // que el clic no llegue al escritorio de abajo
+                Text {
+                    id: tituloCi
+                    x: 14; y: 10
+                    text: listaCiudades.una ? "Ciudad" : "Ciudades · hasta 4"
+                    color: Estilo.texto2
+                    font { family: Estilo.fuenteSans; pixelSize: 11; weight: Font.Medium }
+                }
+                ListView {
+                    anchors { top: tituloCi.bottom; topMargin: 6; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 6 }
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: Ciudades.lista()
+                    delegate: Rectangle {
+                        id: fc
+                        required property string modelData
+                        readonly property int orden: listaCiudades.elegidas.indexOf(modelData)
+                        readonly property bool marcada: listaCiudades.una ? orden === 0 : orden >= 0
+                        readonly property bool llena: !listaCiudades.una && !marcada && listaCiudades.elegidas.length >= 4
+                        width: ListView.view.width; height: 28; radius: 9
+                        color: zFc.containsMouse && !llena ? Estilo.realce : "transparent"
+                        opacity: llena ? 0.4 : 1
+                        Text {
+                            anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                            text: Ciudades.buscar(fc.modelData).nombre
+                            color: Estilo.texto
+                            font { family: Estilo.fuenteSans; pixelSize: 12 }
+                        }
+                        Text {
+                            anchors { right: marca.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            text: Ciudades.buscar(fc.modelData).codigo
+                            color: Estilo.texto2
+                            font { family: Estilo.fuenteSans; pixelSize: 10 }
+                        }
+                        Rectangle {
+                            id: marca
+                            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                            width: 18; height: 18; radius: 9
+                            color: fc.marcada ? Estilo.acento : "transparent"
+                            border.width: fc.marcada ? 0 : 1; border.color: Estilo.borde
+                            Text {
+                                anchors.centerIn: parent
+                                visible: fc.marcada
+                                text: listaCiudades.una ? "✓" : fc.orden + 1
+                                color: "#000000"
+                                font { family: Estilo.fuenteSans; pixelSize: 10; weight: Font.DemiBold }
+                            }
+                        }
+                        MouseArea { id: zFc; anchors.fill: parent; hoverEnabled: true; enabled: !fc.llena; cursorShape: Qt.PointingHandCursor; onClicked: listaCiudades.tocar(fc.modelData) }
+                    }
                 }
             }
         }

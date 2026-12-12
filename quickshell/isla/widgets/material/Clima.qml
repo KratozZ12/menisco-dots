@@ -10,9 +10,10 @@ import qs.widgets.estilos
 // forma en tertiary, ciudad, grados enormes y las horas cada una en su forma. G: M + los dias.
 Item {
     id: c
+    property var mat: Material.base
     property string tamano: "M"
     readonly property var cl: Datos.clima
-    readonly property var k: Material.r
+    readonly property var k: c.mat.r
     readonly property real m: Material.margen
     readonly property string grados: cl ? Math.round(cl.temp) + "°" : "—"
     readonly property string icono: cl ? Datos.iconoClima(cl.codigo, cl.noche) : "cloud"
@@ -41,6 +42,8 @@ Item {
     }
     // ---- M y G ----
     Tarjeta {
+mat: c.mat
+
         visible: c.tamano !== "P"
         anchors.fill: parent
         fondo: c.k.tertiaryContainer
@@ -99,7 +102,7 @@ Item {
         }
     }
     component Texto: Text {
-        color: Material.r.onSurface
+        color: c.mat.r.onSurface
         font { family: Material.letra; pixelSize: 16 }
     }
     component Cifra: Text {

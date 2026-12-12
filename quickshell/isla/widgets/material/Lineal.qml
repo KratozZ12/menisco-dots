@@ -8,10 +8,11 @@ import "formas.js" as Formas
 // (WavyProgressIndicatorDefaults.indicatorAmplitude) y solo mientras "onda" (p. ej. suena).
 Item {
     id: l
+    property var mat: Material.base
     property real valor: 0
     property bool onda: false
-    property color tono: Material.r.primary
-    property color pista: Material.r.secondaryContainer
+    property color tono: l.mat.r.primary
+    property color pista: l.mat.r.secondaryContainer
     readonly property real g: Material.grosor
     readonly property real v: Math.max(0, Math.min(1, valor))
     readonly property real amp: onda && v > 0.1 && v < 0.95 ? Material.amplitud : 0

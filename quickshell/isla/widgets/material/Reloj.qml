@@ -10,11 +10,12 @@ import qs.widgets.estilos
 // P: trebol en primaryContainer con la hora apilada.
 Item {
     id: r
+    property var mat: Material.base
     property string tamano: "M"
     readonly property date f: Datos.ahora
     readonly property string hh: String(Estilo.valor("reloj12") ? (f.getHours() % 12 || 12) : f.getHours()).padStart(2, "0")
     readonly property string mm: String(f.getMinutes()).padStart(2, "0")
-    readonly property var c: Material.r
+    readonly property var c: r.mat.r
     // 0 <-> 1 en cada minuto: la transformacion de las formas
     property real t: 0
     Behavior on t { NumberAnimation { duration: Estilo.t(900); easing.type: Easing.InOutCubic } }
@@ -45,6 +46,8 @@ Item {
     }
     // ---- M ----
     Tarjeta {
+mat: r.mat
+
         visible: r.tamano === "M"
         anchors.fill: parent
         forma: "pildora"; fondo: r.c.primaryContainer
@@ -75,7 +78,7 @@ Item {
     }
 
     component Texto: Text {
-        color: Material.r.onSurface
+        color: r.mat.r.onSurface
         font { family: Material.letra; pixelSize: 16 }
     }
     // Cifras expresivas: Roboto Flex muy gruesa y ancha.

@@ -17,15 +17,25 @@ Item {
     property string tipo: "reloj"
     property string tamano: "M"
     readonly property var cfg: Estilo.valor("widgetsEstilo") || ({})
-    property string estilo: ["ios", "material"].includes(cfg.estilo) ? cfg.estilo : "menisco"
-    readonly property string iosMaterial: cfg.iosMaterial || "vidrio"
+    property string estilo: Catalogo.estiloDe(opciones, cfg.estilo)      // el del widget, o el de todos
+    // Variantes propias del widget (claves de su entrada); sin ellas, las de todos.
+    readonly property string iosMaterial: opciones.iosMaterial || cfg.iosMaterial || "vidrio"
+    readonly property string iosAspecto: opciones.iosAspecto || cfg.iosAspecto || "oscuro"
+    readonly property string semilla: opciones.materialSemilla || cfg.materialSemilla || "fondo"
+    TemaIos { id: temaIos; material: p.iosMaterial; aspecto: p.iosAspecto }
+    TemaMaterial { id: temaMat; semilla: p.semilla; pide: p.visto === "material" || p.estilo === "material" }
     property Item fondo: null
+    // Vidrio iOS: el wallpaper con poco y con mucho desenfoque (ios/Fondos.qml), compartido.
+    property Item vidrio: null
+    property Item vidrioFuerte: null
     property real gx: 0
     property real gy: 0
     property bool interactivo: false
+    property var opciones: ({})          // la entrada del widget en menisco.json (esfera, ciudades...)
     signal quiereTeclado(bool si)
     readonly property var medida: Catalogo.medida(tamano)
-    width: medida.ancho; height: medida.alto
+    property real alto: 0                // >0: recortado junto al reproductor alto (Catalogo.recortes)
+    width: medida.ancho; height: alto > 0 ? alto : medida.alto
 
     // Fundido: "visto" es la cara de ahora; "viejo", la que se va mientras t < 1.
     property string visto: estilo
@@ -40,17 +50,20 @@ Item {
     component Cara: Item {
         id: cara
         property string est: "menisco"
+        // Tamaños que solo existen en iOS (Musica P y A): esa cara en cualquier estilo.
+        readonly property bool soloIos: !!(Catalogo.de(p.tipo) || {}).soloIos || !(Catalogo.de(p.tipo) || { tamanos: [] }).tamanos.includes(p.tamano)
         Velo {
             anchors.fill: parent
-            visible: cara.est === "menisco" && p.tipo !== "reloj"
+            visible: cara.est === "menisco" && p.tipo !== "reloj" && !cara.soloIos
             fondo: p.fondo; gx: p.gx; gy: p.gy
         }
         Loader {
             anchors.fill: parent
             active: cara.est !== ""
-            sourceComponent: (cara.est === "ios" ? {
+            sourceComponent: (cara.est === "ios" || cara.soloIos ? {
                 reloj: iReloj, clima: iClima, calendario: iCalendario, musica: iMusica,
-                rendimiento: iRendimiento, notas: iNotas, almacenamiento: iAlmacenamiento
+                rendimiento: iRendimiento, notas: iNotas, almacenamiento: iAlmacenamiento,
+                temporizador: iTemporizador, fotos: iFotos
             } : cara.est === "material" ? {
                 reloj: mReloj, clima: mClima, calendario: mCalendario, musica: mMusica,
                 rendimiento: mRendimiento, notas: mNotas, almacenamiento: mAlmacenamiento
@@ -69,19 +82,21 @@ Item {
     Component { id: cNotas; Notas { tamano: p.tamano; editable: p.interactivo; onQuiereTeclado: si => p.quiereTeclado(si) } }
     Component { id: cAlmacenamiento; Almacenamiento { tamano: p.tamano } }
     // ---- Material You ----
-    Component { id: mReloj; MAT.Reloj { tamano: p.tamano } }
-    Component { id: mClima; MAT.Clima { tamano: p.tamano } }
-    Component { id: mCalendario; MAT.Calendario { tamano: p.tamano } }
-    Component { id: mMusica; MAT.Musica { tamano: p.tamano } }
-    Component { id: mRendimiento; MAT.Rendimiento { tamano: p.tamano } }
-    Component { id: mNotas; MAT.Notas { tamano: p.tamano; editable: p.interactivo; onQuiereTeclado: si => p.quiereTeclado(si) } }
-    Component { id: mAlmacenamiento; MAT.Almacenamiento { tamano: p.tamano } }
+    Component { id: mReloj; MAT.Reloj { mat: temaMat; tamano: p.tamano } }
+    Component { id: mClima; MAT.Clima { mat: temaMat; tamano: p.tamano } }
+    Component { id: mCalendario; MAT.Calendario { mat: temaMat; tamano: p.tamano } }
+    Component { id: mMusica; MAT.Musica { mat: temaMat; tamano: p.tamano } }
+    Component { id: mRendimiento; MAT.Rendimiento { mat: temaMat; tamano: p.tamano } }
+    Component { id: mNotas; MAT.Notas { mat: temaMat; tamano: p.tamano; editable: p.interactivo; onQuiereTeclado: si => p.quiereTeclado(si) } }
+    Component { id: mAlmacenamiento; MAT.Almacenamiento { mat: temaMat; tamano: p.tamano } }
     // ---- iOS ----
-    Component { id: iReloj; IOS.Reloj { tamano: p.tamano; material: p.iosMaterial; fondo: p.fondo; gx: p.gx; gy: p.gy } }
-    Component { id: iClima; IOS.Clima { tamano: p.tamano; material: p.iosMaterial; fondo: p.fondo; gx: p.gx; gy: p.gy } }
-    Component { id: iCalendario; IOS.Calendario { tamano: p.tamano; material: p.iosMaterial; fondo: p.fondo; gx: p.gx; gy: p.gy } }
-    Component { id: iMusica; IOS.Musica { tamano: p.tamano; material: p.iosMaterial; fondo: p.fondo; gx: p.gx; gy: p.gy } }
-    Component { id: iRendimiento; IOS.Rendimiento { tamano: p.tamano; material: p.iosMaterial; fondo: p.fondo; gx: p.gx; gy: p.gy } }
-    Component { id: iNotas; IOS.Notas { tamano: p.tamano; material: p.iosMaterial; fondo: p.fondo; gx: p.gx; gy: p.gy; editable: p.interactivo; onQuiereTeclado: si => p.quiereTeclado(si) } }
-    Component { id: iAlmacenamiento; IOS.Almacenamiento { tamano: p.tamano; material: p.iosMaterial; fondo: p.fondo; gx: p.gx; gy: p.gy } }
+    Component { id: iReloj; IOS.Reloj { ios: temaIos; esfera: p.opciones.esfera || ""; ciudades: p.opciones.ciudades || []; tamano: p.tamano; material: p.iosMaterial; fondo: p.vidrio; gx: p.gx; gy: p.gy } }
+    Component { id: iClima; IOS.Clima { ios: temaIos; tamano: p.tamano; material: p.iosMaterial; fondo: p.vidrio; gx: p.gx; gy: p.gy } }
+    Component { id: iCalendario; IOS.Calendario { ios: temaIos; tamano: p.tamano; material: p.iosMaterial; fondo: p.vidrio; gx: p.gx; gy: p.gy } }
+    Component { id: iMusica; IOS.Musica { ios: temaIos; tamano: p.tamano; material: p.iosMaterial; fondo: p.vidrioFuerte; gx: p.gx; gy: p.gy } }
+    Component { id: iRendimiento; IOS.Rendimiento { ios: temaIos; tamano: p.tamano; material: p.iosMaterial; fondo: p.vidrio; gx: p.gx; gy: p.gy } }
+    Component { id: iNotas; IOS.Notas { ios: temaIos; tamano: p.tamano; material: p.iosMaterial; fondo: p.vidrio; gx: p.gx; gy: p.gy; editable: p.interactivo; onQuiereTeclado: si => p.quiereTeclado(si) } }
+    Component { id: iTemporizador; IOS.Temporizador { ios: temaIos; tamano: p.tamano; material: p.iosMaterial; fondo: p.vidrio; gx: p.gx; gy: p.gy } }
+    Component { id: iFotos; IOS.Fotos { ios: temaIos; tamano: p.tamano; material: p.iosMaterial; fondo: p.vidrio; gx: p.gx; gy: p.gy } }
+    Component { id: iAlmacenamiento; IOS.Almacenamiento { ios: temaIos; tamano: p.tamano; material: p.iosMaterial; fondo: p.vidrio; gx: p.gx; gy: p.gy } }
 }

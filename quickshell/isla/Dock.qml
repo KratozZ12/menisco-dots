@@ -6,9 +6,8 @@ import Quickshell.Io
 import Quickshell.Wayland
 
 // Dock flotante abajo al centro: la unica pieza de vidrio de Menisco. Su material se elige en
-// Ajustes > Dock: Vidrio (de fabrica), Ahumado, Escarcha y Tinte llevan vidrio (desenfoque y liquid
-// glass del compositor, solo dentro del cuerpo: BackgroundEffect.blurRegion); Solido, Contorno y
-// Material You no, y usan la capa "dock-solido", que no lo recibe.
+// Ajustes > Dock: Vidrio (de fabrica), Ahumado, Escarcha y Tinte llevan liquid glass, que dibuja
+// VidrioDock.qml (no el compositor: se ve igual en niri y en Lniri); Solido, Contorno y Material You no.
 // Apps: primero las fijadas (dock.json); despues, tras un separador, las abiertas sin fijar.
 // Clic derecho: un solo menu para todas (accion de la app, fijar o quitar, cerrar si esta abierta).
 // Movimiento calmo: transiciones cortas (180 ms) sin rebote.
@@ -99,10 +98,9 @@ PanelWindow {
     readonly property string material: Estilo.valor("dockMaterial")
     readonly property bool conVidrio: Estilo.dockConVidrio(material)
     readonly property var aspecto: Estilo.aspectoDock(material, Estilo.tonoDock)
-    // El nombre de la capa solo se lee al crear la ventana: para cambiarlo, el dock baja y se
-    // desvanece, se rehace oculto (shell.qml mira "oculto") y vuelve a subir. El espacio de las
-    // ventanas lo guarda "reserva", que no se rehace: asi las ventanas no se mueven.
-    property string capa: conVidrio ? "dock" : "dock-solido"
+    // Al pasar de con vidrio a sin vidrio la ventana cambia de ancho: el dock baja y se desvanece, se
+    // rehace oculto (shell.qml mira "oculto") y vuelve a subir. El espacio de las ventanas lo guarda
+    // "reserva", que no se rehace: asi las ventanas no se mueven.
     property bool oculto: false
     onConVidrioChanged: { aparecer.stop(); bajar.restart(); }
     // Pegado al marco (Ajustes > Dock): sale del borde de abajo con hombros, como la isla arriba.
@@ -123,7 +121,7 @@ PanelWindow {
     NumberAnimation { id: animForma; target: dock; property: "cambio"; from: 0; to: 1; duration: dock.anim(180); easing.type: Easing.OutCubic }
     readonly property real g: Estilo.grosorMarco
     Connections { target: Estilo; function onDockPegadoChanged() { aparecer.stop(); bajar.restart(); } }
-    // Cuanto baja el cuerpo al aparecer o al cambiar de capa.
+    // Cuanto baja el cuerpo al aparecer o al rehacerse.
     property real bajada: 16
     SequentialAnimation {
         id: bajar
@@ -131,7 +129,7 @@ PanelWindow {
             NumberAnimation { target: fondo; property: "opacity"; to: 0; duration: dock.anim(180); easing.type: Easing.InCubic }
             NumberAnimation { target: dock; property: "bajada"; to: 16; duration: dock.anim(180); easing.type: Easing.InCubic }
         }
-        ScriptAction { script: { dock.oculto = true; dock.capa = dock.conVidrio ? "dock" : "dock-solido"; dock.pegado = Estilo.dockPegado; dock.sinVidrio = !dock.conVidrio; } }
+        ScriptAction { script: { dock.oculto = true; dock.pegado = Estilo.dockPegado; dock.sinVidrio = !dock.conVidrio; } }
         PauseAnimation { duration: 40 }
         ScriptAction { script: { dock.oculto = false; aparecer.restart(); } }
     }
@@ -175,31 +173,9 @@ PanelWindow {
     implicitWidth: fila.implicitWidth + relleno * 2 + 6 + e * 2
     implicitHeight: aire + alto + (pegado ? g : 10)
     color: "transparent"
-    WlrLayershell.namespace: capa
+    WlrLayershell.namespace: "dock"
     Gelatina { objetivo: dock.contentItem; origenY: 1 }   // se va con la vista general
 
-    // El vidrio, solo dentro del cuerpo (el aire de arriba y la sombra quedan fuera).
-    BackgroundEffect.blurRegion: conVidrio ? (alterna ? regionVidrioB : regionVidrio) : null
-    // Con la vista general, al terminar el fundido de Gelatina la ventana se quita del todo: si no,
-    // niri seguia pintando su vidrio sin nada encima (un rectangulo liso donde estaba el dock).
-    // Una region vacia o null no basta: niri desenfoca entonces la superficie entera.
-    // (la opacidad de contentItem no avisa de sus cambios: va con un temporizador del largo del fundido)
-    property bool quitado: false
-    visible: !quitado
-    Timer { id: quitar; interval: Estilo.t(170); onTriggered: dock.quitado = Estilo.vistaGeneral }
-    Connections {
-        target: Estilo
-        function onVistaGeneralChanged() { if (Estilo.vistaGeneral) quitar.restart(); else { quitar.stop(); dock.quitado = false; } }
-    }
-    property Region regionVidrio: Region { item: fondo; radius: dock.radio }
-    // Quickshell mide la zona una vez: si fondo aun no tenia su tamaño (o estaba encogido por la
-    // vista general), niri desenfoca la superficie entera. Un segundo Region igual, alternado
-    // cuando cambia el tamaño, obliga a medirla de nuevo.
-    property Region regionVidrioB: Region { item: fondo; radius: dock.radio }
-    property bool alterna: false
-    Timer { id: remedir; interval: 450; running: true; onTriggered: dock.alterna = !dock.alterna }
-    Connections { target: fondo; function onWidthChanged() { remedir.restart(); } function onHeightChanged() { remedir.restart(); } }
-    Connections { target: Estilo; function onVistaGeneralChanged() { if (!Estilo.vistaGeneral) remedir.restart(); } }
     // Lo que recibe clics: el cuerpo, y el aire de arriba mientras el cursor esta en el dock
     // (para el icono que crece). Escondido, una franja de 3 px en el borde de abajo.
     property Region sinNada: Region {}
@@ -244,8 +220,30 @@ PanelWindow {
         width: dock.width - dock.e * 2
         height: dock.alto
         radius: dock.radio
-        color: dock.sinVidrio ? "transparent" : dock.aspecto.relleno
-        Behavior on color { ColorAnimation { duration: dock.anim(180) } }
+        color: "transparent"
+
+        // El vidrio y, encima, el color del material.
+        VidrioDock {
+            readonly property var ajuste: Estilo.valor("vidrio")
+            readonly property bool refracta: ajuste.encendido !== false && ajuste.dock
+            anchors.fill: parent
+            visible: !dock.sinVidrio
+            fondo: dock.conVidrio && Estilo.fondoPantalla ? "file://" + Estilo.fondoPantalla : ""
+            escenaAncho: dock.screen.width; escenaAlto: dock.screen.height
+            origenX: (dock.screen.width - dock.width) / 2 + parent.x
+            origenY: dock.screen.height - dock.height + parent.y
+            radio: dock.radio
+            refraccion: refracta ? ajuste.refraccion / 100 : 0
+            brillo: refracta ? ajuste.brillo / 100 : 0
+            aberracion: ajuste.aberracion / 100; desenfoque: ajuste.desenfoque / 100
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: dock.radio
+            visible: !dock.sinVidrio
+            color: dock.aspecto.relleno
+            Behavior on color { ColorAnimation { duration: dock.anim(180) } }
+        }
 
         // Reflejo del material: blanco tenue arriba que se apaga hacia el 40 % del alto.
         Rectangle {

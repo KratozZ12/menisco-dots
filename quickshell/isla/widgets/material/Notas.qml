@@ -9,11 +9,12 @@ import qs.widgets.estilos
 // texto lo edita; Enter guarda y abre otra.
 Item {
     id: no
+    property var mat: Material.base
     property string tamano: "M"
     property bool editable: true
     signal quiereTeclado(bool si)
     readonly property var l: Datos.notas
-    readonly property var k: Material.r
+    readonly property var k: no.mat.r
     property int editando: -1
     onEditandoChanged: quiereTeclado(editando >= 0)
     function poner(i, campos) {
@@ -25,6 +26,8 @@ Item {
     function borrar(i) { Datos.guardarNotas(l.filter((x, j) => j !== i)); }
 
     Tarjeta {
+mat: no.mat
+
         anchors.fill: parent
         fondo: no.k.primaryContainer
         Text { x: Material.margen + 2; y: Material.margen - 2; text: "Pendientes"; color: no.k.onPrimaryContainer; font { family: Material.letra; pixelSize: 22 } font.variableAxes: { "wght": 800, "wdth": 110 } }

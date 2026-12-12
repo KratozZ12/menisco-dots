@@ -9,6 +9,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Bluetooth
 import Quickshell.Services.Mpris
+import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import Qt5Compat.GraphicalEffects as GE   // solo OpacityMask (su RadialGradient taparía el de QtQuick.Shapes)
 
@@ -21,7 +22,6 @@ PanelWindow {
 
     readonly property string carpetaFondos: Quickshell.env("HOME") + "/Imágenes/Wallpapers"
     readonly property string configNiri: Quickshell.env("HOME") + "/.config/niri/config.kdl"
-    readonly property string dirLniri: Quickshell.env("HOME") + "/.config/lniri"
     readonly property var curvaIos: [0.32, 0.72, 0, 1, 1, 1]
     // Rebote suave: pasa un poco de largo (~12 %) y se asienta, sin oscilar.
     readonly property var curvaRebote: [0.3, 1.55, 0.5, 1, 1, 1]
@@ -29,7 +29,7 @@ PanelWindow {
     property bool abierta: false
     property string fondoActual: ""
     property string resolucion: ""      // "5120 × 2596"; la lee "file" sin cargar la imagen entera
-    property bool vidrio: false
+    readonly property bool vidrio: vidrioV.encendido !== false
     // No molestar lo guarda Hokum (Estilo.noMolestar lo sigue).
     readonly property bool noMolestar: Estilo.noMolestar
     property bool cafe: false
@@ -147,14 +147,12 @@ PanelWindow {
         id: leerEstado
         command: ["sh", "-c",
             "awww query 2>/dev/null | sed -n 's/.*image: //p' | head -1;" +
-            "test -s '" + ventana.dirLniri + "/vidrio.kdl' && echo si || echo no;" +
             "grep -oP '^\\s*geometry-corner-radius \\K[0-9]+(?=.*esquinas-ventanas)' '" + ventana.configNiri + "' || echo 0"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const l = text.trim().split("\n");
                 ventana.fondoActual = l[0] || "";
-                ventana.vidrio = l[1] === "si";
-                ventana.esquinas = parseInt(l[2]) || 0;
+                ventana.esquinas = parseInt(l[1]) || 0;
             }
         }
     }
@@ -254,12 +252,7 @@ PanelWindow {
         Estilo.poner("vidrio", d);
         Estilo.niri(["vidrio", JSON.stringify(d)]);
     }
-    function alternarVidrio(v) {
-        vidrio = v;
-        ejecutar(["sh", "-c", v
-            ? "cp '" + dirLniri + "/vidrio-activo.kdl' '" + dirLniri + "/vidrio.kdl'"
-            : ": > '" + dirLniri + "/vidrio.kdl'"]);
-    }
+    function alternarVidrio(v) { ponerVidrio("encendido", v) }
 
     // ---- Atajos ----
     property var atajos: ({})
@@ -419,7 +412,7 @@ PanelWindow {
                 { id: "ventanas", texto: "Ventanas y marco", icono: "select_window", tono: "#525e76", archivo: "ventanas" },
                 { cab: "Partes de Menisco" },
                 { id: "isla", texto: "Isla", icono: "pill", tono: "#3b3e45", archivo: "isla" },
-                { id: "esquinas", texto: "Botones de arriba", icono: "grid_view", tono: "#625890", archivo: "botones" },
+                { id: "esquinas", texto: "Barra superior", icono: "grid_view", tono: "#625890", archivo: "botones" },
                 { id: "dock", texto: "Dock", icono: "dock_to_bottom", tono: "#3a7564", archivo: "dock" },
                 { id: "barra", texto: "Barra lateral", icono: "view_sidebar", tono: "#806a3e", archivo: "barra" },
                 { id: "lanzador", texto: "Lanzador", icono: "search", tono: "#5a5dc0", archivo: "lanzador",
@@ -956,6 +949,23 @@ PanelWindow {
                             }
                         }
                     }
+
+                    Item {
+                        width: parent.width; height: 56
+                        Texto { anchors { left: parent.left; bottom: parent.bottom; bottomMargin: 10 } text: "Avanzado"; font { pixelSize: 17; weight: Font.DemiBold } }
+                        Texto { anchors { right: parent.right; bottom: parent.bottom; bottomMargin: 11 } text: "Para cuando quieras afinar más"; color: Estilo.texto2 }
+                    }
+                    Avanzado {
+                        FilaTabla {
+                            sinNumero: true; titulo: "Menú del escritorio"; que: "Cómo se ve el menú al hacer clic derecho en el fondo"
+                            ControlSegmentos {
+                                grande: true
+                                opciones: ["Compacto", "Rejilla", "Lista"]; claves: ["compacto", "rejilla", "lista"]
+                                elegida: Estilo.valor("menuEscritorio"); onElegir: c => Estilo.poner("menuEscritorio", c)
+                            }
+                        }
+                    }
+                    Item { width: 1; height: 16 }
                 }
             }
 
@@ -2114,6 +2124,7 @@ PanelWindow {
                                 }
                             }
                             AvisoMini {
+                                k: 0.52
                                 x: paginaNotif.lado === "left" ? 18 : paginaNotif.lado === "center" ? (parent.width - width) / 2 : parent.width - width - 18
                                 y: paginaNotif.alto === "top" ? (paginaNotif.lado === "center" ? 86 : 18) : parent.height - height - 18
                                 Behavior on x { NumberAnimation { duration: Estilo.t(400); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
@@ -2518,7 +2529,7 @@ PanelWindow {
                 }
             }
 
-            // ---------------- Botones de arriba ----------------
+            // ---------------- Barra superior ----------------
             // Cuatro sitios por boton (las esquinas y los lados de la isla), con vista previa.
             Pagina {
                 id: paginaEsquinas
@@ -2573,7 +2584,7 @@ PanelWindow {
                 property string opcionesDe: ""     // boton con sus opciones abiertas (reproductor o minidock)
                 Desplazable {
                     EncabezadoParte {
-                        grupo: "Partes de Menisco"; titulo: "Botones de arriba"
+                        grupo: "Partes de Menisco"; titulo: "Barra superior"
                         descripcion: "Los botones a la altura de la isla. Cada uno elige su sitio: en una esquina o junto a la isla."
                         // lo mismo que Estilo.botones sin guardar: la estrella solo si la barra tiene boton
                         textoBoton: "Restablecer"
@@ -2587,7 +2598,7 @@ PanelWindow {
                         height: 178
                         PreviaBotones {
                             id: previaArriba
-                            x: 16; width: parent.width - 32; height: 64
+                            x: 16; y: 10; width: parent.width - 32; height: 60
                             resaltado: paginaEsquinas.resaltado
                             onTocado: c => paginaEsquinas.resaltado = paginaEsquinas.resaltado === c ? "" : c
                         }
@@ -3066,40 +3077,74 @@ PanelWindow {
                 // Lniri se reconoce por el nombre de la sesion (XDG_SESSION_DESKTOP lleva "lniri").
                 readonly property bool enLniri: (Quickshell.env("XDG_SESSION_DESKTOP") || "").toLowerCase().includes("lniri")
                 readonly property bool conVidrio: ventana.vidrio && enLniri
+                readonly property bool vidrioPuesto: ventana.vidrio
                 Desplazable {
-                    EncabezadoParte { grupo: "Aspecto"; titulo: "Liquid glass"; descripcion: "Vidrio que deforma lo que hay detrás. Solo en la sesión Lniri (niri con liquid glass)." }
+                    EncabezadoParte { grupo: "Aspecto"; titulo: "Liquid glass"; descripcion: "Vidrio que deforma lo que hay detrás. El dock lo lleva en cualquier sesión; las ventanas y los avisos, solo en Lniri." }
                     Item { width: 1; height: 18 }
-                    // Vista previa: el fondo real con un dock, una terminal y un aviso; cada uno con
-                    // vidrio o solido segun su interruptor, y el efecto sigue a los deslizadores.
+                    // Vista previa sobre el fondo real: la terminal con el vidrio de Lniri para ventanas
+                    // (LniriVidrio), el dock tal cual se dibuja (VidrioDock) y un aviso de Hokum, que es opaco.
                     Escenario {
                         id: escVidrio
                         height: 300
                         Image {
                             id: fondoVidrio
                             anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true
-                            source: ventana.fondoActual ? "file://" + ventana.fondoActual : ""; sourceSize.width: 1400
+                            source: ventana.fondoActual ? "file://" + ventana.fondoActual : ""
+                            sourceSize: Qt.size(Math.max(1, width), Math.max(1, height))
                         }
-                        PiezaVidrio {
-                            fondo: fondoVidrio
-                            x: 40; y: 66; width: 330; height: 124; radio: 14
-                            vidrio: paginaVidrio.conVidrio && ventana.vidrioV.ventanas
-                            refraccion: ctlRefraccion.vivo / 100; desenfoque: ctlDesenfoque.vivo / 100
-                            aberracion: ctlAberracion.vivo / 100; brillo: ctlBrillo.vivo / 100
-                            Row { x: 14; y: 12; spacing: 5; Repeater { model: 3; Rectangle { width: 8; height: 8; radius: 4; color: "#66ffffff" } } }
+                        MultiEffect {
+                            id: fondoBorroso
+                            width: fondoVidrio.width; height: fondoVidrio.height
+                            source: fondoVidrio; visible: false; layer.enabled: true; autoPaddingEnabled: false
+                            blurEnabled: true; blur: 1
+                            blurMax: Math.max(2, Math.round(1 + 28 * Math.pow(ctlDesenfoque.vivo / 100, 1.5)))
+                        }
+                        // Terminal transparente
+                        Item {
+                            id: terminalVidrio
+                            x: 40; y: 66; width: 330; height: 124
+                            readonly property bool vidrio: paginaVidrio.conVidrio && ventana.vidrioV.ventanas
+                            ShaderEffect {
+                                anchors.fill: parent
+                                visible: terminalVidrio.vidrio
+                                property variant fondo: fondoBorroso
+                                property vector2d tam: Qt.vector2d(width, height)
+                                property vector2d origen: Qt.vector2d(terminalVidrio.x, terminalVidrio.y)
+                                property vector2d lienzo: Qt.vector2d(fondoBorroso.width, fondoBorroso.height)
+                                property real radio: ventana.esquinas
+                                property real refraccion: ctlRefraccion.vivo / 100
+                                property real aberracion: ctlAberracion.vivo / 100
+                                property real brillo: ctlBrillo.vivo / 100
+                                fragmentShader: Qt.resolvedUrl("lniri-vidrio.frag.qsb")
+                            }
+                            Rectangle { anchors.fill: parent; radius: ventana.esquinas; color: terminalVidrio.vidrio ? "#40000000" : Estilo.tarjeta }
                             Column {
-                                x: 16; y: 34; spacing: 4
+                                x: 20; y: 28; spacing: 6
                                 Text { text: "~ $ ls"; color: "#ffffff"; font { family: Estilo.fuenteMono; pixelSize: 13 } }
                                 Text { text: "Descargas  Imágenes  Música"; color: "#d9ffffff"; font { family: Estilo.fuenteMono; pixelSize: 13 } }
                                 Text { text: "~ $ _"; color: "#ffffff"; font { family: Estilo.fuenteMono; pixelSize: 13 } }
                             }
                         }
-                        PiezaVidrio {
-                            fondo: fondoVidrio
+                        // Dock: el mismo vidrio, material y filo que el de verdad
+                        Item {
+                            id: dockVidrio
                             anchors.horizontalCenter: parent.horizontalCenter; y: parent.height - height - 22
-                            width: filaDockVidrio.width + 20; height: 66; radio: 20
-                            vidrio: paginaVidrio.conVidrio && ventana.vidrioV.dock
-                            refraccion: ctlRefraccion.vivo / 100; desenfoque: ctlDesenfoque.vivo / 100
-                            aberracion: ctlAberracion.vivo / 100; brillo: ctlBrillo.vivo / 100
+                            width: filaDockVidrio.width + 24; height: 66
+                            readonly property var asp: Estilo.aspectoDock(Estilo.valor("dockMaterial"), Estilo.tonoDock)
+                            readonly property bool refracta: paginaVidrio.vidrioPuesto && ventana.vidrioV.dock
+                            VidrioDock {
+                                anchors.fill: parent; radio: 20; transicion: false
+                                fondo: fondoVidrio.source
+                                escenaAncho: fondoVidrio.width; escenaAlto: fondoVidrio.height
+                                origenX: dockVidrio.x; origenY: dockVidrio.y
+                                refraccion: dockVidrio.refracta ? ctlRefraccion.vivo / 100 : 0
+                                brillo: dockVidrio.refracta ? ctlBrillo.vivo / 100 : 0
+                                aberracion: ctlAberracion.vivo / 100; desenfoque: ctlDesenfoque.vivo / 100
+                            }
+                            Rectangle {
+                                anchors.fill: parent; radius: 20; color: dockVidrio.asp.relleno
+                                border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.14)
+                            }
                             Row {
                                 id: filaDockVidrio
                                 anchors.centerIn: parent; spacing: 8
@@ -3109,16 +3154,7 @@ PanelWindow {
                                 }
                             }
                         }
-                        PiezaVidrio {
-                            fondo: fondoVidrio
-                            anchors { right: parent.right; rightMargin: 24 }
-                            y: 22
-                            width: 236; height: 58; radio: 29
-                            vidrio: paginaVidrio.conVidrio && ventana.vidrioV.notificaciones
-                            refraccion: ctlRefraccion.vivo / 100; desenfoque: ctlDesenfoque.vivo / 100
-                            aberracion: ctlAberracion.vivo / 100; brillo: ctlBrillo.vivo / 100
-                            AvisoMini { anchors.fill: parent; color: "transparent"; border.width: 0 }
-                        }
+                        AvisoMini { anchors { right: parent.right; rightMargin: 24 } y: 22 }
                         // Estado de la sesion
                         Rectangle {
                             x: 16; y: 16
@@ -3129,7 +3165,7 @@ PanelWindow {
                                 anchors.centerIn: parent; spacing: 8
                                 Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4; color: paginaVidrio.enLniri ? "#30d158" : "#e5a54b" }
                                 Text {
-                                    text: paginaVidrio.enLniri ? "Sesión Lniri activa" : "No estás en la sesión Lniri: elígela al iniciar sesión"
+                                    text: paginaVidrio.enLniri ? "Sesión Lniri activa" : "Sin Lniri: solo el dock lleva vidrio"
                                     color: paginaVidrio.enLniri ? "#ffffff" : "#f2c27a"
                                     font { family: Estilo.letra; pixelSize: 13; weight: Font.DemiBold }
                                 }
@@ -3140,12 +3176,11 @@ PanelWindow {
                     TablaAjustes {
                         FilaTabla {
                             numero: 1; titulo: "Liquid glass"; que: "Vidrio que deforma lo que hay detrás"
-                            atenuada: !paginaVidrio.enLniri
                             Llave { encendido: ventana.vidrio; onCambiar: v => ventana.alternarVidrio(v) }
                         }
-                        SubtituloTabla { texto: "Dónde se aplica"; atenuada: !paginaVidrio.conVidrio }
+                        SubtituloTabla { texto: "Dónde se aplica"; atenuada: !ventana.vidrio }
                         FilaTabla {
-                            numero: 2; titulo: "Dock"; que: "La pieza que brilla"; atenuada: !paginaVidrio.conVidrio
+                            numero: 2; titulo: "Dock"; que: "La pieza que brilla"; atenuada: !ventana.vidrio
                             Llave { encendido: ventana.vidrioV.dock; onCambiar: v => ventana.ponerVidrio("dock", v) }
                         }
                         FilaTabla {
@@ -3156,21 +3191,21 @@ PanelWindow {
                             numero: 4; titulo: "Notificaciones"; que: "Hokum: el vidrio cubre toda su franja"; atenuada: !paginaVidrio.conVidrio
                             Llave { encendido: ventana.vidrioV.notificaciones; onCambiar: v => ventana.ponerVidrio("notificaciones", v) }
                         }
-                        SubtituloTabla { texto: "Efecto"; atenuada: !paginaVidrio.conVidrio }
+                        SubtituloTabla { texto: "Efecto"; atenuada: !ventana.vidrio }
                         FilaTabla {
-                            numero: 5; titulo: "Refracción"; que: "Cuánto se curva lo de atrás en el borde"; atenuada: !paginaVidrio.conVidrio
+                            numero: 5; titulo: "Refracción"; que: "Cuánto se curva lo de atrás en el borde"; atenuada: !ventana.vidrio
                             ControlDeslizador { id: ctlRefraccion; unidad: " %"; valor: ventana.vidrioV.refraccion; onSoltado: v => ventana.ponerVidrio("refraccion", v) }
                         }
                         FilaTabla {
-                            numero: 6; titulo: "Desenfoque"; que: "Cuánto se difumina lo de atrás"; atenuada: !paginaVidrio.conVidrio
+                            numero: 6; titulo: "Desenfoque"; que: "Cuánto se difumina lo de atrás"; atenuada: !ventana.vidrio
                             ControlDeslizador { id: ctlDesenfoque; unidad: " %"; valor: ventana.vidrioV.desenfoque; onSoltado: v => ventana.ponerVidrio("desenfoque", v) }
                         }
                         FilaTabla {
-                            numero: 7; titulo: "Aberración cromática"; que: "Cuánto se separan los colores en el borde"; atenuada: !paginaVidrio.conVidrio
+                            numero: 7; titulo: "Aberración cromática"; que: "Cuánto se separan los colores en el borde"; atenuada: !ventana.vidrio
                             ControlDeslizador { id: ctlAberracion; unidad: " %"; valor: ventana.vidrioV.aberracion; onSoltado: v => ventana.ponerVidrio("aberracion", v) }
                         }
                         FilaTabla {
-                            numero: 8; titulo: "Brillo del canto"; que: "Qué tan claro se ve el filo"; atenuada: !paginaVidrio.conVidrio
+                            numero: 8; titulo: "Brillo del canto"; que: "Qué tan claro se ve el filo"; atenuada: !ventana.vidrio
                             ControlDeslizador { id: ctlBrillo; unidad: " %"; valor: ventana.vidrioV.brillo; onSoltado: v => ventana.ponerVidrio("brillo", v) }
                         }
                     }
@@ -3665,76 +3700,23 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                                 }
                             }
                         }
-                        // Botones de arriba: la franja de arriba con la isla y los botones puestos;
-                        // con el cursor, los botones se separan de la isla.
+                        // Barra superior: los botones de verdad, a su tamano, sobre el fondo de pantalla;
+                        // con el cursor, se elevan uno tras otro de izquierda a derecha.
                         TarjetaPieza {
                             id: tBotones
                             width: accesos.ancho
-                            titulo: "Botones de arriba"
+                            titulo: "Barra superior"
                             valor: { const n = Estilo.zonasBotones.reduce((k, z) => k + Estilo.botones[z].length, 0); return n + (n === 1 ? " botón puesto" : " botones puestos"); }
                             onPulsado: ventana.irA("esquinas", null)
-                            // Solo los botones, en sus cuatro grupos y sin la isla (queda un hueco mayor en
-                            // medio). Si no caben, todo se reduce por igual. Con el cursor, se elevan uno tras
-                            // otro de izquierda a derecha.
-                            property real ola: 0
                             NumberAnimation on ola {
                                 running: tBotones.activo; loops: Animation.Infinite
                                 from: 0; to: 1; duration: 1600; easing.type: Easing.Linear
                                 onRunningChanged: if (!running) tBotones.ola = 0
                             }
-                            Row {
-                                id: gruposArriba
-                                readonly property var zonas: Estilo.zonasBotones
-                                readonly property int total: zonas.reduce((k, z) => k + Estilo.botones[z].length, 0)
-                                // posicion de cada boton contando de izquierda a derecha, para la ola
-                                function orden(zona, i) { let k = 0; for (const z of zonas) { if (z === zona) return k + i; k += Estilo.botones[z].length; } return k; }
-                                anchors.centerIn: parent
-                                spacing: 18
-                                scale: Math.min(1, (parent.width - 24) / Math.max(1, implicitWidth))
-                                Repeater {
-                                    model: [0, 1, -1, 2, 3]       // -1: el hueco de la isla, sin dibujarla
-                                    delegate: Item {
-                                        id: grupo
-                                        required property int modelData
-                                        readonly property string zona: modelData < 0 ? "" : gruposArriba.zonas[modelData]
-                                        readonly property var lista: zona ? Estilo.botones[zona] : []
-                                        readonly property bool junto: zona.endsWith("Isla")
-                                        visible: modelData < 0 || lista.length > 0
-                                        width: modelData < 0 ? 18 : filaGrupo.width + (junto ? 10 : 0)
-                                        height: 40
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        Rectangle {   // pastilla oscura de los grupos junto a la isla
-                                            visible: grupo.junto
-                                            anchors.fill: parent; radius: height / 2
-                                            color: Estilo.fondo; border.width: 1; border.color: Estilo.borde
-                                        }
-                                        Row {
-                                            id: filaGrupo
-                                            anchors.centerIn: parent
-                                            spacing: grupo.junto ? 2 : 6
-                                            Repeater {
-                                                model: grupo.lista
-                                                delegate: Rectangle {
-                                                    required property string modelData
-                                                    required property int index
-                                                    readonly property int n: gruposArriba.orden(grupo.zona, index)
-                                                    // ola: sube cuando la cresta pasa por su sitio
-                                                    readonly property real alto: Math.max(0, 1 - Math.abs(tBotones.ola * (gruposArriba.total + 3) - n - 1.5) / 1.5)
-                                                    width: 30; height: 30; radius: 15
-                                                    color: Estilo.fondo
-                                                    border.width: grupo.junto ? 0 : 1; border.color: Estilo.borde
-                                                    transform: Translate { y: -7 * alto }
-                                                    LogoMenisco { visible: parent.modelData === "menisco"; anchors.centerIn: parent; tam: 17 }
-                                                    Simbolo {
-                                                        visible: parent.modelData !== "menisco"
-                                                        anchors.centerIn: parent; font.pixelSize: 16
-                                                        text: (Estilo.botonesCatalogo.find(c => c[0] === parent.modelData) || ["", "", "help"])[2]
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                            property real ola: 0
+                            PreviaBotones {
+                                anchors.fill: parent
+                                conIsla: false; interactivo: false; ola: tBotones.ola
                             }
                         }
                     }
@@ -4226,81 +4208,145 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         }
         Item { id: cuerpoIsla; x: (im.width - im.ancho) / 2; y: im.ajuste[1]; width: im.ancho; height: im.alto - im.ajuste[1] }
     }
-    // Franja de arriba en pequeño: la isla y los botones puestos en sus cuatro sitios (Esquina.qml).
-    // separacion: aire entre la isla y las pildoras de su lado.
-    component PreviaBotones: Rectangle {
+    // La barra superior tal como se ve: la franja de arriba del fondo, la isla y los botones puestos
+    // en sus cuatro sitios, con las medidas y el dibujo de Esquina.qml y Bandeja.qml.
+    component PreviaBotones: ClippingRectangle {
         id: pb
         property real separacion: 8
-        property bool soloCentro: false      // solo la isla y los botones pegados a ella
+        property bool conIsla: true          // sin isla (tarjeta de Inicio): solo los botones, centrados
+        property bool interactivo: true
+        property real ola: 0
         property string resaltado: ""        // boton con anillo
         signal tocado(string clave)
-        color: "transparent"
-        clip: true
-        function icono(c) { return (Estilo.botonesCatalogo.find(x => x[0] === c) || ["", "", "help"])[2] }
+        radius: 12; color: Estilo.hundido
+        readonly property var apps: Estilo.valor("miniDockApps") || []
+        // Anchos a tamano real, para encoger todo por igual si no cabe.
+        function anchoBoton(c) { return c === "bandeja" ? Math.max(1, SystemTray.items.values.length) * 28 + 6 : c === "minidock" ? apps.length * 30 + 6 : c === "reproductor" ? 64 : 34 }
+        function anchoLado(a, b) { return Estilo.botones[a].concat(Estilo.botones[b]).reduce((s, c) => s + anchoBoton(c) + 8, 0) }
+        readonly property real ladoIzq: anchoLado("izquierda", "izquierdaIsla")
+        readonly property real ladoDer: anchoLado("derechaIsla", "derecha")
+        readonly property real k: Math.min(1, width / (conIsla ? 2 * Math.max(ladoIzq, ladoDer) + 200 : ladoIzq + ladoDer + 24))
+        readonly property int total: Estilo.zonasBotones.reduce((n, z) => n + Estilo.botones[z].length, 0)
+        function orden(z, i) { let n = 0; for (const q of Estilo.zonasBotones) { if (q === z) return n + i; n += Estilo.botones[q].length; } return n; }
+        Image {
+            anchors.fill: parent
+            source: ventana.fondoActual ? "file://" + ventana.fondoActual : ""; sourceSize.width: 1400
+            fillMode: Image.PreserveAspectCrop; verticalAlignment: Image.AlignTop; asynchronous: true
+        }
         IslaMini {
             id: islaPB
+            visible: pb.conIsla
             anchors.horizontalCenter: parent.horizontalCenter
-            ancho: 92; alto: 36; esquina: 16; hombro: 12
-            Texto { anchors.centerIn: parent; text: Qt.formatTime(reloj.date, Estilo.valor("reloj12") ? "h:mm AP" : "H:mm"); font { family: Estilo.fuenteMono; pixelSize: 13; weight: Font.DemiBold } }
+            ancho: 110 * pb.k; alto: 42 * pb.k; esquina: 18 * pb.k; hombro: 14 * pb.k
+            Texto { anchors.centerIn: parent; text: Qt.formatTime(reloj.date, Estilo.valor("reloj12") ? "h:mm AP" : "H:mm"); font { family: Estilo.fuenteMono; pixelSize: 15 * pb.k; weight: Font.DemiBold } }
         }
         Repeater {
             model: Estilo.zonasBotones
-            delegate: Rectangle {
-                id: sitioPB
+            delegate: Item {
+                id: sitio
                 required property string modelData
                 required property int index
                 readonly property bool junto: modelData.endsWith("Isla")
                 readonly property var lista: Estilo.botones[modelData]
-                visible: lista.length > 0 && (junto || !pb.soloCentro)
-                width: filaPB.width + (junto ? 8 : 0); height: 30; radius: 15; y: 3
-                color: junto ? Estilo.fondo : "transparent"
-                border.width: junto ? 1 : 0; border.color: Estilo.borde
-                x: index === 0 ? 8 : index === 3 ? pb.width - 8 - width
-                    : index === 1 ? islaPB.x - pb.separacion - width : islaPB.x + islaPB.width + pb.separacion
-                Behavior on x { enabled: pb.separacion === 8; NumberAnimation { duration: Estilo.t(380); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+                visible: lista.length > 0
+                width: filaPB.width; height: 34 * pb.k
+                y: pb.conIsla ? 4 * pb.k : (pb.height - height) / 2
+                x: index === 0 ? 10 * pb.k
+                    : index === 3 ? pb.width - 10 * pb.k - width
+                    : index === 1 ? (pb.conIsla ? islaPB.x - pb.separacion * pb.k - width : (10 + pb.anchoLado("izquierda", "izquierda")) * pb.k)
+                    : pb.conIsla ? islaPB.x + islaPB.width + pb.separacion * pb.k : pb.width - (10 + pb.anchoLado("derecha", "derecha")) * pb.k - width
+                Rectangle {   // pildora de los grupos junto a la isla
+                    visible: sitio.junto
+                    x: -4 * pb.k; y: -2 * pb.k; width: parent.width + 8 * pb.k; height: 38 * pb.k; radius: 19 * pb.k
+                    color: Estilo.fondo
+                }
                 Row {
                     id: filaPB
-                    anchors.centerIn: parent; spacing: sitioPB.junto ? 0 : 4
+                    spacing: 8 * pb.k
                     Repeater {
-                        model: sitioPB.lista
+                        model: sitio.lista
                         delegate: Rectangle {
+                            id: bp
                             required property string modelData
-                            width: 26; height: 26; radius: 9
-                            color: sitioPB.junto ? "transparent" : Estilo.fondo
-                            border.width: sitioPB.junto ? 0 : 1; border.color: Estilo.borde
-                            LogoMenisco { visible: parent.modelData === "menisco"; anchors.centerIn: parent; tam: 17 }
-                            Simbolo { visible: parent.modelData !== "menisco"; anchors.centerIn: parent; text: pb.icono(parent.modelData); font.pixelSize: 15 }
+                            required property int index
+                            readonly property real alza: Math.max(0, 1 - Math.abs(pb.ola * (pb.total + 3) - pb.orden(sitio.modelData, index) - 1.5) / 1.5)
+                            width: contenido.width > 0 ? contenido.width : 34 * pb.k; height: 34 * pb.k
+                            radius: (modelData === "bandeja" ? 17 : 12) * pb.k
+                            color: Estilo.fondo
+                            transform: Translate { y: -5 * bp.alza }
+                            Item {
+                                id: contenido
+                                height: parent.height
+                                width: bp.modelData === "bandeja" && SystemTray.items.values.length ? iconosBp.width + 8 * pb.k
+                                    : bp.modelData === "minidock" && pb.apps.length ? appsBp.width + 10 * pb.k
+                                    : bp.modelData === "reproductor" ? 64 * pb.k : 34 * pb.k
+                                IconoBoton {
+                                    anchors.fill: parent; k: pb.k
+                                    visible: bp.modelData !== "reproductor" && !(bp.modelData === "bandeja" && SystemTray.items.values.length) && !(bp.modelData === "minidock" && pb.apps.length)
+                                    clave: bp.modelData
+                                    tinta: bp.modelData === "grabar" ? Estilo.peligro : Estilo.texto
+                                }
+                                Row {
+                                    id: iconosBp
+                                    visible: bp.modelData === "bandeja"
+                                    anchors.centerIn: parent; spacing: 2 * pb.k
+                                    Repeater {
+                                        model: bp.modelData === "bandeja" ? SystemTray.items : []
+                                        delegate: Item {
+                                            required property var modelData
+                                            width: 26 * pb.k; height: 26 * pb.k
+                                            IconImage { anchors.centerIn: parent; implicitSize: 18 * pb.k; source: modelData.icon }
+                                        }
+                                    }
+                                }
+                                Row {
+                                    id: appsBp
+                                    visible: bp.modelData === "minidock"
+                                    anchors.centerIn: parent; spacing: 4 * pb.k
+                                    Repeater {
+                                        model: bp.modelData === "minidock" ? pb.apps : []
+                                        delegate: IconImage {
+                                            required property string modelData
+                                            implicitSize: 22 * pb.k
+                                            source: ventana.iconoApp(modelData)
+                                        }
+                                    }
+                                }
+                                Row {
+                                    visible: bp.modelData === "reproductor"
+                                    anchors.centerIn: parent; spacing: 12 * pb.k
+                                    Simbolo { text: "music_note"; font.pixelSize: 16 * pb.k; color: Estilo.texto2 }
+                                    Simbolo { text: "pause"; font.pixelSize: 18 * pb.k }
+                                }
+                            }
                             // Anillo del boton resaltado (desde la lista o tocandolo aqui).
                             Rectangle {
                                 anchors { fill: parent; margins: -3 }
-                                radius: width / 2; color: "transparent"
+                                radius: bp.radius + 3; color: "transparent"
                                 border.width: 2; border.color: Estilo.acento
-                                opacity: pb.resaltado === parent.modelData ? 1 : 0
+                                opacity: pb.resaltado === bp.modelData ? 1 : 0
                                 Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
                             }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: pb.tocado(parent.modelData) }
+                            MouseArea { anchors.fill: parent; enabled: pb.interactivo; cursorShape: Qt.PointingHandCursor; onClicked: pb.tocado(bp.modelData) }
                         }
                     }
                 }
             }
         }
     }
-    // Un aviso de Hokum de ejemplo, con su tema "capsule" y los colores que Menisco le escribe.
-    // Hokum es otro programa: aqui va su dibujo.
+    // Un aviso de Hokum de ejemplo, medido de uno de verdad (tema "capsule" con los colores que
+    // Menisco le escribe). Hokum es otro programa: aqui va su dibujo.
     component AvisoMini: Rectangle {
-        width: 236; height: 58; radius: 29
+        id: av
+        property real k: 0.66                // respecto al aviso real, de 419 x 103
+        width: 419 * k; height: 103 * k; radius: 23 * k
         color: Estilo.tarjeta; border.width: 1; border.color: Estilo.borde
-        Rectangle {
-            x: 12; anchors.verticalCenter: parent.verticalCenter
-            width: 34; height: 34; radius: 17; color: Estilo.acento
-            Simbolo { anchors.centerIn: parent; text: "chat_bubble"; font.pixelSize: 17; color: Estilo.sobreAcento }
-        }
-        Column {
-            x: 56; anchors.verticalCenter: parent.verticalCenter; spacing: 1
-            Texto { text: "Discord"; font { pixelSize: 13; weight: Font.DemiBold } }
-            Texto { text: "Nuevo mensaje"; color: Estilo.texto2; font.pixelSize: 12 }
-        }
-        Texto { anchors { right: parent.right; rightMargin: 18; top: parent.top; topMargin: 11 } text: "ahora"; color: Estilo.texto2; font.pixelSize: 11 }
+        IconImage { x: 17 * av.k; y: 18 * av.k; implicitSize: 18 * av.k; source: Quickshell.iconPath("discord", "dialog-information") }
+        Text { x: 43 * av.k; y: 27 * av.k - height / 2; text: "Discord"; color: Estilo.texto2; font { family: "Inter"; pixelSize: 13 * av.k; weight: Font.DemiBold } }
+        Text { x: 377 * av.k - width; y: 27 * av.k - height / 2; text: Qt.formatTime(reloj.date, "HH:mm"); color: Estilo.texto3; font { family: "Inter"; pixelSize: 12.5 * av.k } }
+        Text { x: 396 * av.k - width / 2; y: 27 * av.k - height / 2; text: "\u00d7"; color: Estilo.texto3; font { family: "Inter"; pixelSize: 17 * av.k } }
+        Text { x: 16 * av.k; y: 56 * av.k - height / 2; text: "Discord"; color: Estilo.texto; font { family: "Inter"; pixelSize: 15 * av.k; weight: Font.Bold } }
+        Text { x: 16 * av.k; y: 78 * av.k - height / 2; text: "Nuevo mensaje"; color: Estilo.texto2; font { family: "Inter"; pixelSize: 14.5 * av.k } }
     }
     // Tarjeta de Inicio: arriba la pieza que configura, abajo su nombre y su valor; un clic lleva a
     // su pagina. Con el cursor encima, "fase" va y viene (0 a 1) y la pieza se anima; sin cursor y en
@@ -4437,49 +4483,6 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
     }
     // Pieza en miniatura sobre el fondo real, con vidrio (el fondo de detras desenfocado, un poco
     // agrandado por la refraccion, con canto brillante y filo de color) o solida.
-    component PiezaVidrio: Item {
-        id: pv
-        property Item fondo
-        property bool vidrio: true
-        property real refraccion: 1
-        property real desenfoque: 0.15
-        property real aberracion: 0.7
-        property real brillo: 0.3
-        property real radio: 18
-        default property alias contenido: capaPieza.data
-        ClippingRectangle {
-            anchors.fill: parent; radius: pv.radio
-            color: Estilo.tarjeta
-            Item {
-                visible: pv.vidrio
-                x: -pv.x; y: -pv.y
-                width: pv.fondo ? pv.fondo.width : 0; height: pv.fondo ? pv.fondo.height : 0
-                transform: Scale {
-                    origin.x: pv.x + pv.width / 2; origin.y: pv.y + pv.height / 2
-                    xScale: 1 + 0.08 * pv.refraccion; yScale: 1 + 0.08 * pv.refraccion
-                }
-                Image {
-                    anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true
-                    source: pv.fondo ? pv.fondo.source : ""; sourceSize.width: 1400
-                    layer.enabled: pv.vidrio
-                    layer.effect: MultiEffect { blurEnabled: true; blur: pv.desenfoque; blurMax: 48 }
-                }
-            }
-            Rectangle { anchors.fill: parent; color: pv.vidrio ? Qt.rgba(1, 1, 1, 0.05) : "transparent" }
-            Item { id: capaPieza; anchors.fill: parent }
-        }
-        Rectangle {
-            anchors.fill: parent; radius: pv.radio; color: "transparent"
-            border.width: pv.vidrio ? 1 + 1.5 * pv.brillo : 1
-            border.color: pv.vidrio ? Qt.rgba(1, 1, 1, 0.16 + 0.5 * pv.brillo) : Estilo.borde
-        }
-        Rectangle {
-            visible: pv.vidrio && pv.aberracion > 0
-            anchors { fill: parent; margins: -1.5 }
-            radius: pv.radio + 1.5; color: "transparent"
-            border.width: 1.5; border.color: Qt.rgba(0.55, 0.45, 1, 0.5 * pv.aberracion)
-        }
-    }
     // Rayas diagonales neutras, como el fondo de transparencia de un editor de imagenes.
     component Rayas: Item {
         clip: true
@@ -4964,7 +4967,9 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         readonly property var nombres: ({ rapidos: "Botones rápidos", niveles: "Niveles", equipo: "Equipo", calendario: "Calendario", energia: "Energía", musica: "Reproduciendo" })
         readonly property var iconos: ({ rapidos: "grid_view", niveles: "volume_up", equipo: "monitor", calendario: "calendar_today", energia: "power_settings_new", musica: "music_note" })
         // Alto de cada bloque en la miniatura: la mitad del real (la barra mide 372 px; la miniatura, la mitad).
-        readonly property var altos: ({ rapidos: 68, niveles: 98, energia: 34, musica: 58,
+        readonly property int nRapidos: Math.max(1, Math.min(4, Estilo.barra.rapidos.length))   // la miniatura pinta hasta cuatro
+        readonly property var altos: ({ niveles: 98, energia: 34, musica: 58,
+            rapidos: ({ tarjetas: 68, burbujas: 40, pildoras: Math.ceil(nRapidos / 2) * 31 - 4, lista: nRapidos * 24, chips: 42, partidos: 36 })[Estilo.barra.rapidosDiseno] || 68,
             equipo: ({ anillos: 52, barras: 50, historial: 76, doble: 44 })[Estilo.barra.equipoDiseno] || 50,
             calendario: ({ semana: 142, progreso: 146, tira: 66 })[Estilo.barra.calendarioDiseno] || 142 })
         readonly property var guardadas: Estilo.barra.secciones
@@ -5073,9 +5078,10 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                             Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
                         }
 
-                        // Botones rapidos: los cuatro primeros elegidos; el encendido lleva borde de acento y cuadro de acento
+                        // Botones rapidos: los cuatro primeros elegidos, en el diseno elegido.
+                        // Tarjetas: el encendido lleva borde de acento y cuadro de acento.
                         Grid {
-                            visible: bloque.modelData === "rapidos"
+                            visible: bloque.modelData === "rapidos" && Estilo.barra.rapidosDiseno === "tarjetas"
                             anchors.fill: parent; columns: 2; spacing: 4
                             Repeater {
                                 model: Estilo.barra.rapidos.slice(0, 4)
@@ -5093,6 +5099,132 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                                     }
                                     Text { anchors { left: cuadroMini.right; leftMargin: 5; right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter } elide: Text.ElideRight
                                            text: (ed.rapidosInfo[celdaMini.modelData] || ["", ""])[1]; color: Estilo.texto; font { family: Estilo.fuenteSans; pixelSize: 8; weight: Font.DemiBold } }
+                                }
+                            }
+                        }
+                        // Burbujas: circulos con el nombre debajo (los demas disenos, igual: a la mitad del real).
+                        Row {
+                            visible: bloque.modelData === "rapidos" && Estilo.barra.rapidosDiseno === "burbujas"
+                            anchors.fill: parent; spacing: 3
+                            Repeater {
+                                model: Estilo.barra.rapidos.slice(0, 4)
+                                Column {
+                                    id: buMini
+                                    required property string modelData
+                                    readonly property bool encendido: ed.rapidoEncendido(modelData)
+                                    width: (parent.width - 9) / 4; spacing: 3
+                                    Rectangle {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: 27; height: 27; radius: 13.5; color: buMini.encendido ? Estilo.ios(buMini.modelData) : Estilo.hover
+                                        Simbolo { anchors.centerIn: parent; text: (ed.rapidosInfo[buMini.modelData] || ["help"])[0]; font.pixelSize: 11; color: buMini.encendido ? Estilo.sobreIos(buMini.modelData) : Estilo.texto }
+                                    }
+                                    Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                                           text: (ed.rapidosInfo[buMini.modelData] || ["", ""])[1]; color: Estilo.texto2; font { family: Estilo.fuenteSans; pixelSize: 7 } }
+                                }
+                            }
+                        }
+                        // Pildoras: llenas de su color cuando estan encendidas.
+                        Grid {
+                            visible: bloque.modelData === "rapidos" && Estilo.barra.rapidosDiseno === "pildoras"
+                            anchors.fill: parent; columns: 2; spacing: 4
+                            Repeater {
+                                model: Estilo.barra.rapidos.slice(0, 4)
+                                Rectangle {
+                                    id: piMini
+                                    required property string modelData
+                                    readonly property bool encendido: ed.rapidoEncendido(modelData)
+                                    width: (parent.width - 4) / 2; height: 27; radius: 13.5
+                                    color: encendido ? Estilo.ios(modelData) : Estilo.hover
+                                    Simbolo { id: icPiMini; x: 7; anchors.verticalCenter: parent.verticalCenter; text: (ed.rapidosInfo[piMini.modelData] || ["help"])[0]; font.pixelSize: 10
+                                              color: piMini.encendido ? Estilo.sobreIos(piMini.modelData) : Estilo.texto }
+                                    Text { anchors { left: icPiMini.right; leftMargin: 5; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } elide: Text.ElideRight
+                                           text: (ed.rapidosInfo[piMini.modelData] || ["", ""])[1]; color: piMini.encendido ? Estilo.sobreIos(piMini.modelData) : Estilo.texto
+                                           font { family: Estilo.fuenteSans; pixelSize: 8; weight: Font.DemiBold } }
+                                }
+                            }
+                        }
+                        // Lista: filas en una tarjeta, con interruptor o flecha.
+                        Rectangle {
+                            visible: bloque.modelData === "rapidos" && Estilo.barra.rapidosDiseno === "lista"
+                            anchors.fill: parent; radius: 8; color: Estilo.tarjeta
+                            Column {
+                                anchors.fill: parent
+                                Repeater {
+                                    model: Estilo.barra.rapidos.slice(0, 4)
+                                    Item {
+                                        id: flMini
+                                        required property string modelData
+                                        required property int index
+                                        readonly property bool encendido: ed.rapidoEncendido(modelData)
+                                        readonly property bool flecha: modelData === "red" || modelData === "bt"
+                                        width: parent.width; height: 24
+                                        Rectangle { visible: flMini.index > 0; width: parent.width; height: 1; color: Estilo.linea }
+                                        Rectangle {
+                                            id: cuMini
+                                            x: 6; anchors.verticalCenter: parent.verticalCenter
+                                            width: 14; height: 14; radius: 4; color: Estilo.ios(flMini.modelData)
+                                            Simbolo { anchors.centerIn: parent; text: (ed.rapidosInfo[flMini.modelData] || ["help"])[0]; font.pixelSize: 9; color: Estilo.sobreIos(flMini.modelData) }
+                                        }
+                                        Text { anchors { left: cuMini.right; leftMargin: 6; verticalCenter: parent.verticalCenter }
+                                               text: (ed.rapidosInfo[flMini.modelData] || ["", ""])[1]; color: Estilo.texto; font { family: Estilo.fuenteSans; pixelSize: 8; weight: Font.Medium } }
+                                        Simbolo { visible: flMini.flecha; anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter } text: "chevron_right"; font.pixelSize: 10; color: Estilo.texto3 }
+                                        Rectangle {
+                                            visible: !flMini.flecha && flMini.modelData !== "captura"
+                                            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                                            width: 20; height: 12; radius: 6; color: flMini.encendido ? Estilo.ios("verde") : Estilo.apagado
+                                            Rectangle { y: 1; x: flMini.encendido ? 9 : 1; width: 10; height: 10; radius: 5; color: flMini.encendido ? Estilo.sobreIos("verde") : "#ffffff" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // Chips: fichas con icono y nombre.
+                        Flow {
+                            visible: bloque.modelData === "rapidos" && Estilo.barra.rapidosDiseno === "chips"
+                            anchors.fill: parent; spacing: 4
+                            Repeater {
+                                model: Estilo.barra.rapidos.slice(0, 4)
+                                Rectangle {
+                                    id: chMini
+                                    required property string modelData
+                                    readonly property bool encendido: ed.rapidoEncendido(modelData)
+                                    width: filaChMini.implicitWidth + 13; height: 19; radius: 9.5
+                                    color: encendido ? Estilo.ios(modelData) : Estilo.tarjeta
+                                    border.width: 1; border.color: encendido ? Estilo.ios(modelData) : Estilo.borde
+                                    Row {
+                                        id: filaChMini
+                                        x: 6; anchors.verticalCenter: parent.verticalCenter; spacing: 4
+                                        Simbolo { anchors.verticalCenter: parent.verticalCenter; text: (ed.rapidosInfo[chMini.modelData] || ["help"])[0]; font.pixelSize: 9
+                                                  color: chMini.encendido ? Estilo.sobreIos(chMini.modelData) : Estilo.texto }
+                                        Text { anchors.verticalCenter: parent.verticalCenter; text: (ed.rapidosInfo[chMini.modelData] || ["", ""])[1]
+                                               color: chMini.encendido ? Estilo.sobreIos(chMini.modelData) : Estilo.texto; font { family: Estilo.fuenteSans; pixelSize: 7; weight: Font.Medium } }
+                                    }
+                                }
+                            }
+                        }
+                        // Botones partidos: boton ancho con el nombre debajo; Red y Bluetooth con su tramo de flecha.
+                        Row {
+                            visible: bloque.modelData === "rapidos" && Estilo.barra.rapidosDiseno === "partidos"
+                            anchors.fill: parent; spacing: 4
+                            Repeater {
+                                model: Estilo.barra.rapidos.slice(0, 4)
+                                Column {
+                                    id: paMini
+                                    required property string modelData
+                                    readonly property bool encendido: ed.rapidoEncendido(modelData)
+                                    readonly property bool flecha: modelData === "red" || modelData === "bt"
+                                    width: (parent.width - 12) / 4; spacing: 3
+                                    Rectangle {
+                                        width: parent.width; height: 23; radius: 5
+                                        color: paMini.encendido ? Estilo.ios(paMini.modelData) : Estilo.hover
+                                        border.width: 1; border.color: paMini.encendido ? Estilo.ios(paMini.modelData) : Estilo.linea
+                                        Simbolo { anchors.centerIn: parent; anchors.horizontalCenterOffset: paMini.flecha ? -5 : 0; text: (ed.rapidosInfo[paMini.modelData] || ["help"])[0]; font.pixelSize: 10
+                                                  color: paMini.encendido ? Estilo.sobreIos(paMini.modelData) : Estilo.texto }
+                                        Rectangle { visible: paMini.flecha; x: parent.width - 11; width: 1; height: parent.height
+                                                    color: paMini.encendido ? Qt.alpha(Estilo.sobreIos(paMini.modelData), 0.3) : Estilo.linea }
+                                    }
+                                    Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                                           text: (ed.rapidosInfo[paMini.modelData] || ["", ""])[1]; color: Estilo.texto2; font { family: Estilo.fuenteSans; pixelSize: 7 } }
                                 }
                             }
                         }
@@ -5374,6 +5506,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                             required property int index
                             width: listaSecciones.width
                             height: modelData === "energia" ? 56 + energiaOpc.implicitHeight + 16
+                                  : modelData === "rapidos" ? 56 + rapidosOpc.implicitHeight + 16
                                   : modelData === "equipo" ? 56 + equipoOpc.implicitHeight + 16
                                   : modelData === "calendario" ? 56 + calendarioOpc.implicitHeight + 16 : 56
                             Rectangle { visible: parent.index > 0; width: parent.width; height: 1; color: Estilo.linea }
@@ -5388,6 +5521,29 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                                 x: parent.width - width - 14; y: 15
                                 encendido: ed.activa(filaSec.modelData)
                                 onCambiar: v => Estilo.ponerBarra("secciones", ed.orden.map(id => ({ id: id, ver: id === filaSec.modelData ? v : ed.activa(id) })))
+                            }
+                            // Solo Botones rapidos: el diseno (seis: no caben en segmentos, va en un desplegable).
+                            Column {
+                                id: rapidosOpc
+                                visible: filaSec.modelData === "rapidos"
+                                x: 40; y: 56; width: parent.width - 54
+                                spacing: 8
+                                opacity: ed.activa("rapidos") ? 1 : 0.45
+                                Desplegable {
+                                    opciones: [["tarjetas", "Tarjetas"], ["burbujas", "Burbujas"], ["pildoras", "Píldoras"], ["lista", "Lista"],
+                                               ["chips", "Chips"], ["partidos", "Botones partidos"]]
+                                    elegida: Estilo.barra.rapidosDiseno
+                                    onElegir: c => Estilo.ponerBarra("rapidosDiseno", c)
+                                }
+                                Texto {
+                                    width: parent.width; wrapMode: Text.Wrap; color: Estilo.texto2; font.pixelSize: 13
+                                    text: ({ tarjetas: "Cuadro de color con el icono, nombre y estado. Encendido lleva borde de su color.",
+                                             burbujas: "Círculos con el nombre debajo, como el centro de control del iPhone. Clic derecho en Red o Bluetooth abre su página.",
+                                             pildoras: "Encendida, la píldora entera toma su color. La flecha de Red y Bluetooth abre su página.",
+                                             lista: "Filas en una tarjeta, como Ajustes del iPhone, con interruptores. Red y Bluetooth abren su página.",
+                                             chips: "Fichas con icono y nombre; caben muchas en poco espacio. Clic derecho en Red o Bluetooth abre su página.",
+                                             partidos: "Como Windows 11: el icono enciende o apaga y la flecha abre la página." })[Estilo.barra.rapidosDiseno] || ""
+                                }
                             }
                             // Solo Equipo: el diseno de la tarjeta.
                             Column {
@@ -5757,18 +5913,22 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
             readonly property int pie: Math.max(2, Math.round(md.icono * 0.125))
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Math.round(md.icono * 0.45) }
             width: filaIconos.width + relleno * 2 + 4; height: md.icono + relleno * 2 + pie
+            VidrioDock {
+                readonly property var ajuste: ventana.vidrioV
+                readonly property bool refracta: ventana.vidrio && ajuste.dock
+                anchors.fill: parent
+                visible: dk.vidrio && !md.manchas
+                fondo: visible ? fondoMd.source : ""; transicion: false
+                escenaAncho: md.width; escenaAlto: md.height
+                origenX: dk.x; origenY: dk.y; radio: dk.radio
+                refraccion: refracta ? ajuste.refraccion / 100 : 0
+                brillo: refracta ? ajuste.brillo / 100 : 0
+                aberracion: ajuste.aberracion / 100; desenfoque: ajuste.desenfoque / 100
+            }
             ClippingRectangle {
                 anchors.fill: parent; radius: dk.radio; color: "transparent"
-                visible: dk.vidrio
-                Image {
-                    visible: !md.manchas
-                    x: -dk.x; y: -dk.y; width: md.width; height: md.height
-                    source: fondoMd.source; fillMode: Image.PreserveAspectCrop; sourceSize.width: fondoMd.sourceSize.width; asynchronous: true
-                    layer.enabled: true
-                    layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: 32; saturation: 0.05 }
-                }
+                visible: dk.vidrio && md.manchas
                 Manchas {
-                    visible: md.manchas
                     x: -dk.x; y: -dk.y; width: md.width; height: md.height
                     layer.enabled: true
                     layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: 24; saturation: 0.05 }

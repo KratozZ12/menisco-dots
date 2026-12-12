@@ -40,26 +40,34 @@ Rectangle {
 
     // ---- Estilo de los widgets (solo en la pestaña Widgets): Menisco · iOS · Material y, segun el
     // elegido, su sub-opcion. Segmentos: el elegido relleno (es un segmento, no lleva borde de acento).
+    // Estilo del widget elegido; sin ninguno, el de todos.
+    readonly property string estiloActual: ed.widgetElegido ? ed.estiloDe(ed.widgetElegido) : (ed.widgetsEstilo.estilo || "menisco")
     Row {
         visible: sel.pestana === "widgets"
         anchors { right: cajaBusca.left; rightMargin: 12 }
         y: 16; spacing: 8
         Segmentos {
             opciones: [["menisco", "Menisco"], ["ios", "iOS"], ["material", "Material"]]
-            elegida: sel.ed.widgetsEstilo.estilo || "menisco"
-            onElegir: c => sel.ed.cambiarEstilo({ estilo: c })
+            elegida: sel.estiloActual
+            onElegir: c => sel.ed.elegirEstilo({ estilo: c })
         }
         Segmentos {
-            visible: (sel.ed.widgetsEstilo.estilo || "menisco") === "ios"
+            visible: sel.estiloActual === "ios"
             opciones: [["vidrio", "Vidrio"], ["solido", "Sólido"]]
-            elegida: sel.ed.widgetsEstilo.iosMaterial || "vidrio"
-            onElegir: c => sel.ed.cambiarEstilo({ iosMaterial: c })
+            elegida: (sel.ed.widgetElegido && sel.ed.widgetElegido.iosMaterial) || sel.ed.widgetsEstilo.iosMaterial || "vidrio"
+            onElegir: c => sel.ed.elegirEstilo({ iosMaterial: c })
         }
         Segmentos {
-            visible: sel.ed.widgetsEstilo.estilo === "material"
+            visible: sel.estiloActual === "ios"
+            opciones: [["oscuro", "Oscuro"], ["claro", "Claro"]]
+            elegida: (sel.ed.widgetElegido && sel.ed.widgetElegido.iosAspecto) || sel.ed.widgetsEstilo.iosAspecto || "oscuro"
+            onElegir: c => sel.ed.elegirEstilo({ iosAspecto: c })
+        }
+        Segmentos {
+            visible: sel.estiloActual === "material"
             opciones: [["fondo", "Del fondo"], ["azul", "Azul"], ["rosa", "Rosa"]]
-            elegida: sel.ed.widgetsEstilo.materialSemilla || "fondo"
-            onElegir: c => sel.ed.cambiarEstilo({ materialSemilla: c })
+            elegida: (sel.ed.widgetElegido && sel.ed.widgetElegido.materialSemilla) || sel.ed.widgetsEstilo.materialSemilla || "fondo"
+            onElegir: c => sel.ed.elegirEstilo({ materialSemilla: c })
         }
     }
 
@@ -97,7 +105,7 @@ Rectangle {
             const q = busca.text.trim().toLowerCase();
             return !q || t.nombre.toLowerCase().includes(q) || t.claves.includes(q);
         })
-        readonly property real ancho: (sel.width - 36 - 6 * 12) / 7
+        readonly property real ancho: (sel.width - 36 - 8 * 12) / 9
         Repeater {
             model: sel.ed.abierta ? catalogo.tipos : []
             delegate: Rectangle {
@@ -124,7 +132,7 @@ Rectangle {
                     x: 12; anchors { bottom: parent.bottom; bottomMargin: 12 }
                     spacing: 2
                     Texto { text: tarjetaW.modelData.nombre; font.pixelSize: 13; font.weight: Font.Medium }
-                    Text { text: tarjetaW.modelData.tamanos.join(" · "); color: Estilo.texto3; font { family: Estilo.fuenteMono; pixelSize: 11 } }
+                    Text { text: Catalogo.tamanosDe(tarjetaW.modelData.tipo, sel.estiloActual).join(" · "); color: Estilo.texto3; font { family: Estilo.fuenteMono; pixelSize: 11 } }
                 }
                 Arrastre {
                     id: zW

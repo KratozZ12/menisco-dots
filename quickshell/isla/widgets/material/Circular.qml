@@ -6,10 +6,11 @@ import "formas.js" as Formas
 // Progreso circular M3 Expressive: arco activo desde arriba, hueco a cada lado y la pista.
 Item {
     id: c
+    property var mat: Material.base
     property real valor: 0
     property real grosor: Material.grosor * 2
-    property color tono: Material.r.primary
-    property color pista: Material.r.secondaryContainer
+    property color tono: c.mat.r.primary
+    property color pista: c.mat.r.secondaryContainer
     property real visto: Math.max(0, Math.min(1, valor))
     Behavior on visto { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
     default property alias contenido: centro.data

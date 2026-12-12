@@ -6,9 +6,10 @@ import qs.widgets.estilos
 // en el sentido del reloj; dentro, lo que se ponga (un icono).
 Item {
     id: a
+    property var ios: Ios.base
     property real valor: 0          // 0..1
-    property color tono: Ios.texto
-    property color pista: Ios.pistaVidrio
+    property color tono: a.ios.texto
+    property color pista: a.ios.pistaVidrio
     property real grosor: 7
     default property alias contenido: centro.data
     property real visto: Math.max(0, Math.min(1, valor))

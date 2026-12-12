@@ -9,6 +9,7 @@ import qs.widgets.estilos
 // Mismos datos que el estilo Menisco (Datos.notas).
 Item {
     id: no
+    property var ios: Ios.base
     property string tamano: "M"
     property string material: "vidrio"
     property Item fondo: null
@@ -17,8 +18,8 @@ Item {
     property bool editable: true
     signal quiereTeclado(bool si)
     readonly property var l: Datos.notas
-    readonly property bool solido: material === "solido"
-    readonly property color marca: solido ? Ios.amarillo : Ios.texto
+    readonly property bool solido: !no.ios.vidrio
+    readonly property color marca: solido ? no.ios.amarillo : no.ios.texto
     property int editando: -1
     onEditandoChanged: quiereTeclado(editando >= 0)
     function poner(i, campos) {
@@ -30,15 +31,17 @@ Item {
     function borrar(i) { Datos.guardarNotas(l.filter((x, j) => j !== i)); }
 
     Tarjeta {
+ios: no.ios
+
         anchors.fill: parent
-        material: no.material; fondo: no.fondo; gx: no.gx; gy: no.gy
+        fondo: no.fondo; gx: no.gx; gy: no.gy
         Item {
-            x: Ios.margen; y: Ios.margen - 2; width: parent.width - 2 * Ios.margen; height: 32
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "Notas"; color: no.marca; font { family: Ios.letra; pixelSize: 19; weight: Font.DemiBold } }
-            Text { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: no.l.filter(x => !x.hecha).length; color: no.marca; font { family: Ios.letra; pixelSize: 31; weight: Font.DemiBold } }
+            x: no.ios.margen; y: no.ios.margen - 2; width: parent.width - 2 * no.ios.margen; height: 32
+            Text { anchors.verticalCenter: parent.verticalCenter; text: "Notas"; color: no.marca; font { family: no.ios.letra; pixelSize: 19; weight: Font.DemiBold } }
+            Text { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: no.l.filter(x => !x.hecha).length; color: no.marca; font { family: no.ios.letra; pixelSize: 31; weight: Font.DemiBold } }
         }
         Flickable {
-            x: Ios.margen; y: Ios.margen + 34; width: parent.width - 2 * Ios.margen; height: parent.height - y - 10
+            x: no.ios.margen; y: no.ios.margen + 34; width: parent.width - 2 * no.ios.margen; height: parent.height - y - 10
             contentHeight: filas.height; clip: true; boundsBehavior: Flickable.StopAtBounds
             Column {
                 id: filas
@@ -55,7 +58,7 @@ Item {
                             id: circulo
                             anchors.verticalCenter: parent.verticalCenter
                             text: fila.nueva ? "add_circle" : fila.nota.hecha ? "check_circle" : "radio_button_unchecked"
-                            color: fila.nota.hecha ? no.marca : (no.solido ? Ios.gris : Qt.rgba(1, 1, 1, 0.6))
+                            color: fila.nota.hecha ? no.marca : (no.solido ? no.ios.gris : Qt.alpha(no.ios.texto, 0.6))
                             font.variableAxes: { "FILL": fila.nota.hecha ? 1 : 0, "wght": 400, "opsz": 24 }
                             MouseArea { anchors { fill: parent; margins: -6 } enabled: no.editable && !fila.nueva; cursorShape: Qt.PointingHandCursor; onClicked: no.poner(fila.index, { hecha: !fila.nota.hecha }) }
                         }
@@ -64,15 +67,15 @@ Item {
                             x: 32; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x
                             elide: Text.ElideRight
                             text: fila.nueva ? "Añadir" : fila.nota.texto
-                            color: fila.nueva || fila.nota.hecha ? (no.solido ? Ios.gris : Ios.texto3) : Ios.texto
-                            font { family: Ios.letra; pixelSize: 16; weight: Font.Medium; strikeout: !fila.nueva && fila.nota.hecha }
+                            color: fila.nueva || fila.nota.hecha ? (no.solido ? no.ios.gris : no.ios.texto3) : no.ios.texto
+                            font { family: no.ios.letra; pixelSize: 16; weight: Font.Medium; strikeout: !fila.nueva && fila.nota.hecha }
                             MouseArea { anchors.fill: parent; enabled: no.editable; cursorShape: Qt.IBeamCursor; onClicked: no.editando = fila.index }
                         }
                         TextInput {
                             visible: no.editando === fila.index
                             x: 32; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x; clip: true
-                            color: Ios.texto; selectionColor: Qt.alpha(no.marca, 0.4)
-                            font { family: Ios.letra; pixelSize: 16; weight: Font.Medium }
+                            color: no.ios.texto; selectionColor: Qt.alpha(no.marca, 0.4)
+                            font { family: no.ios.letra; pixelSize: 16; weight: Font.Medium }
                             onVisibleChanged: if (visible) { text = fila.nota.texto; forceActiveFocus(); }
                             onActiveFocusChanged: if (!activeFocus && no.editando === fila.index) guardar(false)
                             function guardar(seguir) {

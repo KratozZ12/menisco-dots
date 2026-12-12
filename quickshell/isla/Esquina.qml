@@ -7,7 +7,7 @@ import Quickshell.Widgets
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 
-// Botones de arriba, a la altura de la isla (Ajustes > Botones de arriba). Cuatro sitios:
+// Barra superior: botones a la altura de la isla (Ajustes > Barra superior). Cuatro sitios:
 // las dos esquinas y los dos lados de la isla (lado "izquierdaIsla" / "derechaIsla").
 // La lista va de izquierda a derecha tal como se ve; "bandeja" deja el hueco donde se
 // pone la ventana de Bandeja.qml. En las esquinas, con marco, dibuja la oreja que los guarda;
@@ -437,57 +437,11 @@ PanelWindow {
                 : (clave === "micro" && esq.micMudo) || clave === "grabar" ? Estilo.peligro : Estilo.texto
             readonly property real crece: zona.containsMouse && !encendido ? 1.12 : 1
 
-            // Menisco: los tres tubos del logo (assets/menisco-logo-white.svg, lienzo de 100x100)
-            Shape {
-                visible: b.clave === "menisco"
-                anchors.centerIn: parent
-                width: 100; height: 100
-                scale: b.crece * 0.42
-                Behavior on scale { NumberAnimation { duration: Estilo.t(300); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(2) } }
-                preferredRendererType: Shape.CurveRenderer
-                ShapePath {
-                    strokeWidth: -1
-                    fillColor: Qt.alpha(b.tinta, 0.45)
-                    PathSvg { path: "M23.5 44Q31 49.25 38.5 44V67A5 5 0 0 1 33.5 72H28.5A5 5 0 0 1 23.5 67ZM61.5 44Q69 49.25 76.5 44V67A5 5 0 0 1 71.5 72H66.5A5 5 0 0 1 61.5 67Z" }
-                }
-                ShapePath {
-                    strokeWidth: -1
-                    fillColor: b.tinta
-                    PathSvg { path: "M42.5 28Q50 33.25 57.5 28V67A5 5 0 0 1 52.5 72H47.5A5 5 0 0 1 42.5 67Z" }
-                }
-            }
-            // Barra lateral: destello de cuatro puntas; gira un cuarto de vuelta al abrir.
-            Shape {
-                visible: b.clave === "barra"
-                anchors.centerIn: parent
-                width: 18; height: 18
-                preferredRendererType: Shape.CurveRenderer
-                rotation: b.encendido ? 90 : 0
-                Behavior on rotation { NumberAnimation { duration: Estilo.t(560); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaRebote } }
-                scale: b.crece
-                Behavior on scale { NumberAnimation { duration: Estilo.t(300); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(2) } }
-                ShapePath {
-                    fillColor: b.tinta
-                    strokeWidth: -1
-                    startX: 9; startY: 0
-                    PathQuad { x: 18; y: 9; controlX: 10.2; controlY: 7.8 }
-                    PathQuad { x: 9; y: 18; controlX: 10.2; controlY: 10.2 }
-                    PathQuad { x: 0; y: 9; controlX: 7.8; controlY: 10.2 }
-                    PathQuad { x: 9; y: 0; controlX: 7.8; controlY: 7.8 }
-                }
-            }
-            // El resto: icono de Material Symbols
-            Text {
-                visible: b.clave !== "menisco" && b.clave !== "barra" && !b.grabando
-                anchors.centerIn: parent
-                text: b.clave === "micro" && esq.micMudo ? "mic_off" : b.clave === "volumen" && esq.volMudo ? "volume_off"
-                    : (Estilo.botonesCatalogo.find(c => c[0] === b.clave) || ["", "", "help"])[2]
-                font { family: "Material Symbols Rounded"; pixelSize: 19 }
-                font.variableAxes: { "FILL": b.encendido ? 1 : 0, "wght": 500, "opsz": 24 }
-                renderType: Text.NativeRendering
-                color: b.tinta
-                scale: b.crece
-                Behavior on scale { NumberAnimation { duration: Estilo.t(300); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(2) } }
+            IconoBoton {
+                anchors.fill: parent
+                visible: !b.grabando
+                clave: b.clave; tinta: b.tinta; crece: b.crece; encendido: b.encendido
+                micMudo: esq.micMudo; volMudo: esq.volMudo
             }
 
             Row {   // grabando: punto rojo que late y el tiempo

@@ -11,7 +11,7 @@ import Quickshell.Services.SystemTray
 PanelWindow {
     id: bandeja
 
-    // Va en el sitio que la tenga en Ajustes > Botones de arriba, en su hueco. En una esquina:
+    // Va en el sitio que la tenga en Ajustes > Barra superior, en su hueco. En una esquina:
     // 10 de margen y 34 + 8 por cada boton que quede entre ella y el borde. Junto a la isla la
     // ventana ocupa todo el ancho y la pildora se pone en la x que calcula Esquina.qml.
     readonly property string zona: Estilo.zonaDe("bandeja")

@@ -7,15 +7,18 @@ import qs.widgets.estilos
 // (galleta de 9, trebol, gema) que se llenan de color desde abajo segun el uso.
 Item {
     id: re
+    property var mat: Material.base
     property string tamano: "M"
     readonly property var e: Datos.equipo
-    readonly property var k: Material.r
+    readonly property var k: re.mat.r
     readonly property var valores: [
         ["CPU", e.cpuUso, "galleta9", k.primary, k.onPrimary],
         ["RAM", e.ramTotal ? 100 * e.ramUsada / e.ramTotal : undefined, "trebol4", k.tertiary, k.onTertiary],
         ["GPU", e.gpuUso, "gema", k.secondary, k.onSecondary]
     ]
     Tarjeta {
+mat: re.mat
+
         anchors.fill: parent
         fondo: re.k.surfaceContainer
         Row {
@@ -29,6 +32,8 @@ Item {
                     readonly property bool hay: modelData[1] !== undefined && modelData[1] !== null
                     spacing: 6
                     Vaso {
+mat: re.mat
+
                         width: 118; height: 118
                         forma: col.modelData[2]
                         nivel: col.hay ? col.modelData[1] / 100 : 0

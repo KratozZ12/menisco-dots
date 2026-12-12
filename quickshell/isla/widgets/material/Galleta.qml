@@ -6,7 +6,8 @@ import "formas.js" as Formas
 // La galleta de 9 lados de Material 3 Expressive (MaterialShapes.Cookie9Sided de androidx).
 Item {
     id: g
-    property color color: Material.r.primaryContainer
+    property var mat: Material.base
+    property color color: g.mat.r.primaryContainer
     default property alias contenido: centro.data
     Shape {
         anchors.fill: parent

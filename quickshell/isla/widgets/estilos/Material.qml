@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import QtQml
 import Quickshell
 import Quickshell.Io
 import qs
@@ -27,13 +28,11 @@ Singleton {
     readonly property real punto: 4 * dp
 
     readonly property var cfg: Estilo.valor("widgetsEstilo") || ({})
-    readonly property bool activo: cfg.estilo === "material"
-    readonly property string semilla: cfg.materialSemilla || "fondo"
     // Semillas fijas (pasadas por el mismo SchemeTonalSpot): azul y rosa de Google.
     readonly property var semillas: ({ azul: "#0b57d0", rosa: "#d81b60" })
 
     // Roles por defecto (semilla azul) mientras se calcula el primero.
-    property var r: ({
+    readonly property var r0: ({
         primary: "#b2c5ff", onPrimary: "#172e60", primaryContainer: "#304578", onPrimaryContainer: "#dae2ff",
         secondary: "#c0c6dd", onSecondary: "#2a3042", secondaryContainer: "#404659", onSecondaryContainer: "#dce2f9",
         tertiary: "#e1bbdd", onTertiary: "#412741", tertiaryContainer: "#5a3d59", onTertiaryContainer: "#fed7f9",
@@ -41,12 +40,29 @@ Singleton {
         surfaceContainerHighest: "#33343a", onSurface: "#e2e2e9", onSurfaceVariant: "#c5c6d0", outline: "#8f909a",
         outlineVariant: "#45464f", error: "#ffb4ab", semilla: "#0b57d0"
     })
+    // Paletas calculadas, por semilla ("fondo", "azul", "rosa"): cada widget Material usa la de su
+    // semilla (TemaMaterial). Solo se calcula la que algun widget usa.
+    property var paletas: ({})
     readonly property string fondo: Estilo.fondoPantalla
-    readonly property var orden: activo ? (semilla === "fondo" ? ["--imagen", fondo] : ["--semilla", semillas[semilla] || semillas.azul]) : null
-    onOrdenChanged: calcular.restart()
-    Timer { id: calcular; interval: 150; onTriggered: if (m.orden && (m.semilla !== "fondo" || m.fondo)) { proceso.command = ["node", Estilo.carpeta + "/widgets/mcu/roles.mjs"].concat(m.orden); proceso.running = true; } }
-    Process {
-        id: proceso
-        stdout: StdioCollector { onStreamFinished: { try { const j = JSON.parse(text); if (j.primary) m.r = j; } catch (e) {} } }
+    readonly property string semillaGlobal: cfg.materialSemilla || "fondo"
+    // El tema global: el de un widget Material que no trae el suyo (vistas previas del catalogo).
+    readonly property TemaMaterial base: TemaMaterial { semilla: m.semillaGlobal; pide: m.cfg.estilo === "material" }
+    // Las semillas que algun widget Material pide (TemaMaterial.pide): solo esas se calculan.
+    property var pedidas: ({})
+    function pedir(semilla) { if (!pedidas[semilla]) { const p = Object.assign({}, pedidas); p[semilla] = true; pedidas = p; } }
+    Instantiator {
+        model: ["fondo", "azul", "rosa"]
+        delegate: Item {
+            id: calc
+            required property string modelData
+            readonly property bool activo: m.pedidas[modelData] === true
+            readonly property var orden: activo ? (modelData === "fondo" ? ["--imagen", m.fondo] : ["--semilla", m.semillas[modelData]]) : null
+            onOrdenChanged: pedir.restart()
+            Timer { id: pedir; interval: 150; onTriggered: if (calc.orden && (calc.modelData !== "fondo" || m.fondo)) { proceso.command = ["node", Estilo.carpeta + "/widgets/mcu/roles.mjs"].concat(calc.orden); proceso.running = true; } }
+            Process {
+                id: proceso
+                stdout: StdioCollector { onStreamFinished: { try { const j = JSON.parse(text); if (j.primary) { const p = Object.assign({}, m.paletas); p[calc.modelData] = j; m.paletas = p; } } catch (e) {} } }
+            }
+        }
     }
 }

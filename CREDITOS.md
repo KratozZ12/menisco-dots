@@ -24,3 +24,10 @@ Las animaciones (`demos/video`, `demos/webp`, `demos/poster`) son grabaciones de
 
 - **Geist** (Vercel), SIL Open Font License: `quickshell/isla/fuentes/Geist-OFL.txt`.
 - **Archivo Expanded** (Omnibus-Type), SIL Open Font License: `quickshell/isla/fuentes/Archivo-OFL.txt`.
+
+## Widgets iOS
+
+`quickshell/isla/widgets/ios/` y los shaders de vidrio son una adaptación de
+[liquidglass-kde-widgets](https://github.com/jaxparrow07/liquidglass-kde-widgets) de jaxparrow07
+(GPL v3). Ver `quickshell/isla/widgets/ios/LEEME-LICENCIA.md`. Las letras SF Pro y los iconos del
+clima de ese proyecto son de Apple y no se incluyen aquí.

@@ -19,6 +19,7 @@ Singleton {
         rebote: "suave",                // nada | suave | mucho
         tema: "onix",                   // ver ordenTemas
         superficies: "suave",           // suave | negro
+        menuEscritorio: "compacto",     // menu del clic derecho en el fondo: compacto | rejilla | lista
         seguirFondo: true, fondoAcento: "", fondoAcento2: "",   // tema "delfondo"
         letra: "SF Pro",                // SF Pro | Inter
         esquinas: 20, espacio: 16, borde: 40, marco: false, dockPegado: true,
@@ -55,12 +56,12 @@ Singleton {
         // (lista | vista | panel) y las pildoras de filtro por tipo.
         lanzadorInicio: "barra", lanzadorInicioSecciones: { recientes: true, rapidos: true, copiado: true, atajos: true },
         lanzadorResultados: "lista", lanzadorFiltros: false,
-        vidrio: { refraccion: 70, aberracion: 95, desenfoque: 20, brillo: 35, dock: true, ventanas: true, notificaciones: false },
+        vidrio: { encendido: true, refraccion: 70, aberracion: 95, desenfoque: 20, brillo: 35, dock: true, ventanas: true, notificaciones: false },
         barra: { lado: "derecha", altura: "centro", ancho: 372, boton: true, borde: false, clicFuera: true,
                  secciones: [{ id: "rapidos", ver: true }, { id: "niveles", ver: true }, { id: "equipo", ver: true }, { id: "calendario", ver: true },
                              { id: "energia", ver: true }, { id: "musica", ver: true }],
                  energia: { estilo: "boton" }, equipoDiseno: "barras", calendarioDiseno: "semana",
-                 rapidos: ["red", "bt", "dnd", "cafe"], semanaLunes: true }
+                 rapidos: ["red", "bt", "dnd", "cafe"], rapidosDiseno: "tarjetas", semanaLunes: true }
     })
     function valor(clave) { return datos[clave] !== undefined ? datos[clave] : porDefecto[clave]; }
     // Ajustes de la barra lateral, con los que falten tomados de porDefecto.
@@ -488,7 +489,7 @@ tokens {
         "s=$(sed -n \"$(( ${n:-0} + 1 ))p\" $XDG_RUNTIME_DIR/menisco-fondos.txt); [ -z \"$s\" ] && s=$(head -1 $XDG_RUNTIME_DIR/menisco-fondos.txt); " +
         "awww img \"$d/$s\" --transition-type grow --transition-fps 144"]
 
-    // ---- Formas del dock (solo sin vidrio: el vidrio cubre la ventana entera) ----
+    // ---- Formas del dock (solo sin vidrio: el vidrio es siempre un rectangulo redondeado) ----
     // Mitad izquierda como tres curvas: abajo (esquina, u hombro si va pegado), lado y arriba.
     // Diez puntos [S, a1, b1, P1, a2, b2, P2, a3, b3, T]; todas las formas tienen los mismos, asi
     // que el dock pasa de una a otra mezclando punto a punto. x0 = lado del cuerpo, h = alto.
@@ -571,9 +572,18 @@ tokens {
     property string fondoPantalla: ""
     Process {
         id: leerFondo
-        command: ["sh", "-c", "awww query 2>/dev/null | sed -n 's/.*image: //p' | head -1"]
-        stdout: StdioCollector { onStreamFinished: estilo.fondoPantalla = text.trim() }
+        command: ["sh", "-c", "awww query 2>/dev/null | sed -n 's/.*image: //p' | head -1; ls -t \"$HOME\"/.cache/awww/*/* 2>/dev/null | head -1"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const l = text.split("\n");
+                estilo.fondoPantalla = (l[0] || "").trim();
+                avisoFondo.path = (l[1] || "").trim();
+            }
+        }
     }
+    // awww anota aqui cada cambio de fondo: el vidrio del dock se entera al momento.
+    FileView { id: avisoFondo; watchChanges: true; preload: false; printErrors: false; onFileChanged: esperaFondo.restart() }
+    Timer { id: esperaFondo; interval: 250; onTriggered: leerFondo.running = true }
     // Cada 5 s cuando el color depende del fondo (dock Material You o tema "Del fondo"); si no, una vez
     // por minuto, para que la muestra de "Del fondo" en Ajustes ya tenga su color.
     Timer {
@@ -594,8 +604,8 @@ tokens {
     // sin reflejo.
     function aspectoDock(m, tono) {
         return ({
-            vidrio:      { relleno: Qt.rgba(1, 1, 1, 0.08), filo: [0.5, 0.13, 0.05], ancho: 1, reflejo: 0.14 },
-            ahumado:     { relleno: Qt.rgba(0, 0, 0, 0.42), filo: [0.3, 0.09, 0.04], ancho: 1, reflejo: 0.08 },
+            vidrio:      { relleno: Qt.rgba(1, 1, 1, 0.07), filo: [0.5, 0.16, 0.08], ancho: 1, reflejo: 0.12 },
+            ahumado:     { relleno: Qt.rgba(0, 0, 0, 0.32), filo: [0.36, 0.14, 0.08], ancho: 1, reflejo: 0.08 },
             escarcha:    { relleno: Qt.rgba(1, 1, 1, 0.22), filo: [0.6, 0.22, 0.1], ancho: 1, reflejo: 0.18 },
             tinte:       { relleno: Qt.alpha(acento, 0.16), filo: [0.5, 0.13, 0.05], ancho: 1, reflejo: 0.12 },
             solido:      { relleno: fondo, filo: [0.07, 0.07, 0.07], ancho: 1, reflejo: 0 },

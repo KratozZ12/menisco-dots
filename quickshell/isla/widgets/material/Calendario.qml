@@ -9,9 +9,10 @@ import qs.widgets.estilos
 // galleta gira y se transforma.
 Item {
     id: ca
+    property var mat: Material.base
     property string tamano: "P"
     readonly property date f: Datos.ahora
-    readonly property var c: Material.r
+    readonly property var c: ca.mat.r
     readonly property real m: Material.margen
     readonly property int inicio: Datos.semanaLunes ? 1 : 0
     readonly property var letras: [0, 1, 2, 3, 4, 5, 6].map(i => Datos.letrasDia[(i + inicio) % 7])
@@ -28,20 +29,24 @@ Item {
 
     // ---- P (y la mitad izquierda de M) ----
     Tarjeta {
+mat: ca.mat
+
         visible: ca.tamano !== "G"
         width: ca.tamano === "P" ? parent.width : 208; height: parent.height
         fondo: ca.c.secondaryContainer
         Texto { x: ca.m; y: ca.m - 2; text: Datos.meses[ca.f.getMonth()]; color: ca.c.onSecondaryContainer; font.pixelSize: 19; font.weight: Font.Bold }
         Forma {
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 14 }
-            width: 136; height: 136
+            width: Math.min(136, parent.height - 62); height: width     // menos alto (recortado): galleta mas chica
             forma: "galleta12"; otra: "galleta9"; t: ca.t; giro: ca.t * 30
             color: ca.c.primary
-            Cifra { anchors.centerIn: parent; text: ca.f.getDate(); color: ca.c.onPrimary; font.pixelSize: 66 }
+            Cifra { anchors.centerIn: parent; text: ca.f.getDate(); color: ca.c.onPrimary; font.pixelSize: Math.round(66 * parent.width / 136) }
         }
     }
     // ---- M: las dos semanas ----
     Tarjeta {
+mat: ca.mat
+
         visible: ca.tamano === "M"
         x: 220; width: parent.width - 220; height: parent.height
         Texto { x: 18; y: 16; text: Datos.diasCortos[ca.f.getDay()].toLowerCase() + "."; color: ca.c.primary; font.pixelSize: 17; font.weight: Font.Bold }
@@ -49,6 +54,8 @@ Item {
     }
     // ---- G ----
     Tarjeta {
+mat: ca.mat
+
         visible: ca.tamano === "G"
         anchors.fill: parent
         fondo: ca.c.surfaceContainer
@@ -109,7 +116,7 @@ Item {
         }
     }
     component Texto: Text {
-        color: Material.r.onSurface
+        color: ca.mat.r.onSurface
         font { family: Material.letra; pixelSize: 16 }
     }
     component Cifra: Text {

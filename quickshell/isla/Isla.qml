@@ -167,14 +167,14 @@ PanelWindow {
         readonly property bool cerrandoGrande: !win.expandida && alto > 100
         Behavior on ancho { SequentialAnimation {
             PauseAnimation { duration: forma.cerrandoGrande ? Estilo.t(90) : 0 }
-            NumberAnimation { duration: Estilo.t(480); easing.type: Easing.BezierSpline; easing.bezierCurve: win.curvaIsla } } }
+            NumberAnimation { duration: Estilo.t(440); easing.type: Easing.BezierSpline; easing.bezierCurve: win.curvaIsla } } }
         // Al encogerse no rebota: el rebote la pasaba de largo por debajo de su alto normal y la
         // dejaba unos cuadros como una tira finisima con los hombros torcidos.
         Behavior on alto {
             id: animAlto
             SequentialAnimation {
                 PauseAnimation { duration: forma.cerrandoGrande ? Estilo.t(90) : 0 }
-                NumberAnimation { duration: Estilo.t(480); easing.type: Easing.BezierSpline; easing.bezierCurve: win.curvaIsla } }
+                NumberAnimation { duration: Estilo.t(440); easing.type: Easing.BezierSpline; easing.bezierCurve: win.curvaIsla } }
         }
         Behavior on esquina { NumberAnimation { duration: Estilo.t(480); easing.type: Easing.BezierSpline; easing.bezierCurve: win.curvaIsla } }
         readonly property real x0: (win.width - ancho) / 2
@@ -582,19 +582,20 @@ PanelWindow {
                 // no se aplasta; el recorte lo va descubriendo.
                 width: 620 - 40; height: parent.height
                 x: (parent.width - width) / 2; y: 0
-                // Al abrir: espera a que la forma tome cuerpo, baja unos px y se asienta; al cerrar se va rapido.
+                // Al abrir, estilo Dynamic Island: el contenido sale de la pildora en el mismo gesto que la
+                // forma; crece desde arriba al centro, se enfoca y se aclara mientras la isla se estira.
+                // Al cerrar se va rapido.
                 property real aparece: win.expandida ? 1 : 0
                 Behavior on aparece {
-                    SequentialAnimation {
-                        // Entra cuando la forma ya casi tiene su tamano: nunca se ve recortado a medias.
-                        PauseAnimation { duration: win.expandida ? Estilo.t(280) : 0 }
-                        NumberAnimation { duration: Estilo.t(win.expandida ? 240 : 100); easing.type: Easing.OutCubic }
-                    }
+                    NumberAnimation { duration: Estilo.t(win.expandida ? 440 : 110); easing.type: Easing.BezierSpline; easing.bezierCurve: win.curvaIsla }
                 }
-                opacity: aparece
+                opacity: Math.min(1, aparece * 1.4)
                 visible: opacity > 0.01
                 transformOrigin: Item.Top
-                transform: Translate { y: -4 * (1 - cuerpo.aparece) }
+                // Mide lo mismo que la isla en cada cuadro: crece con ella, nunca se recorta de lado.
+                scale: Math.min(1, Math.max(0.5, (forma.ancho - 40) / width))
+                layer.enabled: aparece > 0.01 && aparece < 0.99
+                layer.effect: MultiEffect { blurEnabled: true; blur: Math.max(0, 1 - cuerpo.aparece * 1.6); blurMax: 24; autoPaddingEnabled: true }
 
                 // La charla ocupa todo el ancho (el boton grande de la Gota ya no existe; BotonAsistente.qml queda sin uso).
                 EncabezadoIsla { width: cuerpo.width; height: 50 }

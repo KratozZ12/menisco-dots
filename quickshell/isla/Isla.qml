@@ -45,7 +45,8 @@ PanelWindow {
     // Modo grande: vista elegida (musica | widgets), letra a la vista (se recuerda en menisco.json)
     property string vistaIsla: "musica"
     readonly property bool letraVisible: !!Estilo.valor("islaLetraVisible")
-    readonly property real hombroAbierto: 22           // curva concava que cuelga la isla abierta del borde
+    readonly property real hombroAbierto: 22
+    readonly property var curvaIsla: [0.2, 0, 0, 1, 1, 1]   // suave al arrancar, frena largo, sin rebote           // curva concava que cuelga la isla abierta del borde
     property alias horaTexto: hora
     function elegirVista(v) { conGota = false; vistaIsla = v; Estilo.poner("islaVistaUltima", v); }
     function cerrarIsla() { fijada = false; encima = false; }
@@ -160,21 +161,31 @@ PanelWindow {
         property real ancho: win.tamano[0]
         property real alto: win.tamano[1]
         property real esquina: win.tamano[2]
-        Behavior on ancho { NumberAnimation { id: animAncho; duration: Estilo.t(560); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+        // Abrir y cerrar la isla grande: todo con la misma curva (arranca suave, frena largo, sin pasarse)
+        // y la misma duracion, asi tamano, esquinas y forma se mueven como una sola pieza.
+        // Al cerrar, la forma espera a que el contenido se vaya, para no recortarlo a medio fundido.
+        readonly property bool cerrandoGrande: !win.expandida && alto > 100
+        Behavior on ancho { SequentialAnimation {
+            PauseAnimation { duration: forma.cerrandoGrande ? Estilo.t(90) : 0 }
+            NumberAnimation { duration: Estilo.t(480); easing.type: Easing.BezierSpline; easing.bezierCurve: win.curvaIsla } } }
         // Al encogerse no rebota: el rebote la pasaba de largo por debajo de su alto normal y la
         // dejaba unos cuadros como una tira finisima con los hombros torcidos.
         Behavior on alto {
             id: animAlto
-            NumberAnimation { duration: Estilo.t(560); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos }
+            SequentialAnimation {
+                PauseAnimation { duration: forma.cerrandoGrande ? Estilo.t(90) : 0 }
+                NumberAnimation { duration: Estilo.t(480); easing.type: Easing.BezierSpline; easing.bezierCurve: win.curvaIsla } }
         }
-        Behavior on esquina { NumberAnimation { duration: Estilo.t(400) } }
+        Behavior on esquina { NumberAnimation { duration: Estilo.t(480); easing.type: Easing.BezierSpline; easing.bezierCurve: win.curvaIsla } }
         readonly property real x0: (win.width - ancho) / 2
         anchors { fill: parent; topMargin: Estilo.grosorMarco }   // sale del borde de arriba del marco
         Behavior on anchors.topMargin { NumberAnimation { duration: Estilo.t(320); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(1.6) } }
         // 0 = la forma de la isla pequena, 1 = la de la vista grande (las dos en Ajustes > Isla). Al
         // abrirse se transforma poco a poco, al mismo ritmo que crece.
         property real aClasica: win.expandida ? 1 : 0
-        Behavior on aClasica { NumberAnimation { duration: Estilo.t(280); easing.type: Easing.OutCubic } }
+        // La forma pasa de la pequena a la abierta al principio del recorrido: si tardara lo mismo que el
+        // tamano, la isla creceria como un trapecio torcido.
+        Behavior on aClasica { NumberAnimation { duration: Estilo.t(170); easing.type: Easing.OutCubic } }
         // Cambio de forma en Ajustes: de la vieja a la nueva con rebote (cambio va de 0 a 1 y se pasa un poco).
         readonly property string elegida: Estilo.valor("islaForma")
         property string vieja: elegida
@@ -371,7 +382,7 @@ PanelWindow {
                         : lado === "derecha" ? parent.width / 2 - 18 - implicitWidth / 2 : 0
                     Behavior on anchors.horizontalCenterOffset { NumberAnimation { duration: Estilo.t(200) } }
                     anchors.verticalCenterOffset: win.expandida ? 4 : 1
-                    Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.OutCubic } }
+                    Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: Estilo.t(480); easing.type: Easing.BezierSpline; easing.bezierCurve: win.curvaIsla } }
                     opacity: win.expandida || (lado !== "" && !(lado === "derecha" && win.derechaOcupada)) ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
                     // Con fecha: la hora primero y la fecha detras, en gris y mas fina.
@@ -575,14 +586,15 @@ PanelWindow {
                 property real aparece: win.expandida ? 1 : 0
                 Behavior on aparece {
                     SequentialAnimation {
-                        PauseAnimation { duration: win.expandida ? Estilo.t(110) : 0 }
-                        NumberAnimation { duration: Estilo.t(win.expandida ? 460 : 140); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos }
+                        // Entra cuando la forma ya casi tiene su tamano: nunca se ve recortado a medias.
+                        PauseAnimation { duration: win.expandida ? Estilo.t(280) : 0 }
+                        NumberAnimation { duration: Estilo.t(win.expandida ? 240 : 100); easing.type: Easing.OutCubic }
                     }
                 }
                 opacity: aparece
                 visible: opacity > 0.01
                 transformOrigin: Item.Top
-                transform: Translate { y: -6 * (1 - cuerpo.aparece) }
+                transform: Translate { y: -4 * (1 - cuerpo.aparece) }
 
                 // La charla ocupa todo el ancho (el boton grande de la Gota ya no existe; BotonAsistente.qml queda sin uso).
                 EncabezadoIsla { width: cuerpo.width; height: 50 }

@@ -124,7 +124,7 @@ PanelWindow {
     Timer { id: reanudar; interval: 450; onTriggered: if (!win.expandida && !win.aviso) win.siguienteAviso() }
 
     // Tamano de la forma segun lo que muestra
-    readonly property var tamano: expandida ? [740, conGota ? 300 : cn.alto, 28]
+    readonly property var tamano: expandida ? [620, conGota ? 270 : cn.alto, 26]
         : !aviso ? [anchoPequena, 42, 20]
         : [anchoPequena, 42, 20]   // avisos: del mismo tamaño que la isla pequeña, con solo lo esencial
 
@@ -160,12 +160,12 @@ PanelWindow {
         property real ancho: win.tamano[0]
         property real alto: win.tamano[1]
         property real esquina: win.tamano[2]
-        Behavior on ancho { NumberAnimation { id: animAncho; duration: Estilo.t(560); easing.type: Easing.BezierSpline; easing.bezierCurve: win.expandida || forma.ancho > 500 ? Estilo.curvaIos : Estilo.curvaRebote } }
+        Behavior on ancho { NumberAnimation { id: animAncho; duration: Estilo.t(560); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
         // Al encogerse no rebota: el rebote la pasaba de largo por debajo de su alto normal y la
         // dejaba unos cuadros como una tira finisima con los hombros torcidos.
         Behavior on alto {
             id: animAlto
-            NumberAnimation { duration: Estilo.t(560); easing.type: Easing.BezierSpline; easing.bezierCurve: animAlto.targetValue < forma.alto || win.expandida ? Estilo.curvaIos : Estilo.curvaRebote }
+            NumberAnimation { duration: Estilo.t(560); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos }
         }
         Behavior on esquina { NumberAnimation { duration: Estilo.t(400) } }
         readonly property real x0: (win.width - ancho) / 2
@@ -370,7 +370,7 @@ PanelWindow {
                         : lado === "izquierda" ? -(parent.width / 2 - 18 - implicitWidth / 2)
                         : lado === "derecha" ? parent.width / 2 - 18 - implicitWidth / 2 : 0
                     Behavior on anchors.horizontalCenterOffset { NumberAnimation { duration: Estilo.t(200) } }
-                    anchors.verticalCenterOffset: win.expandida ? 7 : 1
+                    anchors.verticalCenterOffset: win.expandida ? 4 : 1
                     Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.OutCubic } }
                     opacity: win.expandida || (lado !== "" && !(lado === "derecha" && win.derechaOcupada)) ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
@@ -525,14 +525,14 @@ PanelWindow {
                 }
                 Row {
                     visible: !win.raiz.grabando && win.raiz.temporizadorRestante > 0
-                    anchors { right: parent.right; rightMargin: win.expandida ? 170 : 16; verticalCenter: parent.verticalCenter }
+                    anchors { right: parent.right; rightMargin: win.expandida ? 150 : 16; verticalCenter: parent.verticalCenter }
                     spacing: 6
                     Simbolo { text: "timer"; color: "#ff9f0a"; font.pixelSize: 17; anchors.verticalCenter: parent.verticalCenter }
                     Texto { text: win.mmss(win.raiz.temporizadorRestante); color: "#ff9f0a"; font.weight: Font.DemiBold; font.family: Estilo.fuenteMono }
                 }
                 Row {   // cronometro (desde el lanzador), en el mismo sitio; el temporizador tiene prioridad
                     visible: !win.raiz.grabando && win.raiz.temporizadorRestante <= 0 && win.raiz.cronometroInicio > 0
-                    anchors { right: parent.right; rightMargin: win.expandida ? 170 : 16; verticalCenter: parent.verticalCenter }
+                    anchors { right: parent.right; rightMargin: win.expandida ? 150 : 16; verticalCenter: parent.verticalCenter }
                     spacing: 6
                     Simbolo { text: "timer_play"; color: Estilo.tono("cronometro"); font.pixelSize: 17; anchors.verticalCenter: parent.verticalCenter }
                     Texto { text: win.mmss(win.raiz.cronometroSegundos); color: Estilo.tono("cronometro"); font.weight: Font.DemiBold; font.family: Estilo.fuenteMono; font.features: { "tnum": 1 } }
@@ -569,7 +569,7 @@ PanelWindow {
                 id: cuerpo
                 // Ancho fijo (el de la isla abierta) y centrado: mientras la forma crece, el contenido
                 // no se aplasta; el recorte lo va descubriendo.
-                width: 740 - 44; height: parent.height
+                width: 620 - 40; height: parent.height
                 x: (parent.width - width) / 2; y: 0
                 // Al abrir: espera a que la forma tome cuerpo, baja unos px y se asienta; al cerrar se va rapido.
                 property real aparece: win.expandida ? 1 : 0
@@ -582,15 +582,14 @@ PanelWindow {
                 opacity: aparece
                 visible: opacity > 0.01
                 transformOrigin: Item.Top
-                scale: 0.97 + 0.03 * aparece
-                transform: Translate { y: -10 * (1 - cuerpo.aparece) }
+                transform: Translate { y: -6 * (1 - cuerpo.aparece) }
 
                 // La charla ocupa todo el ancho (el boton grande de la Gota ya no existe; BotonAsistente.qml queda sin uso).
-                EncabezadoIsla { width: cuerpo.width; height: 58 }
+                EncabezadoIsla { width: cuerpo.width; height: 50 }
 
                 PaginaGota {
-                    y: 52
-                    width: cuerpo.width; height: cuerpo.height - 52 - 14
+                    y: 46
+                    width: cuerpo.width; height: cuerpo.height - 46 - 12
                     activa: win.conGota
                 }
 
@@ -1141,10 +1140,10 @@ PanelWindow {
         // Selector segmentado Musica | Widgets
         Rectangle {
             id: selectorVista
-            y: 14; width: 126; height: 28; radius: 14; color: Estilo.tarjeta
+            y: 12; width: 116; height: 26; radius: 13; color: Estilo.tarjeta
             Rectangle {
-                y: 3; width: 60; height: 22; radius: 11; color: Estilo.hover
-                x: 3 + (win.vistaIsla === "widgets" ? 60 : 0)
+                y: 3; width: 55; height: 20; radius: 10; color: Estilo.hover
+                x: 3 + (win.vistaIsla === "widgets" ? 55 : 0)
                 Behavior on x { NumberAnimation { duration: Estilo.t(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
             }
             Repeater {
@@ -1152,7 +1151,7 @@ PanelWindow {
                 delegate: Item {
                     required property var modelData
                     required property int index
-                    x: 3 + index * 60; y: 3; width: 60; height: 22
+                    x: 3 + index * 55; y: 3; width: 55; height: 20
                     Texto {
                         anchors.centerIn: parent; text: modelData[1]; font.pixelSize: 11; font.weight: Font.Medium
                         color: win.vistaIsla === modelData[0] ? Estilo.texto : Estilo.texto2
@@ -1166,7 +1165,7 @@ PanelWindow {
         // Fecha corta, a la izquierda de la hora (la hora la pinta la fila de arriba, al centro)
         Texto {
             anchors.right: parent.horizontalCenter; anchors.rightMargin: win.horaTexto.implicitWidth / 2 + 12
-            y: 28 - height / 2 + 1
+            y: 25 - height / 2 + 1
             text: Qt.locale("es_MX").toString(new Date(), "ddd d MMM").replace(/\./g, "")
             color: Estilo.texto2; font.pixelSize: 13
         }
@@ -1174,7 +1173,7 @@ PanelWindow {
         // Derecha: cuatro botones de icono (o, con la Gota, la cancion en una linea)
         Row {
             id: botonesCab
-            anchors.right: parent.right; y: 12
+            anchors.right: parent.right; y: 10
             spacing: 4
             opacity: win.conGota ? 0 : 1; visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
@@ -1192,7 +1191,7 @@ PanelWindow {
                        onPulsado: { win.cerrarIsla(); tomarColor.running = true; } }
         }
         Row {
-            anchors.right: parent.right; y: 28 - height / 2 + 1
+            anchors.right: parent.right; y: 25 - height / 2 + 1
             spacing: 8
             opacity: win.conGota && win.musica ? 1 : 0; visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
@@ -1211,12 +1210,12 @@ PanelWindow {
         property string tip
         property bool rojo: false
         signal pulsado()
-        width: 32; height: 32; radius: 16
+        width: 30; height: 30; radius: 15
         color: zcab.containsMouse ? Estilo.hover : Estilo.nada
         Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
         scale: zcab.pressed ? 0.92 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(120) } }
-        Simbolo { anchors.centerIn: parent; text: bcab.icono; font.pixelSize: 18; color: bcab.rojo ? Estilo.peligro : zcab.containsMouse ? Estilo.texto : Estilo.texto2 }
+        Simbolo { anchors.centerIn: parent; text: bcab.icono; font.pixelSize: 17; color: bcab.rojo ? Estilo.peligro : zcab.containsMouse ? Estilo.texto : Estilo.texto2 }
         MouseArea { id: zcab; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: bcab.pulsado() }
         Timer { id: esperaTip; interval: 450; running: zcab.containsMouse }
         Rectangle {
@@ -1262,13 +1261,13 @@ PanelWindow {
     component FilaControles: Row {
         id: fc
         property var r
-        spacing: 10
-        BotonCtl { icono: "shuffle"; tam: 28; tenue: true; activo: !!(fc.r && fc.r.shuffle); anchors.verticalCenter: parent.verticalCenter
+        spacing: 8
+        BotonCtl { icono: "shuffle"; tam: 26; tenue: true; activo: !!(fc.r && fc.r.shuffle); anchors.verticalCenter: parent.verticalCenter
                    onPulsado: if (fc.r && fc.r.shuffleSupported) fc.r.shuffle = !fc.r.shuffle }
-        BotonCtl { icono: "skip_previous"; tam: 34; anchors.verticalCenter: parent.verticalCenter; onPulsado: fc.r.previous() }
-        BotonCtl { icono: fc.r && fc.r.isPlaying ? "pause" : "play_arrow"; tam: 40; lleno: true; anchors.verticalCenter: parent.verticalCenter; onPulsado: fc.r.togglePlaying() }
-        BotonCtl { icono: "skip_next"; tam: 34; anchors.verticalCenter: parent.verticalCenter; onPulsado: fc.r.next() }
-        BotonCtl { icono: "repeat"; tam: 28; tenue: true; activo: !!(fc.r && fc.r.loopState !== MprisLoopState.None); anchors.verticalCenter: parent.verticalCenter
+        BotonCtl { icono: "skip_previous"; tam: 30; anchors.verticalCenter: parent.verticalCenter; onPulsado: fc.r.previous() }
+        BotonCtl { icono: fc.r && fc.r.isPlaying ? "pause" : "play_arrow"; tam: 34; lleno: true; anchors.verticalCenter: parent.verticalCenter; onPulsado: fc.r.togglePlaying() }
+        BotonCtl { icono: "skip_next"; tam: 30; anchors.verticalCenter: parent.verticalCenter; onPulsado: fc.r.next() }
+        BotonCtl { icono: "repeat"; tam: 26; tenue: true; activo: !!(fc.r && fc.r.loopState !== MprisLoopState.None); anchors.verticalCenter: parent.verticalCenter
                    onPulsado: if (fc.r && fc.r.loopSupported) fc.r.loopState = fc.r.loopState === MprisLoopState.None ? MprisLoopState.Playlist : MprisLoopState.None }
     }
     // Boton de "Mostrar letra": marcado mientras la letra se ve, apagado si la cancion no tiene
@@ -1277,11 +1276,11 @@ PanelWindow {
         property bool activo: false
         property bool habil: true
         signal pulsado()
-        width: 30; height: 30; radius: 10
+        width: 28; height: 28; radius: 9
         color: bl.activo ? Estilo.hover : zl.containsMouse && bl.habil ? Estilo.hover : Estilo.tarjeta
         opacity: bl.habil ? 1 : 0.35
         Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
-        Simbolo { anchors.centerIn: parent; text: "lyrics"; font.pixelSize: 17; color: bl.activo ? Estilo.texto : Estilo.texto2 }
+        Simbolo { anchors.centerIn: parent; text: "lyrics"; font.pixelSize: 16; color: bl.activo ? Estilo.texto : Estilo.texto2 }
         MouseArea { id: zl; anchors.fill: parent; hoverEnabled: true; enabled: bl.habil; cursorShape: Qt.PointingHandCursor; onClicked: bl.pulsado() }
     }
     // Caratula: un clic lleva a la ventana de la app que suena
@@ -1307,10 +1306,10 @@ PanelWindow {
         readonly property bool letraOn: hayLetra && win.letraVisible
         readonly property bool enMusica: win.vistaIsla === "musica"
         // Alto del contenido: lo que pide la vista. Sin musica se encoge a la altura de su recuadro.
-        readonly property real y0: 58
-        property real contenidoH: enMusica && !hayMusica ? 84 : 120
-        readonly property real filaY: y0 + contenidoH + (enMusica && !hayMusica ? 14 : 16)
-        readonly property real alto: filaY + 32 + 14
+        readonly property real y0: 50
+        property real contenidoH: enMusica && !hayMusica ? 72 : 100
+        readonly property real filaY: y0 + contenidoH + 12
+        readonly property real alto: filaY + 30 + 12
         implicitHeight: alto
         Behavior on contenidoH { NumberAnimation { duration: Estilo.t(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
 
@@ -1401,26 +1400,26 @@ PanelWindow {
                 // Columna del reproductor: a todo el ancho, o de 360 px cuando se muestra la letra
                 Item {
                     id: columna
-                    width: cn.letraOn ? 290 : repro.width; height: parent.height
+                    width: cn.letraOn ? 230 : repro.width; height: parent.height
                     Behavior on width { NumberAnimation { duration: Estilo.t(460); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
 
                     // Sin letra: caratula de 108, titulo, progreso y controles a su derecha
                     Item {
                         id: plano
-                        width: parent.width; height: 96; y: (parent.height - height) / 2
+                        width: parent.width; height: 82; y: (parent.height - height) / 2
                         opacity: cn.letraOn ? 0 : 1; visible: opacity > 0.01
                         Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
-                        CaratulaIsla { r: cn.r; width: 84; height: 84; radius: 14; y: 6 }
+                        CaratulaIsla { r: cn.r; width: 72; height: 72; radius: 12; y: 5 }
                         Column {
-                            x: 102; y: 4; width: parent.width - 102 - 42
-                            Texto { width: parent.width; text: cn.r ? (cn.r.trackTitle || cn.r.identity) : ""; font.pixelSize: 17; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                            Texto { width: parent.width; topPadding: 2; text: cn.r ? [cn.r.trackArtist, cn.r.trackAlbum].filter(s => s).join(" · ") || cn.r.identity : ""
-                                    color: Estilo.texto2; font.pixelSize: 13; elide: Text.ElideRight }
+                            x: 86; y: 2; width: parent.width - 86 - 36
+                            Texto { width: parent.width; text: cn.r ? (cn.r.trackTitle || cn.r.identity) : ""; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                            Texto { width: parent.width; topPadding: 1; text: cn.r ? [cn.r.trackArtist, cn.r.trackAlbum].filter(s => s).join(" · ") || cn.r.identity : ""
+                                    color: Estilo.texto2; font.pixelSize: 12; elide: Text.ElideRight }
                         }
-                        BotonLetra { x: parent.width - width; y: 2; activo: cn.letraOn; habil: cn.hayLetra; onPulsado: Estilo.poner("islaLetraVisible", !win.letraVisible) }
-                        BarraProgreso { r: cn.r; x: 102; y: 46; width: parent.width - 102 }
+                        BotonLetra { x: parent.width - width; y: 0; activo: cn.letraOn; habil: cn.hayLetra; onPulsado: Estilo.poner("islaLetraVisible", !win.letraVisible) }
+                        BarraProgreso { r: cn.r; x: 86; y: 38; width: parent.width - 86 }
                         Item {
-                            x: 102; y: 60; width: parent.width - 102; height: 40
+                            x: 86; y: 50; width: parent.width - 86; height: 34
                             FilaControles { r: cn.r; anchors.centerIn: parent }
                         }
                     }
@@ -1431,17 +1430,17 @@ PanelWindow {
                         width: parent.width; height: parent.height
                         opacity: cn.letraOn ? 1 : 0; visible: opacity > 0.01
                         Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
-                        CaratulaIsla { r: cn.r; width: 54; height: 54; radius: 12 }
+                        CaratulaIsla { r: cn.r; width: 46; height: 46; radius: 10 }
                         Column {
-                            x: 66; y: 27 - height / 2; width: parent.width - 66
-                            Texto { width: parent.width; text: cn.r ? (cn.r.trackTitle || cn.r.identity) : ""; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                            x: 56; y: 23 - height / 2; width: parent.width - 56
+                            Texto { width: parent.width; text: cn.r ? (cn.r.trackTitle || cn.r.identity) : ""; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
                             Texto { width: parent.width; topPadding: 1; text: cn.r ? [cn.r.trackArtist, cn.r.trackAlbum].filter(s => s).join(" · ") || cn.r.identity : ""
-                                    color: Estilo.texto2; font.pixelSize: 12; elide: Text.ElideRight }
+                                    color: Estilo.texto2; font.pixelSize: 11; elide: Text.ElideRight }
                         }
-                        BarraProgreso { r: cn.r; y: 64; width: parent.width }
-                        BotonLetra { y: 87; activo: cn.letraOn; habil: cn.hayLetra; onPulsado: Estilo.poner("islaLetraVisible", !win.letraVisible) }
+                        BarraProgreso { r: cn.r; y: 52; width: parent.width }
+                        BotonLetra { y: 71; activo: cn.letraOn; habil: cn.hayLetra; onPulsado: Estilo.poner("islaLetraVisible", !win.letraVisible) }
                         Item {
-                            x: 36; y: 82; width: parent.width - 36; height: 40
+                            x: 32; y: 68; width: parent.width - 32; height: 34
                             FilaControles { r: cn.r; anchors.centerIn: parent; spacing: 4 }
                         }
                     }
@@ -1449,35 +1448,72 @@ PanelWindow {
 
                 // Separador y letra: 5 lineas, la actual grande y las demas en dos niveles de gris
                 Rectangle {
-                    x: 312; y: 0; width: 1; height: parent.height; color: Estilo.linea
+                    x: 245; y: 0; width: 1; height: parent.height; color: Estilo.linea
                     opacity: cn.letraOn ? 1 : 0; visible: opacity > 0.01
                     Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
                 }
+                // Letra al estilo de Apple Music: grande y en negrita, la que suena arriba en blanco; las
+                // que vienen, mas tenues y un poco desenfocadas; la que paso se va hacia arriba. Al cambiar,
+                // cada linea sube con su propio retraso (ola). Un clic en una linea salta a ese momento.
                 Item {
                     id: zonaLetra
-                    x: 334; width: parent.width - 334; height: parent.height
+                    x: 262; width: parent.width - 262; height: parent.height
                     clip: true
                     opacity: cn.letraOn ? 1 : 0; visible: opacity > 0.01
-                    Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
-                    readonly property real paso: 24
+                    Behavior on opacity { NumberAnimation { duration: Estilo.t(240) } }
+                    readonly property real separacion: 8
+                    readonly property real arriba: 8            // donde queda la linea que suena
+                    // Alto de cada linea (las largas ocupan dos renglones): la posicion se suma desde la actual.
+                    property var alturas: []
+                    function posicion(i) {
+                        const c = Math.max(0, cn.lineaActual), h = k => (alturas[k] || 22) + separacion;
+                        let y = arriba;
+                        if (i >= c) for (let k = c; k < i; k++) y += h(k);
+                        else for (let k = i; k < c; k++) y -= h(k);
+                        return y;
+                    }
                     Repeater {
                         model: cn.letra.length
-                        delegate: Texto {
+                        delegate: Item {
                             id: linea
                             required property int index
                             readonly property int distancia: index - cn.lineaActual
-                            visible: distancia >= -2 && distancia <= 2
-                            width: zonaLetra.width
-                            elide: Text.ElideRight
-                            text: cn.letra[index][1]
-                            font.pixelSize: 17; font.weight: Font.DemiBold; font.letterSpacing: -0.2
-                            y: zonaLetra.height / 2 - height / 2 + distancia * zonaLetra.paso
-                            color: distancia === 0 ? Estilo.texto : Math.abs(distancia) === 1 ? Qt.tint(Estilo.texto2, Qt.alpha(Estilo.fondo, 0.15)) : Estilo.texto3
-                            scale: distancia === 0 ? 1 : 0.9
+                            readonly property bool cerca: distancia >= -2 && distancia <= 4
+                            visible: cerca && opacity > 0.01
+                            width: zonaLetra.width; height: textoLinea.height
+                            y: zonaLetra.posicion(index)
+                            opacity: distancia === 0 ? 1 : distancia < 0 ? 0.22 : Math.max(0.16, 0.42 - 0.08 * (distancia - 1))
+                            scale: distancia === 0 ? 1 : 0.97
                             transformOrigin: Item.Left
-                            Behavior on y { NumberAnimation { duration: Estilo.t(560); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
-                            Behavior on scale { NumberAnimation { duration: Estilo.t(560); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
-                            Behavior on color { ColorAnimation { duration: Estilo.t(420) } }
+                            Behavior on y {
+                                SequentialAnimation {
+                                    PauseAnimation { duration: Estilo.t(Math.max(0, linea.distancia) * 50) }
+                                    NumberAnimation { duration: Estilo.t(640); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos }
+                                }
+                            }
+                            Behavior on opacity { NumberAnimation { duration: Estilo.t(480); easing.type: Easing.OutCubic } }
+                            Behavior on scale { NumberAnimation { duration: Estilo.t(640); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+                            Texto {
+                                id: textoLinea
+                                width: parent.width
+                                wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                                lineHeight: 0.95
+                                text: cn.letra[linea.index][1]
+                                color: Estilo.texto
+                                font.pixelSize: 17; font.weight: Font.Bold; font.letterSpacing: -0.3
+                                onHeightChanged: { const a = zonaLetra.alturas.slice(); a[linea.index] = height; zonaLetra.alturas = a; }
+                                // Desenfoque suave en las que no suenan (como Apple Music)
+                                property real desenfoque: linea.distancia === 0 ? 0 : Math.min(0.5, 0.18 * Math.abs(linea.distancia))
+                                Behavior on desenfoque { NumberAnimation { duration: Estilo.t(480) } }
+                                layer.enabled: linea.visible && desenfoque > 0.01
+                                layer.effect: MultiEffect { blurEnabled: true; blur: textoLinea.desenfoque; blurMax: 6; autoPaddingEnabled: true }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: !!(cn.r && cn.r.canSeek)
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: cn.r.position = cn.letra[linea.index][0]
+                            }
                         }
                     }
                 }
@@ -1490,25 +1526,25 @@ PanelWindow {
                 Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
                 Rectangle {
                     id: recuadroNota
-                    width: 84; height: 84; radius: 14; color: Estilo.tarjeta
-                    Simbolo { anchors.centerIn: parent; text: "music_note"; font.pixelSize: 34; color: Estilo.texto3 }
+                    width: 72; height: 72; radius: 12; color: Estilo.tarjeta
+                    Simbolo { anchors.centerIn: parent; text: "music_note"; font.pixelSize: 28; color: Estilo.texto3 }
                 }
                 Column {
-                    x: 102; anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-                    Texto { text: "Nada sonando"; font.pixelSize: 17; font.weight: Font.DemiBold }
-                    Texto { text: "Elige algo para escuchar y aparecerá aquí."; color: Estilo.texto2; font.pixelSize: 13 }
+                    x: 86; anchors.verticalCenter: parent.verticalCenter
+                    spacing: 3
+                    Texto { text: "Nada sonando"; font.pixelSize: 15; font.weight: Font.DemiBold }
+                    Texto { text: "Elige algo para escuchar y aparecerá aquí."; color: Estilo.texto2; font.pixelSize: 12 }
                 }
                 Rectangle {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    width: filaAbrir.implicitWidth + 32; height: 34; radius: 17
+                    width: filaAbrir.implicitWidth + 28; height: 30; radius: 15
                     color: zAbrir.containsMouse ? Estilo.hover : Estilo.tarjeta
                     Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
                     Row {
                         id: filaAbrir
                         anchors.centerIn: parent; spacing: 10
                         Simbolo { text: "play_arrow"; font.pixelSize: 18; anchors.verticalCenter: parent.verticalCenter }
-                        Texto { text: "Abrir reproductor"; font.pixelSize: 13; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
+                        Texto { text: "Abrir reproductor"; font.pixelSize: 12; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
                     }
                     MouseArea {
                         id: zAbrir; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -1522,8 +1558,8 @@ PanelWindow {
         // =================== Vista Widgets (estilo iOS) ===================
         Row {
             id: vWidgets
-            y: cn.y0; width: parent.width; height: 120
-            spacing: 12
+            y: cn.y0; width: parent.width; height: 100
+            spacing: 10
             opacity: cn.enMusica ? 0 : 1; visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: Estilo.t(240); easing.type: Easing.OutCubic } }
             transform: Translate { y: (1 - vWidgets.opacity) * 8 }
@@ -1536,31 +1572,31 @@ PanelWindow {
         // =================== Fila de la Gota ===================
         Rectangle {
             id: filaGota
-            y: cn.filaY; width: parent.width; height: 32; radius: 16
+            y: cn.filaY; width: parent.width; height: 30; radius: 15
             color: zonaGota.containsMouse ? Estilo.realce : Estilo.hundido
             border.width: 1; border.color: Estilo.linea
             Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
             Item {
                 x: 5; anchors.verticalCenter: parent.verticalCenter
-                width: 22; height: 22
+                width: 20; height: 20
                 // Halo: solo mientras la Gota responde, y es la unica luz de la isla.
                 Rectangle {
-                    anchors.centerIn: parent; width: 30; height: 30; radius: 15
+                    anchors.centerIn: parent; width: 28; height: 28; radius: 14
                     color: Qt.alpha(Estilo.acento, 0.22)
                     opacity: Cerebro.ocupada ? 1 : 0; visible: opacity > 0.01
                     Behavior on opacity { NumberAnimation { duration: Estilo.t(300) } }
                     layer.enabled: visible
                     layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: 20; autoPaddingEnabled: true }
                 }
-                Rectangle { anchors.fill: parent; radius: 11; color: Estilo.hundido; border.width: 1; border.color: Estilo.linea }
+                Rectangle { anchors.fill: parent; radius: 10; color: Estilo.hundido; border.width: 1; border.color: Estilo.linea }
                 Asistente {
-                    anchors.centerIn: parent; width: 27; height: 27
+                    anchors.centerIn: parent; width: 25; height: 25
                     fondoNegro: true
                     emocion: asistenteIsla.emocion
                     visible: filaGota.visible && win.expandida
                 }
             }
-            Texto { x: 36; anchors.verticalCenter: parent.verticalCenter; text: "Pregúntale a la Gota…"; font.pixelSize: 13; color: Estilo.texto3 }
+            Texto { x: 32; anchors.verticalCenter: parent.verticalCenter; text: "Pregúntale a la Gota…"; font.pixelSize: 12; color: Estilo.texto3 }
             MouseArea {
                 id: zonaGota
                 anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -1577,7 +1613,7 @@ PanelWindow {
     component TarjetaClima: Rectangle {
         id: tcl
         property var d: null                    // { ciudad, temp, codigo, cond, max, min }
-        radius: 22; clip: true
+        radius: 18; clip: true
         readonly property int cod: d ? d.codigo : 119
         // Degradado de cielo segun la condicion
         readonly property var cielo: [113].includes(cod) ? ["#4A90D9", "#2C6CB0"]
@@ -1594,21 +1630,21 @@ PanelWindow {
             GradientStop { position: 1; color: tcl.cielo[1] }
         }
         Row {
-            x: 14; y: 12; spacing: 4
-            TextoIos { text: tcl.d ? tcl.d.ciudad : "Clima"; font.pixelSize: 13; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+            x: 12; y: 10; spacing: 3
+            TextoIos { text: tcl.d ? tcl.d.ciudad : "Clima"; font.pixelSize: 12; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
             Simbolo { text: "near_me"; font.pixelSize: 13; color: "#ffffff"; anchors.verticalCenter: parent.verticalCenter; visible: !!tcl.d }
         }
-        TextoIos { x: 14; y: 28; text: tcl.d ? tcl.d.temp + "°" : "–"; font.pixelSize: 36; font.weight: Font.Light }
-        Simbolo { anchors { right: parent.right; rightMargin: 14; top: parent.top; topMargin: 10 } text: tcl.icono; font.pixelSize: 22; color: "#ffffff" }
+        TextoIos { x: 12; y: 24; text: tcl.d ? tcl.d.temp + "°" : "–"; font.pixelSize: 28; font.weight: Font.Light }
+        Simbolo { anchors { right: parent.right; rightMargin: 12; top: parent.top; topMargin: 8 } text: tcl.icono; font.pixelSize: 19; color: "#ffffff" }
         Column {
-            x: 14; anchors.bottom: parent.bottom; anchors.bottomMargin: 12; spacing: 1
-            TextoIos { text: tcl.d ? tcl.d.cond : "Sin datos"; font.pixelSize: 12; font.weight: Font.DemiBold }
-            TextoIos { text: tcl.d ? "Máx.: " + tcl.d.max + "°  Mín.: " + tcl.d.min + "°" : ""; font.pixelSize: 12; color: "#e6ffffff" }
+            x: 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; spacing: 0
+            TextoIos { width: tcl.width - 24; elide: Text.ElideRight; text: tcl.d ? tcl.d.cond : "Sin datos"; font.pixelSize: 11; font.weight: Font.DemiBold }
+            TextoIos { text: tcl.d ? "Máx.: " + tcl.d.max + "°  Mín.: " + tcl.d.min + "°" : ""; font.pixelSize: 11; color: "#e6ffffff" }
         }
     }
     component TarjetaCalendario: Rectangle {
         id: tca
-        radius: 22; color: "#1c1c1e"
+        radius: 18; color: "#1c1c1e"
         SystemClock { id: relojCal; precision: SystemClock.Minutes }
         readonly property date hoy: relojCal.date
         readonly property bool lunes: Estilo.barra?.semanaLunes ?? true
@@ -1616,21 +1652,21 @@ PanelWindow {
         readonly property date inicio: new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - atras - 7)
         function mayus(s) { return s.toUpperCase(); }
         Column {
-            x: 14; y: 12; spacing: 0
-            TextoIos { text: tca.mayus(Qt.locale("es_MX").toString(tca.hoy, "ddd").replace(/\./g, "")); color: "#ff453a"; font.pixelSize: 12; font.weight: Font.DemiBold }
-            TextoIos { text: tca.hoy.getDate(); font.pixelSize: 36; font.weight: Font.Light }
-            TextoIos { topPadding: 2; text: "Sin eventos"; color: "#98989d"; font.pixelSize: 11 }
+            x: 12; y: 10; spacing: 0
+            TextoIos { text: tca.mayus(Qt.locale("es_MX").toString(tca.hoy, "ddd").replace(/\./g, "")); color: "#ff453a"; font.pixelSize: 11; font.weight: Font.DemiBold }
+            TextoIos { text: tca.hoy.getDate(); font.pixelSize: 28; font.weight: Font.Light }
+            TextoIos { topPadding: 2; text: "Sin eventos"; color: "#98989d"; font.pixelSize: 10 }
         }
         Item {
             id: cuadro
-            anchors { right: parent.right; rightMargin: 12; top: parent.top; topMargin: 12 }
-            width: 7 * 16; height: 100
+            anchors { right: parent.right; rightMargin: 10; top: parent.top; topMargin: 10 }
+            width: 7 * 14; height: 80
             TextoIos { x: 0; text: tca.mayus(Qt.locale("es_MX").toString(tca.hoy, "MMMM")); color: "#ff453a"; font.pixelSize: 10; font.weight: Font.DemiBold }
             Grid {
-                y: 17; columns: 7
+                y: 15; columns: 7
                 Repeater {
                     model: tca.lunes ? ["L", "M", "X", "J", "V", "S", "D"] : ["D", "L", "M", "X", "J", "V", "S"]
-                    TextoIos { required property string modelData; width: 16; height: 14; horizontalAlignment: Text.AlignHCenter; text: modelData; color: "#98989d"; font.pixelSize: 9; font.weight: Font.DemiBold }
+                    TextoIos { required property string modelData; width: 14; height: 13; horizontalAlignment: Text.AlignHCenter; text: modelData; color: "#98989d"; font.pixelSize: 8; font.weight: Font.DemiBold }
                 }
                 Repeater {
                     model: 21
@@ -1638,9 +1674,9 @@ PanelWindow {
                         required property int index
                         readonly property date dia: new Date(tca.inicio.getFullYear(), tca.inicio.getMonth(), tca.inicio.getDate() + index)
                         readonly property bool esHoy: dia.getDate() === tca.hoy.getDate() && dia.getMonth() === tca.hoy.getMonth() && dia.getFullYear() === tca.hoy.getFullYear()
-                        width: 16; height: 18
-                        Rectangle { anchors.centerIn: parent; width: 17; height: 17; radius: 8.5; color: "#ff453a"; visible: parent.esHoy }
-                        TextoIos { anchors.centerIn: parent; text: parent.dia.getDate(); font.pixelSize: 10; font.weight: parent.esHoy ? Font.DemiBold : Font.Normal
+                        width: 14; height: 16
+                        Rectangle { anchors.centerIn: parent; width: 15; height: 15; radius: 7.5; color: "#ff453a"; visible: parent.esHoy }
+                        TextoIos { anchors.centerIn: parent; text: parent.dia.getDate(); font.pixelSize: 9; font.weight: parent.esHoy ? Font.DemiBold : Font.Normal
                                    color: parent.esHoy ? "#ffffff" : parent.dia.getMonth() === tca.hoy.getMonth() ? "#ffffff" : "#6c6c70" }
                     }
                 }
@@ -1650,11 +1686,11 @@ PanelWindow {
     component TarjetaEquipo: Rectangle {
         id: teq
         property var d: ({})
-        radius: 22; color: "#1c1c1e"
-        TextoIos { x: 14; y: 12; text: "Equipo"; font.pixelSize: 13; font.weight: Font.DemiBold }
+        radius: 18; color: "#1c1c1e"
+        TextoIos { x: 12; y: 10; text: "Equipo"; font.pixelSize: 12; font.weight: Font.DemiBold }
         Row {
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 34 }
-            spacing: 16
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 30 }
+            spacing: 12
             AnilloIos { fraccion: (teq.d.cpuUso || 0) / 100; tono: "#30d158"; texto: Math.round(teq.d.cpuUso || 0) + "%"; rotulo: "CPU" }
             AnilloIos { fraccion: teq.d.ramTotal ? teq.d.ramUsada / teq.d.ramTotal : 0; tono: "#0a84ff"; texto: Math.round(teq.d.ramTotal ? 100 * teq.d.ramUsada / teq.d.ramTotal : 0) + "%"; rotulo: "RAM" }
             AnilloIos { fraccion: Math.min(1, (teq.d.gpuTemp || 0) / 100); tono: "#ff9f0a"; texto: Math.round(teq.d.gpuTemp || 0) + "°"; rotulo: "GPU" }
@@ -1666,18 +1702,18 @@ PanelWindow {
         property color tono
         property string texto
         property string rotulo
-        width: 50; height: 68
+        width: 40; height: 56
         property real f: fraccion
         Behavior on f { NumberAnimation { duration: Estilo.t(700); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
         Shape {
-            x: 0; y: 0; width: 50; height: 50
+            x: 0; y: 0; width: 40; height: 40
             preferredRendererType: Shape.CurveRenderer
-            ShapePath { strokeColor: "#3a3a3c"; strokeWidth: 5; fillColor: "transparent"; PathAngleArc { centerX: 25; centerY: 25; radiusX: 22.5; radiusY: 22.5; startAngle: 0; sweepAngle: 360 } }
-            ShapePath { strokeColor: an.tono; strokeWidth: 5; fillColor: "transparent"; capStyle: ShapePath.RoundCap
-                        PathAngleArc { centerX: 25; centerY: 25; radiusX: 22.5; radiusY: 22.5; startAngle: -90; sweepAngle: Math.max(0.5, 360 * an.f) } }
+            ShapePath { strokeColor: "#3a3a3c"; strokeWidth: 4; fillColor: "transparent"; PathAngleArc { centerX: 20; centerY: 20; radiusX: 18; radiusY: 18; startAngle: 0; sweepAngle: 360 } }
+            ShapePath { strokeColor: an.tono; strokeWidth: 4; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                        PathAngleArc { centerX: 20; centerY: 20; radiusX: 18; radiusY: 18; startAngle: -90; sweepAngle: Math.max(0.5, 360 * an.f) } }
         }
-        TextoIos { x: 0; y: 0; width: 50; height: 50; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: an.texto; font.pixelSize: 12; font.weight: Font.DemiBold }
-        TextoIos { y: 54; width: 50; horizontalAlignment: Text.AlignHCenter; text: an.rotulo; color: "#98989d"; font.pixelSize: 11 }
+        TextoIos { x: 0; y: 0; width: 40; height: 40; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: an.texto; font.pixelSize: 10; font.weight: Font.DemiBold }
+        TextoIos { y: 43; width: 40; horizontalAlignment: Text.AlignHCenter; text: an.rotulo; color: "#98989d"; font.pixelSize: 10 }
     }
 
     component BotonAccion: Rectangle {

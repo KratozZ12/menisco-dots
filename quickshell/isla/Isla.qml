@@ -31,7 +31,7 @@ PanelWindow {
     readonly property real mitadVisible: forma.ancho / 2 + 2 * hombro
 
     anchors.top: true
-    implicitWidth: 720
+    implicitWidth: 1000
     implicitHeight: 400
     exclusiveZone: 42 + Estilo.grosorMarco
     color: "transparent"
@@ -42,10 +42,31 @@ PanelWindow {
     WlrLayershell.keyboardFocus: expandida && (conGota || (pestana === "acciones" && vistaAcciones === "nota")) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     property bool conGota: false                      // conversacion con la Gota en vez de las pestanas
     property string vistaAcciones: "botones"          // botones | nota | portapapeles
+    // Modo grande: vista elegida (musica | widgets), letra a la vista (se recuerda en menisco.json)
+    property string vistaIsla: "musica"
+    readonly property bool letraVisible: !!Estilo.valor("islaLetraVisible")
+    readonly property real hombroAbierto: 26           // curva concava que cuelga la isla abierta del borde
+    property alias horaTexto: hora
+    function elegirVista(v) { conGota = false; vistaIsla = v; Estilo.poner("islaVistaUltima", v); }
+    function cerrarIsla() { fijada = false; encima = false; }
+    function hacer(cmd) { Quickshell.execDetached(cmd); }
+    // Color: niri deja elegir un punto con el mouse e imprime el color.
+    Process {
+        id: tomarColor
+        command: ["niri", "msg", "pick-color"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const m = text.match(/#[0-9a-fA-F]{6}/);
+                if (!m) return;
+                Quickshell.execDetached(["wl-copy", m[0]]);
+                win.avisar({ tipo: "color", hex: m[0].toUpperCase(), ms: 3000 });
+            }
+        }
+    }
     // Con marco, la forma baja lo que mide el borde pero la ventana sigue pegada arriba: el cursor
     // empujado contra el borde de la pantalla tambien la abre.
     // En la vista general esta escondida: sin mascara no se abre al pasar por arriba.
-    mask: Region { x: forma.x0 - win.hombro; y: 0; width: Estilo.vistaGeneral ? 0 : forma.ancho + win.hombro * 2; height: forma.alto + Estilo.grosorMarco }
+    mask: Region { x: forma.x0 - win.hombroAbierto; y: 0; width: Estilo.vistaGeneral ? 0 : forma.ancho + win.hombroAbierto * 2; height: forma.alto + Estilo.grosorMarco }
 
     // ---------------- Estado ----------------
     property bool fijada: false                      // abierta con clic: no se cierra al salir el cursor
@@ -88,7 +109,7 @@ PanelWindow {
     Behavior on fundidoAviso { NumberAnimation { duration: Estilo.t(320) } }
     onExpandidaChanged: {
         if (expandida) {
-            if (Estilo.valor("islaPestana") !== "ultima") pestana = Estilo.valor("islaPestana");
+            vistaIsla = Estilo.valor("islaVista") === "ultima" ? Estilo.valor("islaVistaUltima") : Estilo.valor("islaVista");
             // el aviso que se veia vuelve a la fila (menos la musica)
             finAviso.stop();
             if (aviso && aviso.tipo !== "musica") colaAvisos = [aviso].concat(colaAvisos);
@@ -103,7 +124,7 @@ PanelWindow {
     Timer { id: reanudar; interval: 450; onTriggered: if (!win.expandida && !win.aviso) win.siguienteAviso() }
 
     // Tamano de la forma segun lo que muestra
-    readonly property var tamano: expandida ? [620, conGota ? 344 : 46 + cn.total + 21, 36]
+    readonly property var tamano: expandida ? [900, conGota ? 360 : cn.alto, 34]
         : !aviso ? [anchoPequena, 42, 20]
         : [anchoPequena, 42, 20]   // avisos: del mismo tamaño que la isla pequeña, con solo lo esencial
 
@@ -169,7 +190,7 @@ PanelWindow {
         readonly property var ajusteA: Estilo.ajusteForma(abierta)
         readonly property real bajada: (ajusteV[1] + (ajusteN[1] - ajusteV[1]) * cambio) * (1 - aClasica) + ajusteA[1] * aClasica
         readonly property string trazo: {
-            const hom = Math.min(win.hombro, esquina * 0.9);
+            const hom = Math.min(win.hombro + (win.hombroAbierto - win.hombro) * aClasica, esquina * 0.9);
             const v = Estilo.mitadForma(vieja, x0 - ajusteV[0], alto, esquina, hom);
             const n = Estilo.mitadForma(nueva, x0 - ajusteN[0], alto, esquina, hom);
             const c = Estilo.mitadForma(abierta, x0 - ajusteA[0], alto, esquina, hom);
@@ -241,7 +262,7 @@ PanelWindow {
                 Rectangle {
                     id: tinteMusica
                     anchors.fill: parent
-                    opacity: win.expandida && !win.conGota && win.musica && Estilo.valor("musicaTinte") ? (fondoAcciones.ruta ? 0.55 : 1) : 0
+                    opacity: 0   // modo grande: fondo liso, sin tinte de la caratula
                     z: 1   // encima de la imagen de fondo: con imagen, el color del disco la tine mas suave
                     visible: opacity > 0.01
                     Behavior on opacity { NumberAnimation { duration: Estilo.t(400) } }
@@ -259,7 +280,7 @@ PanelWindow {
                     id: fondoAcciones
                     anchors.fill: parent
                     readonly property string ruta: Estilo.valor("islaImagen")
-                    opacity: win.expandida && !win.conGota && ruta ? 1 : 0
+                    opacity: 0   // modo grande: fondo liso, sin imagen
                     visible: opacity > 0.01
                     Behavior on opacity { NumberAnimation { duration: Estilo.t(400); easing.type: Easing.OutCubic } }
                     Image {
@@ -349,7 +370,8 @@ PanelWindow {
                         : lado === "izquierda" ? -(parent.width / 2 - 18 - implicitWidth / 2)
                         : lado === "derecha" ? parent.width / 2 - 18 - implicitWidth / 2 : 0
                     Behavior on anchors.horizontalCenterOffset { NumberAnimation { duration: Estilo.t(200) } }
-                    anchors.verticalCenterOffset: 1
+                    anchors.verticalCenterOffset: win.expandida ? 15 : 1
+                    Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.OutCubic } }
                     opacity: win.expandida || (lado !== "" && !(lado === "derecha" && win.derechaOcupada)) ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
                     // Con fecha: la hora primero y la fecha detras, en gris y mas fina.
@@ -503,14 +525,14 @@ PanelWindow {
                 }
                 Row {
                     visible: !win.raiz.grabando && win.raiz.temporizadorRestante > 0
-                    anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                    anchors { right: parent.right; rightMargin: win.expandida ? 220 : 16; verticalCenter: parent.verticalCenter }
                     spacing: 6
                     Simbolo { text: "timer"; color: "#ff9f0a"; font.pixelSize: 17; anchors.verticalCenter: parent.verticalCenter }
                     Texto { text: win.mmss(win.raiz.temporizadorRestante); color: "#ff9f0a"; font.weight: Font.DemiBold; font.family: Estilo.fuenteMono }
                 }
                 Row {   // cronometro (desde el lanzador), en el mismo sitio; el temporizador tiene prioridad
                     visible: !win.raiz.grabando && win.raiz.temporizadorRestante <= 0 && win.raiz.cronometroInicio > 0
-                    anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                    anchors { right: parent.right; rightMargin: win.expandida ? 220 : 16; verticalCenter: parent.verticalCenter }
                     spacing: 6
                     Simbolo { text: "timer_play"; color: Estilo.tono("cronometro"); font.pixelSize: 17; anchors.verticalCenter: parent.verticalCenter }
                     Texto { text: win.mmss(win.raiz.cronometroSegundos); color: Estilo.tono("cronometro"); font.weight: Font.DemiBold; font.family: Estilo.fuenteMono; font.features: { "tnum": 1 } }
@@ -545,15 +567,18 @@ PanelWindow {
             // ---------- Expandida ----------
             Item {
                 id: cuerpo
-                x: 18; y: 46
-                width: parent.width - 36; height: 286
+                x: 28; y: 0
+                width: parent.width - 56; height: parent.height
                 opacity: win.expandida && forma.alto > 100 ? 1 : 0
                 visible: opacity > 0.01
                 Behavior on opacity { NumberAnimation { duration: Estilo.t(win.expandida ? 260 : 120) } }
 
                 // La charla ocupa todo el ancho (el boton grande de la Gota ya no existe; BotonAsistente.qml queda sin uso).
+                EncabezadoIsla { width: cuerpo.width; height: 72 }
+
                 PaginaGota {
-                    width: cuerpo.width; height: cuerpo.height
+                    y: 62
+                    width: cuerpo.width; height: cuerpo.height - 62 - 20
                     activa: win.conGota
                 }
 
@@ -893,7 +918,7 @@ PanelWindow {
     IpcHandler {
         target: "gota_" + (win.screen ? win.screen.name : "")
         function abrir(): void { win.conGota = true; win.fijada = true; }
-        function pestana(p: string): void { win.conGota = false; win.pestana = p; win.fijada = true; }
+        function pestana(p: string): void { win.conGota = false; win.pestana = p; win.fijada = true; win.vistaIsla = p === "widgets" ? "widgets" : "musica"; }
         function vista(v: string): void { win.vistaAcciones = v; }
         // Para probar: ... ipc call gota_HDMI-A-1 calendario   (otra vez lo cierra)
         function calendario(): void { win.conGota = false; win.fijada = true; win.calendario = !win.calendario; }
@@ -1095,21 +1120,187 @@ PanelWindow {
         Texto { id: etiqueta; anchors.centerIn: parent; visible: !!bm.texto; text: bm.texto; font.pixelSize: 12; font.weight: Font.DemiBold }
         MouseArea { id: zonaBm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (!bm.apagado) bm.pulsado() }
     }
-    // ---------------- Isla expandida nueva ----------------
-    // De arriba abajo: musica (solo si suena) con su letra, raya, cuatro acciones y la fila de la Gota.
-    // Medidas en px; `total` es lo que mide todo desde el borde de la hora (la forma suma 46 + 21).
+    // ---------------- Isla expandida (modo grande) ----------------
+    // Rectangulo ancho colgado del borde: encabezado (selector Musica/Widgets, fecha y hora, cuatro
+    // botones), contenido de la vista y la fila de la Gota. Medidas en px desde el borde de arriba de
+    // la isla: el encabezado se centra en y=36, el contenido empieza en y=74.
+    component EncabezadoIsla: Item {
+        id: enc
+        // Selector segmentado Musica | Widgets
+        Rectangle {
+            id: selectorVista
+            y: 20; width: 138; height: 32; radius: 16; color: Estilo.tarjeta
+            Rectangle {
+                y: 3; width: 66; height: 26; radius: 13; color: Estilo.hover
+                x: 3 + (win.vistaIsla === "widgets" ? 66 : 0)
+                Behavior on x { NumberAnimation { duration: Estilo.t(180); easing.type: Easing.OutCubic } }
+            }
+            Repeater {
+                model: [["musica", "Música"], ["widgets", "Widgets"]]
+                delegate: Item {
+                    required property var modelData
+                    required property int index
+                    x: 3 + index * 66; y: 3; width: 66; height: 26
+                    Texto {
+                        anchors.centerIn: parent; text: modelData[1]; font.pixelSize: 12; font.weight: Font.Medium
+                        color: win.vistaIsla === modelData[0] ? Estilo.texto : Estilo.texto2
+                        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                    }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.elegirVista(modelData[0]) }
+                }
+            }
+        }
+
+        // Fecha corta, a la izquierda de la hora (la hora la pinta la fila de arriba, al centro)
+        Texto {
+            anchors.right: parent.horizontalCenter; anchors.rightMargin: win.horaTexto.implicitWidth / 2 + 12
+            y: 36 - height / 2 + 1
+            text: Qt.locale("es_MX").toString(new Date(), "ddd d MMM").replace(/\./g, "")
+            color: Estilo.texto2; font.pixelSize: 15
+        }
+
+        // Derecha: cuatro botones de icono (o, con la Gota, la cancion en una linea)
+        Row {
+            id: botonesCab
+            anchors.right: parent.right; y: 18
+            spacing: 4
+            opacity: win.conGota ? 0 : 1; visible: opacity > 0.01
+            Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
+            Texto {
+                visible: win.raiz.grabando; anchors.verticalCenter: parent.verticalCenter; rightPadding: 6
+                text: win.mmss(win.raiz.segundosGrabando); color: Estilo.peligro; font.pixelSize: 13; font.family: Estilo.fuenteMono; font.features: { "tnum": 1 }
+            }
+            BotonCab { icono: "screenshot_region"; tip: "Capturar zona"
+                       onPulsado: { win.cerrarIsla(); win.hacer(["sh", "-c", "sleep 0.5; qs -p '" + Estilo.carpeta + "' ipc call captura abrir zona"]); } }
+            BotonCab { icono: "fullscreen"; tip: "Capturar pantalla"
+                       onPulsado: { win.cerrarIsla(); win.hacer(["sh", "-c", "sleep 0.6; niri msg action screenshot-screen"]); } }
+            BotonCab { icono: "radio_button_checked"; tip: win.raiz.grabando ? "Detener grabación" : "Grabar pantalla"; rojo: win.raiz.grabando
+                       onPulsado: { if (!win.raiz.grabando) win.cerrarIsla(); win.raiz.alternarGrabacion(); } }
+            BotonCab { icono: "colorize"; tip: "Obtener color"
+                       onPulsado: { win.cerrarIsla(); tomarColor.running = true; } }
+        }
+        Row {
+            anchors.right: parent.right; y: 36 - height / 2 + 1
+            spacing: 8
+            opacity: win.conGota && win.musica ? 1 : 0; visible: opacity > 0.01
+            Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4; color: win.musica && win.musica.isPlaying ? Estilo.texto2 : Estilo.texto3 }
+            Texto {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, 320); elide: Text.ElideRight
+                text: win.musica ? [win.musica.trackTitle || win.musica.identity, win.musica.trackArtist].filter(s => s).join(" · ") : ""
+                color: Estilo.texto2; font.pixelSize: 15
+            }
+        }
+    }
+    component BotonCab: Rectangle {
+        id: bcab
+        property string icono
+        property string tip
+        property bool rojo: false
+        signal pulsado()
+        width: 36; height: 36; radius: 18
+        color: zcab.containsMouse ? Estilo.hover : Estilo.nada
+        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        scale: zcab.pressed ? 0.92 : 1
+        Behavior on scale { NumberAnimation { duration: Estilo.t(120) } }
+        Simbolo { anchors.centerIn: parent; text: bcab.icono; font.pixelSize: 21; color: bcab.rojo ? Estilo.peligro : zcab.containsMouse ? Estilo.texto : Estilo.texto2 }
+        MouseArea { id: zcab; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: bcab.pulsado() }
+        Timer { id: esperaTip; interval: 450; running: zcab.containsMouse }
+        Rectangle {
+            visible: opacity > 0.01; opacity: zcab.containsMouse && !esperaTip.running ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Estilo.t(120) } }
+            x: bcab.width - width; y: bcab.height + 4; z: 20
+            width: textoTip.implicitWidth + 18; height: 26; radius: 9
+            color: Estilo.tarjeta; border.width: 1; border.color: Estilo.linea
+            Texto { id: textoTip; anchors.centerIn: parent; text: bcab.tip; font.pixelSize: 12; color: Estilo.texto }
+        }
+    }
+
+    // Progreso: tiempo que va, barra de 4 px (con busqueda si el reproductor deja) y lo que falta
+    component BarraProgreso: Item {
+        id: bp
+        property var r
+        height: 20
+        readonly property real largo: r && r.length > 0 ? r.length : 0
+        property real arrastre: -1
+        readonly property real fraccion: arrastre >= 0 ? arrastre : largo > 0 ? Math.min(1, r.position / largo) : 0
+        Texto { id: tIzq; width: 46; anchors.verticalCenter: parent.verticalCenter; text: bp.r ? win.mmss(bp.fraccion * bp.largo) : ""
+                color: Estilo.texto3; font.pixelSize: 13; font.family: Estilo.fuenteMono; font.features: { "tnum": 1 } }
+        Item {
+            id: pista
+            x: tIzq.width + 8; width: parent.width - tIzq.width - tDer.width - 16; height: parent.height
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: Estilo.linea }
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width * bp.fraccion; height: 4; radius: 2; color: Estilo.acento }
+            MouseArea {
+                cursorShape: Qt.PointingHandCursor
+                anchors.fill: parent; anchors.margins: -4
+                enabled: bp.r && bp.r.canSeek && bp.largo > 0
+                function mover(m) { bp.arrastre = Math.max(0, Math.min(1, (m.x - 4) / pista.width)); }
+                onPressed: m => mover(m)
+                onPositionChanged: m => { if (pressed) mover(m); }
+                onReleased: { bp.r.position = bp.arrastre * bp.largo; bp.arrastre = -1; }
+            }
+        }
+        Texto { id: tDer; width: 52; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight
+                text: bp.largo > 0 ? "-" + win.mmss(bp.largo - bp.fraccion * bp.largo) : ""
+                color: Estilo.texto3; font.pixelSize: 13; font.family: Estilo.fuenteMono; font.features: { "tnum": 1 } }
+    }
+    // Aleatorio, anterior, play/pausa (circulo de acento de 46), siguiente y repetir
+    component FilaControles: Row {
+        id: fc
+        property var r
+        spacing: 14
+        BotonCtl { icono: "shuffle"; tam: 32; tenue: true; activo: !!(fc.r && fc.r.shuffle); anchors.verticalCenter: parent.verticalCenter
+                   onPulsado: if (fc.r && fc.r.shuffleSupported) fc.r.shuffle = !fc.r.shuffle }
+        BotonCtl { icono: "skip_previous"; tam: 40; anchors.verticalCenter: parent.verticalCenter; onPulsado: fc.r.previous() }
+        BotonCtl { icono: fc.r && fc.r.isPlaying ? "pause" : "play_arrow"; tam: 46; lleno: true; anchors.verticalCenter: parent.verticalCenter; onPulsado: fc.r.togglePlaying() }
+        BotonCtl { icono: "skip_next"; tam: 40; anchors.verticalCenter: parent.verticalCenter; onPulsado: fc.r.next() }
+        BotonCtl { icono: "repeat"; tam: 32; tenue: true; activo: !!(fc.r && fc.r.loopState !== MprisLoopState.None); anchors.verticalCenter: parent.verticalCenter
+                   onPulsado: if (fc.r && fc.r.loopSupported) fc.r.loopState = fc.r.loopState === MprisLoopState.None ? MprisLoopState.Playlist : MprisLoopState.None }
+    }
+    // Boton de "Mostrar letra": marcado mientras la letra se ve, apagado si la cancion no tiene
+    component BotonLetra: Rectangle {
+        id: bl
+        property bool activo: false
+        property bool habil: true
+        signal pulsado()
+        width: 36; height: 36; radius: 13
+        color: bl.activo ? Estilo.hover : zl.containsMouse && bl.habil ? Estilo.hover : Estilo.tarjeta
+        opacity: bl.habil ? 1 : 0.35
+        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Simbolo { anchors.centerIn: parent; text: "lyrics"; font.pixelSize: 20; color: bl.activo ? Estilo.texto : Estilo.texto2 }
+        MouseArea { id: zl; anchors.fill: parent; hoverEnabled: true; enabled: bl.habil; cursorShape: Qt.PointingHandCursor; onClicked: bl.pulsado() }
+    }
+    // Caratula: un clic lleva a la ventana de la app que suena
+    component CaratulaIsla: ClippingRectangle {
+        id: cai
+        property var r
+        color: Estilo.tarjeta
+        Simbolo { anchors.centerIn: parent; text: "music_note"; font.pixelSize: cai.width * 0.3; color: Estilo.texto3; visible: !cai.r || !cai.r.trackArtUrl }
+        Image { anchors.fill: parent; source: cai.r ? cai.r.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(240, 240) }
+        MouseArea {
+            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+            onClicked: Quickshell.execDetached(["sh", "-c",
+                "id=$(niri msg -j windows | jq -r --arg k \"$1\" '[.[] | select(.app_id | ascii_downcase | contains($k))][0].id // empty'); " +
+                "[ -n \"$id\" ] && niri msg action focus-window --id \"$id\"", "sh", cai.r ? (cai.r.identity || "").toLowerCase() : ""])
+        }
+    }
+
     component CuerpoNuevo: Item {
         id: cn
         readonly property var r: win.musica
         readonly property bool hayMusica: !!r
         readonly property bool hayLetra: hayMusica && letra.length > 0 && Estilo.valor("musicaLetra")
-        // Lo que ocupa lo de arriba de las acciones (musica + letra + raya), y donde quedan las filas.
-        readonly property real extra: hayMusica ? 151 + (hayLetra ? 60 : 0) : 0
-        readonly property real total: 4 + extra + 64 + 46
-        // Las filas de abajo suben y bajan al mismo ritmo que la forma (misma curva), sin rebotar al encogerse.
-        property real ea: extra
-        Behavior on ea { NumberAnimation { id: animEa; duration: Estilo.t(560); easing.type: Easing.BezierSpline; easing.bezierCurve: animEa.targetValue < cn.ea ? Estilo.curvaIos : Estilo.curvaRebote } }
-        implicitHeight: total
+        readonly property bool letraOn: hayLetra && win.letraVisible
+        readonly property bool enMusica: win.vistaIsla === "musica"
+        // Alto del contenido: lo que pide la vista. Sin musica se encoge a la altura de su recuadro.
+        readonly property real y0: 74
+        property real contenidoH: enMusica && !hayMusica ? 108 : 150
+        readonly property real filaY: y0 + contenidoH + (enMusica && !hayMusica ? 16 : 20)
+        readonly property real alto: filaY + 38 + 19
+        implicitHeight: alto
+        Behavior on contenidoH { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.OutCubic } }
 
         // Posicion fresca mientras se ve (la letra la necesita al cuarto de segundo).
         Timer { interval: 250; repeat: true; running: win.expandida && cn.r && cn.r.isPlaying; onTriggered: cn.r.positionChanged() }
@@ -1153,184 +1344,209 @@ PanelWindow {
             onExited: if (cn.cancion !== cn.letraDe) cn.buscarLetra()
         }
 
-        // Color: niri deja elegir un punto con el mouse e imprime el color.
+        // ---- Datos de los widgets (solo se piden con la vista Widgets abierta) ----
+        readonly property bool midiendo: win.expandida && !enMusica
+        property var cl: null                   // clima de wttr.in (j1)
+        property real clHora: 0
+        Timer { interval: 1800000; repeat: true; running: cn.midiendo; triggeredOnStart: true
+                onTriggered: if (Date.now() - cn.clHora > 600000 && !lecturaClimaIsla.running) lecturaClimaIsla.running = true }
         Process {
-            id: tomarColor
-            command: ["niri", "msg", "pick-color"]
+            id: lecturaClimaIsla
+            command: ["curl", "-sf", "--max-time", "10", "https://wttr.in/?format=j1&lang=es"]
             stdout: StdioCollector {
                 onStreamFinished: {
-                    const m = text.match(/#[0-9a-fA-F]{6}/);
-                    if (!m) return;
-                    Quickshell.execDetached(["wl-copy", m[0]]);
-                    win.avisar({ tipo: "color", hex: m[0].toUpperCase(), ms: 3000 });
+                    try {
+                        const j = JSON.parse(text), c = j.current_condition[0], h = j.weather[0];
+                        cn.cl = { ciudad: j.nearest_area[0].areaName[0].value, temp: c.temp_C, codigo: Number(c.weatherCode),
+                                  cond: (c.lang_es && c.lang_es[0] ? c.lang_es[0].value : c.weatherDesc[0].value), max: h.maxtempC, min: h.mintempC };
+                        cn.clHora = Date.now();
+                    } catch (e) {}
                 }
             }
         }
-        function hacer(cmd) { Quickshell.execDetached(cmd); }
+        property var perf: ({})
+        Process {
+            running: cn.midiendo
+            command: ["python3", Estilo.carpeta + "/rendimiento.py", "2"]
+            stdout: SplitParser { onRead: l => { try { cn.perf = JSON.parse(l); } catch (e) {} } }
+        }
 
-        // ---------- Musica ----------
+        // =================== Vista Musica ===================
         Item {
-            id: bloqueMusica
-            y: 8; width: parent.width; height: 116
-            opacity: cn.hayMusica ? 1 : 0
-            visible: opacity > 0.01
+            id: vMusica
+            y: cn.y0; width: parent.width; height: cn.contenidoH
+            opacity: cn.enMusica ? 1 : 0; visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
 
-            // Un clic en la caratula lleva a la ventana de la app que suena.
-            ClippingRectangle {
-                id: caratula
-                width: 116; height: 116; radius: 14; color: Estilo.tarjeta
-                Simbolo { anchors.centerIn: parent; text: "music_note"; font.pixelSize: 34; color: Estilo.texto3; visible: !cn.r || !cn.r.trackArtUrl }
-                Image { anchors.fill: parent; source: cn.r ? cn.r.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(240, 240) }
-                MouseArea {
-                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                    onClicked: Quickshell.execDetached(["sh", "-c",
-                        "id=$(niri msg -j windows | jq -r --arg k \"$1\" '[.[] | select(.app_id | ascii_downcase | contains($k))][0].id // empty'); " +
-                        "[ -n \"$id\" ] && niri msg action focus-window --id \"$id\"", "sh", cn.r ? (cn.r.identity || "").toLowerCase() : ""])
-                }
-            }
-
+            // ---- Con reproductor ----
             Item {
-                x: caratula.width + 18; width: parent.width - x; height: parent.height
-                Column {
-                    width: parent.width
-                    Texto { width: parent.width; text: cn.r ? (cn.r.trackTitle || cn.r.identity) : ""; font.weight: Font.DemiBold; font.pixelSize: 17; elide: Text.ElideRight }
-                    Texto { width: parent.width; topPadding: 3; text: cn.r ? [cn.r.trackArtist, cn.r.identity].filter(s => s).join(" · ") : ""; color: Estilo.texto2; font.pixelSize: 13; elide: Text.ElideRight }
+                id: repro
+                anchors.fill: parent
+                opacity: cn.hayMusica ? 1 : 0; visible: opacity > 0.01
+                Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
+
+                // Columna del reproductor: a todo el ancho, o de 360 px cuando se muestra la letra
+                Item {
+                    id: columna
+                    width: cn.letraOn ? 360 : repro.width; height: parent.height
+                    Behavior on width { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.OutCubic } }
+
+                    // Sin letra: caratula de 108, titulo, progreso y controles a su derecha
+                    Item {
+                        id: plano
+                        width: parent.width; height: 124; y: (parent.height - height) / 2
+                        opacity: cn.letraOn ? 0 : 1; visible: opacity > 0.01
+                        Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
+                        CaratulaIsla { r: cn.r; width: 108; height: 108; radius: 16 }
+                        Column {
+                            x: 132; width: parent.width - 132 - 52
+                            Texto { width: parent.width; text: cn.r ? (cn.r.trackTitle || cn.r.identity) : ""; font.pixelSize: 21; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                            Texto { width: parent.width; topPadding: 3; text: cn.r ? [cn.r.trackArtist, cn.r.trackAlbum].filter(s => s).join(" · ") || cn.r.identity : ""
+                                    color: Estilo.texto2; font.pixelSize: 15; elide: Text.ElideRight }
+                        }
+                        BotonLetra { x: parent.width - width; y: 0; activo: cn.letraOn; habil: cn.hayLetra; onPulsado: Estilo.poner("islaLetraVisible", !win.letraVisible) }
+                        BarraProgreso { r: cn.r; x: 132; y: 58; width: parent.width - 132 }
+                        Item {
+                            x: 132; y: 78; width: parent.width - 132; height: 46
+                            FilaControles { r: cn.r; anchors.centerIn: parent }
+                        }
+                    }
+
+                    // Con letra: columna compacta (caratula de 72, titulo, progreso, controles)
+                    Item {
+                        id: compacto
+                        width: parent.width; height: parent.height
+                        opacity: cn.letraOn ? 1 : 0; visible: opacity > 0.01
+                        Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
+                        CaratulaIsla { r: cn.r; width: 72; height: 72; radius: 14 }
+                        Column {
+                            x: 88; y: 36 - height / 2; width: parent.width - 88
+                            Texto { width: parent.width; text: cn.r ? (cn.r.trackTitle || cn.r.identity) : ""; font.pixelSize: 18; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                            Texto { width: parent.width; topPadding: 2; text: cn.r ? [cn.r.trackArtist, cn.r.trackAlbum].filter(s => s).join(" · ") || cn.r.identity : ""
+                                    color: Estilo.texto2; font.pixelSize: 14; elide: Text.ElideRight }
+                        }
+                        BarraProgreso { r: cn.r; y: 84; width: parent.width }
+                        BotonLetra { y: 112; activo: cn.letraOn; habil: cn.hayLetra; onPulsado: Estilo.poner("islaLetraVisible", !win.letraVisible) }
+                        Item {
+                            x: 44; y: 107; width: parent.width - 44; height: 46
+                            FilaControles { r: cn.r; anchors.centerIn: parent; spacing: 8 }
+                        }
+                    }
                 }
-                // Barra, tiempos y controles pegados al borde de abajo de la caratula
+
+                // Separador y letra: 5 lineas, la actual grande y las demas en dos niveles de gris
+                Rectangle {
+                    x: 388; y: 0; width: 1; height: parent.height; color: Estilo.linea
+                    opacity: cn.letraOn ? 1 : 0; visible: opacity > 0.01
+                    Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
+                }
+                Item {
+                    id: zonaLetra
+                    x: 417; width: parent.width - 417; height: parent.height
+                    clip: true
+                    opacity: cn.letraOn ? 1 : 0; visible: opacity > 0.01
+                    Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
+                    readonly property real paso: 33
+                    Repeater {
+                        model: cn.letra.length
+                        delegate: Texto {
+                            id: linea
+                            required property int index
+                            readonly property int distancia: index - cn.lineaActual
+                            visible: distancia >= -2 && distancia <= 2
+                            width: zonaLetra.width
+                            elide: Text.ElideRight
+                            text: cn.letra[index][1]
+                            font.pixelSize: 22; font.weight: Font.DemiBold; font.letterSpacing: -0.3
+                            y: zonaLetra.height / 2 - height / 2 + distancia * zonaLetra.paso
+                            color: distancia === 0 ? Estilo.texto : Math.abs(distancia) === 1 ? Qt.tint(Estilo.texto2, Qt.alpha(Estilo.fondo, 0.15)) : Estilo.texto3
+                            scale: distancia === 0 ? 1 : 0.9
+                            transformOrigin: Item.Left
+                            Behavior on y { NumberAnimation { duration: Estilo.t(420); easing.type: Easing.OutCubic } }
+                            Behavior on scale { NumberAnimation { duration: Estilo.t(300) } }
+                            Behavior on color { ColorAnimation { duration: Estilo.t(300) } }
+                        }
+                    }
+                }
+            }
+
+            // ---- Sin reproductor ----
+            Item {
+                anchors.fill: parent
+                opacity: cn.hayMusica ? 0 : 1; visible: opacity > 0.01
+                Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
+                Rectangle {
+                    id: recuadroNota
+                    width: 108; height: 108; radius: 16; color: Estilo.tarjeta
+                    Simbolo { anchors.centerIn: parent; text: "music_note"; font.pixelSize: 44; color: Estilo.texto3 }
+                }
                 Column {
-                    width: parent.width
-                    anchors.bottom: parent.bottom
-                    Item {
-                        id: barraTiempo
-                        width: parent.width; height: 14
-                        readonly property real largo: cn.r && cn.r.length > 0 ? cn.r.length : 0
-                        property real arrastre: -1
-                        readonly property real fraccion: arrastre >= 0 ? arrastre : largo > 0 ? Math.min(1, cn.r.position / largo) : 0
-                        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 3; radius: 1.5; color: Estilo.linea }
-                        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width * barraTiempo.fraccion; height: 3; radius: 1.5; color: Estilo.acento }
-                        MouseArea {
-                            id: zonaBarra
-                            cursorShape: Qt.PointingHandCursor
-                            anchors.fill: parent; anchors.margins: -4
-                            enabled: cn.r && cn.r.canSeek && barraTiempo.largo > 0
-                            function mover(m) { barraTiempo.arrastre = Math.max(0, Math.min(1, (m.x - 4) / barraTiempo.width)); }
-                            onPressed: m => mover(m)
-                            onPositionChanged: m => { if (pressed) mover(m); }
-                            onReleased: { cn.r.position = barraTiempo.arrastre * barraTiempo.largo; barraTiempo.arrastre = -1; }
-                        }
+                    x: 132; anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    Texto { text: "Nada sonando"; font.pixelSize: 21; font.weight: Font.DemiBold }
+                    Texto { text: "Elige algo para escuchar y aparecerá aquí."; color: Estilo.texto2; font.pixelSize: 15 }
+                }
+                Rectangle {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    width: filaAbrir.implicitWidth + 44; height: 40; radius: 20
+                    color: zAbrir.containsMouse ? Estilo.hover : Estilo.tarjeta
+                    Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                    Row {
+                        id: filaAbrir
+                        anchors.centerIn: parent; spacing: 10
+                        Simbolo { text: "play_arrow"; font.pixelSize: 20; anchors.verticalCenter: parent.verticalCenter }
+                        Texto { text: "Abrir reproductor"; font.pixelSize: 15; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
                     }
-                    Item {
-                        width: parent.width; height: 16
-                        Texto { text: cn.r ? win.mmss(barraTiempo.fraccion * barraTiempo.largo) : ""; color: Estilo.texto3; font.pixelSize: 11; font.family: Estilo.fuenteMono }
-                        Texto { anchors.right: parent.right; text: barraTiempo.largo > 0 ? win.mmss(barraTiempo.largo) : ""; color: Estilo.texto3; font.pixelSize: 11; font.family: Estilo.fuenteMono }
-                    }
-                    Item {
-                        width: parent.width; height: 44
-                        Row {
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 14
-                            BotonCtl { icono: "shuffle"; tam: 32; tenue: true; activo: !!(cn.r && cn.r.shuffle); anchors.verticalCenter: parent.verticalCenter
-                                       onPulsado: if (cn.r && cn.r.shuffleSupported) cn.r.shuffle = !cn.r.shuffle }
-                            BotonCtl { icono: "skip_previous"; tam: 40; anchors.verticalCenter: parent.verticalCenter; onPulsado: cn.r.previous() }
-                            BotonCtl { icono: cn.r && cn.r.isPlaying ? "pause" : "play_arrow"; tam: 42; lleno: true; anchors.verticalCenter: parent.verticalCenter; onPulsado: cn.r.togglePlaying() }
-                            BotonCtl { icono: "skip_next"; tam: 40; anchors.verticalCenter: parent.verticalCenter; onPulsado: cn.r.next() }
-                            BotonCtl { icono: "repeat"; tam: 32; tenue: true; activo: !!(cn.r && cn.r.loopState !== MprisLoopState.None); anchors.verticalCenter: parent.verticalCenter
-                                       onPulsado: if (cn.r && cn.r.loopSupported) cn.r.loopState = cn.r.loopState === MprisLoopState.None ? MprisLoopState.Playlist : MprisLoopState.None }
-                        }
+                    MouseArea {
+                        id: zAbrir; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        // El reproductor predeterminado de audio del sistema
+                        onClicked: { win.cerrarIsla(); win.hacer(["sh", "-c", "f=$(xdg-mime query default audio/mpeg); [ -n \"$f\" ] && exec gtk-launch \"${f%.desktop}\""]); }
                     }
                 }
             }
         }
 
-        // ---------- Letra, al estilo de Apple Music ----------
-        // La que suena en blanco, la anterior apagada arriba y la siguiente esperando abajo (fuera del
-        // recorte). Al cambiar, cada linea sube a su sitio con su propio retraso: el bloque se mueve
-        // como una ola en vez de saltar entero.
-        Item {
-            id: zonaLetra
-            y: 136; width: parent.width; height: 48
-            clip: true
-            opacity: cn.hayLetra ? 1 : 0
-            visible: opacity > 0.01
-            Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
-            readonly property real paso: 24
-            Repeater {
-                model: cn.letra.length
-                delegate: Texto {
-                    id: linea
-                    required property int index
-                    readonly property int distancia: index - cn.lineaActual
-                    visible: distancia >= -2 && distancia <= 2
-                    width: zonaLetra.width
-                    elide: Text.ElideRight
-                    text: cn.letra[index][1]
-                    font.pixelSize: 16; font.weight: Font.DemiBold
-                    y: (distancia + 1) * zonaLetra.paso
-                    color: distancia === 0 ? Estilo.texto : Estilo.texto3
-                    opacity: distancia === 0 ? 1 : distancia === -1 ? 0.7 : distancia === 1 ? 0.4 : 0
-                    scale: distancia === 0 ? 1 : 0.86
-                    transformOrigin: Item.Left
-                    Behavior on y { NumberAnimation { duration: Estilo.t(620 + Math.max(0, linea.distancia) * 70); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaRebote } }
-                    Behavior on opacity { NumberAnimation { duration: Estilo.t(420) } }
-                    Behavior on scale { NumberAnimation { duration: Estilo.t(520); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(1.4) } }
-                    Behavior on color { ColorAnimation { duration: Estilo.t(420) } }
-                }
-            }
-        }
-
-        // ---------- Raya (solo con musica) ----------
-        Rectangle {
-            y: 4 + cn.ea - 17; width: parent.width; height: 1; color: Estilo.linea
-            opacity: cn.hayMusica ? 1 : 0
-            visible: opacity > 0.01
-            Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
-        }
-
-        // ---------- Acciones ----------
+        // =================== Vista Widgets (estilo iOS) ===================
         Row {
-            y: 4 + cn.ea
-            width: parent.width
-            spacing: 8
-            readonly property real an: (width - 3 * spacing) / 4
-            BotonAccion { width: parent.an; icono: "screenshot_region"; texto: "Zona"
-                          onPulsado: { win.fijada = false; win.encima = false; cn.hacer(["sh", "-c", "sleep 0.5; qs -p '" + Estilo.carpeta + "' ipc call captura abrir zona"]); } }
-            BotonAccion { width: parent.an; icono: "fullscreen"; texto: "Pantalla"
-                          onPulsado: { win.fijada = false; win.encima = false; cn.hacer(["sh", "-c", "sleep 0.6; niri msg action screenshot-screen"]); } }
-            BotonAccion { width: parent.an; icono: "radio_button_checked"; punto: win.raiz.grabando
-                          texto: win.raiz.grabando ? win.mmss(win.raiz.segundosGrabando) : "Grabar"
-                          onPulsado: { if (!win.raiz.grabando) { win.fijada = false; win.encima = false; } win.raiz.alternarGrabacion(); } }
-            BotonAccion { width: parent.an; icono: "colorize"; texto: "Color"
-                          onPulsado: { win.fijada = false; win.encima = false; tomarColor.running = true; } }
+            id: vWidgets
+            y: cn.y0; width: parent.width; height: 150
+            spacing: 14
+            opacity: cn.enMusica ? 0 : 1; visible: opacity > 0.01
+            Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
+            readonly property real an: (width - 2 * spacing) / 3
+            TarjetaClima { width: vWidgets.an; height: parent.height; d: cn.cl }
+            TarjetaCalendario { width: vWidgets.an; height: parent.height }
+            TarjetaEquipo { width: vWidgets.an; height: parent.height; d: cn.perf }
         }
 
-        // ---------- Fila de la Gota: abre la conversacion ----------
+        // =================== Fila de la Gota ===================
         Rectangle {
             id: filaGota
-            y: 4 + cn.ea + 64
-            width: parent.width; height: 46; radius: 23
+            y: cn.filaY; width: parent.width; height: 38; radius: 19
             color: zonaGota.containsMouse ? Estilo.realce : Estilo.hundido
             border.width: 1; border.color: Estilo.linea
             Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
             Item {
-                x: 11; anchors.verticalCenter: parent.verticalCenter
-                width: 34; height: 34
-                // Halo pequeno: la unica luz de la isla.
+                x: 6; anchors.verticalCenter: parent.verticalCenter
+                width: 26; height: 26
+                // Halo: solo mientras la Gota responde, y es la unica luz de la isla.
                 Rectangle {
-                    anchors.centerIn: parent; width: 38; height: 38; radius: 19
+                    anchors.centerIn: parent; width: 34; height: 34; radius: 17
                     color: Qt.alpha(Estilo.acento, 0.22)
-                    layer.enabled: true
+                    opacity: Cerebro.ocupada ? 1 : 0; visible: opacity > 0.01
+                    Behavior on opacity { NumberAnimation { duration: Estilo.t(300) } }
+                    layer.enabled: visible
                     layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: 20; autoPaddingEnabled: true }
                 }
-                Rectangle { anchors.fill: parent; radius: 17; color: Estilo.hundido; border.width: 1; border.color: Estilo.linea }
+                Rectangle { anchors.fill: parent; radius: 13; color: Estilo.hundido; border.width: 1; border.color: Estilo.linea }
                 Asistente {
-                    anchors.centerIn: parent; width: 40; height: 40
+                    anchors.centerIn: parent; width: 31; height: 31
                     fondoNegro: true
                     emocion: asistenteIsla.emocion
                     visible: filaGota.visible && win.expandida
                 }
             }
-            Texto { x: 58; anchors.verticalCenter: parent.verticalCenter; text: "Pregúntale a la Gota…"; font.pixelSize: 15; color: Estilo.texto3 }
+            Texto { x: 42; anchors.verticalCenter: parent.verticalCenter; text: "Pregúntale a la Gota…"; font.pixelSize: 14; color: Estilo.texto3 }
             MouseArea {
                 id: zonaGota
                 anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -1338,6 +1554,118 @@ PanelWindow {
             }
         }
     }
+
+    // ---------------- Widgets estilo iOS (modo oscuro; colores del sistema de iOS, letra Inter) ----------------
+    component TextoIos: Text {
+        color: "#ffffff"
+        font { family: "Inter"; pixelSize: 13 }
+    }
+    component TarjetaClima: Rectangle {
+        id: tcl
+        property var d: null                    // { ciudad, temp, codigo, cond, max, min }
+        radius: 22; clip: true
+        readonly property int cod: d ? d.codigo : 119
+        // Degradado de cielo segun la condicion
+        readonly property var cielo: [113].includes(cod) ? ["#4A90D9", "#2C6CB0"]
+            : [116, 119, 122].includes(cod) ? ["#5A86BD", "#36608F"]
+            : [143, 248, 260].includes(cod) ? ["#7A8794", "#566170"]
+            : [200, 386, 389, 392, 395].includes(cod) ? ["#3C4458", "#232838"]
+            : [179, 227, 230, 323, 326, 329, 332, 335, 338, 368, 371].includes(cod) ? ["#7E97B5", "#566F8D"]
+            : ["#4F6479", "#2F3F50"]
+        readonly property string icono: [113].includes(cod) ? "clear_day" : [116].includes(cod) ? "partly_cloudy_day" : [119, 122].includes(cod) ? "cloud"
+            : [143, 248, 260].includes(cod) ? "foggy" : [200, 386, 389, 392, 395].includes(cod) ? "thunderstorm"
+            : [179, 227, 230, 323, 326, 329, 332, 335, 338, 368, 371].includes(cod) ? "weather_snowy" : "rainy"
+        gradient: Gradient {
+            GradientStop { position: 0; color: tcl.cielo[0] }
+            GradientStop { position: 1; color: tcl.cielo[1] }
+        }
+        Row {
+            x: 16; y: 14; spacing: 4
+            TextoIos { text: tcl.d ? tcl.d.ciudad : "Clima"; font.pixelSize: 15; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+            Simbolo { text: "near_me"; font.pixelSize: 13; color: "#ffffff"; anchors.verticalCenter: parent.verticalCenter; visible: !!tcl.d }
+        }
+        TextoIos { x: 16; y: 34; text: tcl.d ? tcl.d.temp + "°" : "–"; font.pixelSize: 46; font.weight: Font.Light }
+        Simbolo { anchors { right: parent.right; rightMargin: 16; top: parent.top; topMargin: 12 } text: tcl.icono; font.pixelSize: 26; color: "#ffffff" }
+        Column {
+            x: 16; anchors.bottom: parent.bottom; anchors.bottomMargin: 14; spacing: 2
+            TextoIos { text: tcl.d ? tcl.d.cond : "Sin datos"; font.pixelSize: 13; font.weight: Font.DemiBold }
+            TextoIos { text: tcl.d ? "Máx.: " + tcl.d.max + "°  Mín.: " + tcl.d.min + "°" : ""; font.pixelSize: 13; color: "#e6ffffff" }
+        }
+    }
+    component TarjetaCalendario: Rectangle {
+        id: tca
+        radius: 22; color: "#1c1c1e"
+        SystemClock { id: relojCal; precision: SystemClock.Minutes }
+        readonly property date hoy: relojCal.date
+        readonly property bool lunes: Estilo.barra?.semanaLunes ?? true
+        readonly property int atras: (hoy.getDay() + (lunes ? 6 : 0)) % 7       // dias desde el inicio de su semana
+        readonly property date inicio: new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - atras - 7)
+        function mayus(s) { return s.toUpperCase(); }
+        Column {
+            x: 16; y: 14; spacing: 0
+            TextoIos { text: tca.mayus(Qt.locale("es_MX").toString(tca.hoy, "ddd").replace(/\./g, "")); color: "#ff453a"; font.pixelSize: 13; font.weight: Font.DemiBold }
+            TextoIos { text: tca.hoy.getDate(); font.pixelSize: 46; font.weight: Font.Light }
+            TextoIos { topPadding: 4; text: "Sin eventos hoy"; color: "#98989d"; font.pixelSize: 13 }
+        }
+        Item {
+            id: cuadro
+            anchors { right: parent.right; rightMargin: 14; top: parent.top; topMargin: 14 }
+            width: 7 * 19; height: 120
+            TextoIos { x: 0; text: tca.mayus(Qt.locale("es_MX").toString(tca.hoy, "MMMM")); color: "#ff453a"; font.pixelSize: 11; font.weight: Font.DemiBold }
+            Grid {
+                y: 22; columns: 7
+                Repeater {
+                    model: tca.lunes ? ["L", "M", "X", "J", "V", "S", "D"] : ["D", "L", "M", "X", "J", "V", "S"]
+                    TextoIos { required property string modelData; width: 19; height: 17; horizontalAlignment: Text.AlignHCenter; text: modelData; color: "#98989d"; font.pixelSize: 10; font.weight: Font.DemiBold }
+                }
+                Repeater {
+                    model: 21
+                    delegate: Item {
+                        required property int index
+                        readonly property date dia: new Date(tca.inicio.getFullYear(), tca.inicio.getMonth(), tca.inicio.getDate() + index)
+                        readonly property bool esHoy: dia.getDate() === tca.hoy.getDate() && dia.getMonth() === tca.hoy.getMonth() && dia.getFullYear() === tca.hoy.getFullYear()
+                        width: 19; height: 22
+                        Rectangle { anchors.centerIn: parent; width: 19; height: 19; radius: 9.5; color: "#ff453a"; visible: parent.esHoy }
+                        TextoIos { anchors.centerIn: parent; text: parent.dia.getDate(); font.pixelSize: 11; font.weight: parent.esHoy ? Font.DemiBold : Font.Normal
+                                   color: parent.esHoy ? "#ffffff" : parent.dia.getMonth() === tca.hoy.getMonth() ? "#ffffff" : "#6c6c70" }
+                    }
+                }
+            }
+        }
+    }
+    component TarjetaEquipo: Rectangle {
+        id: teq
+        property var d: ({})
+        radius: 22; color: "#1c1c1e"
+        TextoIos { x: 16; y: 14; text: "Equipo"; font.pixelSize: 15; font.weight: Font.DemiBold }
+        Row {
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 42 }
+            spacing: 22
+            AnilloIos { fraccion: (teq.d.cpuUso || 0) / 100; tono: "#30d158"; texto: Math.round(teq.d.cpuUso || 0) + "%"; rotulo: "CPU" }
+            AnilloIos { fraccion: teq.d.ramTotal ? teq.d.ramUsada / teq.d.ramTotal : 0; tono: "#0a84ff"; texto: Math.round(teq.d.ramTotal ? 100 * teq.d.ramUsada / teq.d.ramTotal : 0) + "%"; rotulo: "RAM" }
+            AnilloIos { fraccion: Math.min(1, (teq.d.gpuTemp || 0) / 100); tono: "#ff9f0a"; texto: Math.round(teq.d.gpuTemp || 0) + "°"; rotulo: "GPU" }
+        }
+    }
+    component AnilloIos: Item {
+        id: an
+        property real fraccion: 0
+        property color tono
+        property string texto
+        property string rotulo
+        width: 60; height: 82
+        property real f: fraccion
+        Behavior on f { NumberAnimation { duration: Estilo.t(500); easing.type: Easing.OutCubic } }
+        Shape {
+            x: 0; y: 0; width: 60; height: 60
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath { strokeColor: "#3a3a3c"; strokeWidth: 6; fillColor: "transparent"; PathAngleArc { centerX: 30; centerY: 30; radiusX: 27; radiusY: 27; startAngle: 0; sweepAngle: 360 } }
+            ShapePath { strokeColor: an.tono; strokeWidth: 6; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                        PathAngleArc { centerX: 30; centerY: 30; radiusX: 27; radiusY: 27; startAngle: -90; sweepAngle: Math.max(0.5, 360 * an.f) } }
+        }
+        TextoIos { x: 0; y: 0; width: 60; height: 60; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: an.texto; font.pixelSize: 14; font.weight: Font.DemiBold }
+        TextoIos { y: 65; width: 60; horizontalAlignment: Text.AlignHCenter; text: an.rotulo; color: "#98989d"; font.pixelSize: 12 }
+    }
+
     component BotonAccion: Rectangle {
         id: ba
         property string icono
@@ -2021,10 +2349,13 @@ PanelWindow {
                 spacing: 6
                 Texto {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: Cerebro.ocupada ? (Cerebro.estado === "aplicando" ? "Aplicando… " : "Pensando… ") + pg.segundos + " s" : ""
+                    text: Cerebro.ocupada ? (Cerebro.estado === "aplicando" ? "Aplicando… " : "Pensando… ") + pg.segundos + " s" : Cerebro.mensajes.length ? "Gota · Enter para seguir preguntando" : ""
                     color: Estilo.texto2; font.pixelSize: 11
                 }
-                BotonRedondo { icono: Cerebro.ocupada ? "stop" : "edit_square"; tenue: !Cerebro.ocupada && !Cerebro.mensajes.length; onPulsado: Cerebro.ocupada ? Cerebro.detener() : Cerebro.nueva() }
+                BotonTexto { visible: !Cerebro.ocupada && Cerebro.mensajes.some(m => m.de !== "yo"); anchors.verticalCenter: parent.verticalCenter; texto: "Copiar"; icono: "content_copy"
+                             onPulsado: { const g = Cerebro.mensajes.filter(m => m.de !== "yo"); Quickshell.execDetached(["wl-copy", g[g.length - 1].texto]); } }
+                BotonTexto { visible: !Cerebro.ocupada && Cerebro.mensajes.length > 0; anchors.verticalCenter: parent.verticalCenter; texto: "Nuevo chat"; icono: "edit_square"; onPulsado: Cerebro.nueva() }
+                BotonRedondo { visible: Cerebro.ocupada; icono: "stop"; onPulsado: Cerebro.detener() }
             }
         }
 

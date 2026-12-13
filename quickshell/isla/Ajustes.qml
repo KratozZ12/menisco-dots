@@ -1952,16 +1952,27 @@ PanelWindow {
                         FilaAvanzada {
                             titulo: "Al abrirla"
                             resumen: "Espera " + (({ corta: "corta", normal: "normal", larga: "larga" })[Estilo.valor("islaEspera")] ?? "")
-                                + " · abre en " + (({ musica: "Música", acciones: "Acciones", rendimiento: "Rendimiento", ultima: "la última pestaña" })[Estilo.valor("islaPestana")] ?? "")
+                                + " · abre en " + (({ musica: "Música", widgets: "Widgets", ultima: "la última vista" })[Estilo.valor("islaVista")] ?? "")
                             FilaTabla {
                                 numero: 1; titulo: "Espera antes de abrir"; que: "Cuánto esperar con el cursor encima"
                                 ControlSegmentos { grande: true; opciones: ["Corta", "Normal", "Larga"]; claves: ["corta", "normal", "larga"]; elegida: Estilo.valor("islaEspera"); onElegir: c => Estilo.poner("islaEspera", c) }
                             }
                             FilaTabla {
-                                numero: 2; titulo: "Pestaña al abrir"; que: "Con cuál empieza"
+                                numero: 2; titulo: "Vista al abrir"; que: "Con cuál empiezas cuando abres la isla"
                                 Desplegable {
-                                    opciones: [["musica", "Música"], ["acciones", "Acciones"], ["rendimiento", "Rendimiento"], ["ultima", "La última"]]
-                                    elegida: Estilo.valor("islaPestana"); onElegir: c => Estilo.poner("islaPestana", c)
+                                    opciones: [["musica", "Música"], ["widgets", "Widgets"], ["ultima", "La última que usaste"]]
+                                    elegida: Estilo.valor("islaVista"); onElegir: c => Estilo.poner("islaVista", c)
+                                }
+                            }
+                            FilaTabla {
+                                numero: 3; titulo: "Mostrar letra por defecto"; que: "La letra aparece junto al reproductor; se acuerda de lo último que elegiste"
+                                Llave { encendido: Estilo.valor("islaLetraVisible"); onCambiar: v => Estilo.poner("islaLetraVisible", v) }
+                            }
+                            FilaTabla {
+                                numero: 4; titulo: "Estilo de los widgets"; que: "Cómo se ven Clima, Calendario y Equipo"
+                                Desplegable {
+                                    opciones: [["ios", "iOS"]]
+                                    elegida: Estilo.valor("islaWidgetsEstilo"); onElegir: c => Estilo.poner("islaWidgetsEstilo", c)
                                 }
                             }
                         }

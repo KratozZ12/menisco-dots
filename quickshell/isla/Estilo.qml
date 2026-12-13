@@ -37,7 +37,8 @@ Singleton {
         reproductorForma: "redondeada", reproductorTinte: "nada", miniDockApps: [],   // botones de arriba
         islaImagen: "",   // imagen de fondo de la pestana Acciones ("" = ninguna)
           // clasica | biselada | octagono | ola | liquida | recta | pildora
-        islaAjustar: false, islaCursor: true, islaEspera: "normal", islaPestana: "acciones",   // pestana: musica | acciones | rendimiento | ultima
+        islaAjustar: false, islaCursor: true, islaEspera: "normal", islaPestana: "acciones",
+        islaVista: "musica", islaVistaUltima: "musica", islaLetraVisible: false, islaWidgetsEstilo: "ios",   // modo grande: vista al abrir (musica | widgets | ultima), letra a la vista, estilo de los widgets
         avisoMusica: true, avisoBt: true, avisoCaptura: true, avisoTemp: true,
         avisoGrados: 80, avisoDuracion: "normal",                          // corta | normal | larga
         avisoBateria: true, avisoSalida: false, avisoFallos: true,

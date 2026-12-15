@@ -18,7 +18,7 @@ Singleton {
         velocidad: "normal",            // lenta | normal | rapida
         rebote: "suave",                // nada | suave | mucho
         tema: "onix",                   // ver ordenTemas
-        superficies: "suave",           // suave | negro
+        superficies: "suave",           // suave | negro | intenso
         menuEscritorio: "compacto",     // menu del clic derecho en el fondo: compacto | rejilla | lista
         seguirFondo: true, fondoAcento: "", fondoAcento2: "",   // tema "delfondo"
         letra: "SF Pro",                // SF Pro | Inter
@@ -61,7 +61,7 @@ Singleton {
         barra: { lado: "derecha", altura: "centro", ancho: 372, boton: true, borde: false, clicFuera: true,
                  secciones: [{ id: "rapidos", ver: true }, { id: "niveles", ver: true }, { id: "equipo", ver: true }, { id: "calendario", ver: true },
                              { id: "energia", ver: true }, { id: "musica", ver: true }],
-                 energia: { estilo: "boton" }, equipoDiseno: "barras", calendarioDiseno: "semana",
+                 energia: { estilo: "boton" }, equipoDiseno: "barras", calendarioDiseno: "semana", nivelesDiseno: "columnas", musicaDiseno: "compacto",
                  rapidos: ["red", "bt", "dnd", "cafe"], rapidosDiseno: "tarjetas", semanaLunes: true }
     })
     function valor(clave) { return datos[clave] !== undefined ? datos[clave] : porDefecto[clave]; }
@@ -328,7 +328,18 @@ Singleton {
     // Superficies "negro": fondo, tarjetas y menu de Ónix con el acento del tema elegido.
     readonly property var tema: {
         const t = temas[valor("tema")] || temas.onix;
-        if (valor("superficies") !== "negro" || t === temas.onix) return t;
+        if (t === temas.onix) return t;
+        // "intenso": el color del tema se ve de verdad. Fondo y tarjetas se tinen con el acento y las
+        // letras (y con ellas los iconos, que usan su color) toman bastante de el.
+        if (valor("superficies") === "intenso") {
+            const m = (c, k) => Qt.tint(c, Qt.alpha(t.acento, k));
+            return Object.assign({}, t, {
+                fondo: m(t.fondo, 0.10), tarjeta: m(t.tarjeta, 0.16), hover: m(t.hover, 0.20), hundido: m(t.hundido, 0.09),
+                lateral: m(t.lateral ?? t.fondo, 0.12), borde: Qt.alpha(t.acento, 0.22), linea: Qt.alpha(t.acento, 0.14),
+                texto: m(t.texto, 0.30), texto2: m(t.texto2, 0.45), texto3: m(t.texto3, 0.40)
+            });
+        }
+        if (valor("superficies") !== "negro") return t;
         const o = temas.onix;
         return Object.assign({}, t, { fondo: o.fondo, tarjeta: o.tarjeta, hover: o.hover, hundido: o.hundido, lateral: o.lateral });
     }

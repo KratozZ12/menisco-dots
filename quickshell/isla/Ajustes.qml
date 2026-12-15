@@ -533,6 +533,10 @@ PanelWindow {
                 y: buscador.y + buscador.height + 4
                 width: lateral.width - 28
                 spacing: 1
+                // La linea de Menisco crece hasta llenar lo que sobra: asi Menisco queda pegado al fondo.
+                // Se suma a mano el alto del resto (no se lee implicitHeight: seria un bucle).
+                readonly property real altoResto: lateral.menu.reduce((t, m) => t + (m.cab ? 34 : m.sep ? 0 : 38) + 1, 0)
+                readonly property real altoLinea: Math.max(21, lateral.height - y - 14 - altoResto)
 
                 Repeater {
                     id: repMenu
@@ -545,10 +549,10 @@ PanelWindow {
                         readonly property bool elegida: !cab && !sep && ventana.seccion === modelData.id
 
                         width: parent.width
-                        height: sep ? 21 : cab ? 34 : 38
+                        height: sep ? listaLateral.altoLinea : cab ? 34 : 38
                         radius: 10
                         color: !cab && !sep && !elegida && zona.containsMouse ? Qt.alpha(Estilo.realce, 0.6) : Estilo.nada
-                        Rectangle { visible: fila.sep; anchors.verticalCenter: parent.verticalCenter; x: 10; width: parent.width - 20; height: 1; color: Estilo.linea }
+                        Rectangle { visible: fila.sep; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; x: 10; width: parent.width - 20; height: 1; color: Estilo.linea }
                         Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
 
                         Text {   // titulo de grupo
@@ -768,11 +772,11 @@ PanelWindow {
                     Texto { text: "Ajuste fino"; topPadding: 10; bottomPadding: 10; font { pixelSize: 17; weight: Font.DemiBold } }
                     TablaAjustes {
                     FilaTabla {
-                        numero: 1; titulo: "Superficies"; que: "Qué tan negro es el fondo de ventanas y tarjetas"
+                        numero: 1; titulo: "Superficies"; que: "Qué tanto se ve el color del tema en fondos, letras e iconos"
                         Desplegable {
                             readonly property bool esOnix: Estilo.valor("tema") === "onix"
                             enabled: !esOnix; opacity: esOnix ? 0.55 : 1
-                            opciones: [["negro", "Negro puro"], ["suave", "Suave"]]
+                            opciones: [["negro", "Negro puro"], ["suave", "Suave"], ["intenso", "Intenso"]]
                             elegida: esOnix ? "negro" : Estilo.valor("superficies")
                             onElegir: c => Estilo.poner("superficies", c)
                         }
@@ -2112,7 +2116,7 @@ PanelWindow {
                             Rectangle { anchors.fill: parent; color: "#73000000" }
                             IslaMini {
                                 id: islaAviso
-                                readonly property var musica: Mpris.players.values.find(pl => pl.isPlaying) ?? Mpris.players.values[0] ?? null
+                                readonly property var musica: Mpris.players.values.find(pl => pl.isPlaying) ?? Mpris.players.values[0] ?? null   // la de la tarjeta de musica de Inicio
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 ancho: 300; alto: 60; esquina: 24; hombro: 16
                                 Row {
@@ -4979,12 +4983,15 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         readonly property var iconos: ({ rapidos: "grid_view", niveles: "volume_up", equipo: "monitor", calendario: "calendar_today", energia: "power_settings_new", musica: "music_note" })
         // Alto de cada bloque en la miniatura: la mitad del real (la barra mide 372 px; la miniatura, la mitad).
         readonly property int nRapidos: Math.max(1, Math.min(4, Estilo.barra.rapidos.length))   // la miniatura pinta hasta cuatro
-        readonly property var altos: ({ niveles: 98, energia: 34, musica: 58,
+        readonly property var altos: ({
+            niveles: ({ columnas: 98, barras: 98, anillos: 76, diales: 72, puntos: 68 })[Estilo.barra.nivelesDiseno] || 98,
+            energia: ({ fila: 34, circulos: 40, segmentos: 28, deslizar: 54 })[Estilo.barra.energia.estilo] || 34,
+            musica: ({ compacto: 58, grande: 116, tenido: 58, vinilo: 58, tocadiscos: 58, disco: 58, mini: 30 })[Estilo.barra.musicaDiseno] || 58,
             rapidos: ({ tarjetas: 68, burbujas: 40, pildoras: Math.ceil(nRapidos / 2) * 31 - 4, lista: nRapidos * 24, chips: 42, partidos: 36 })[Estilo.barra.rapidosDiseno] || 68,
             equipo: ({ anillos: 52, barras: 50, historial: 76, doble: 44 })[Estilo.barra.equipoDiseno] || 50,
             calendario: ({ semana: 142, progreso: 146, tira: 66 })[Estilo.barra.calendarioDiseno] || 142 })
         readonly property var guardadas: Estilo.barra.secciones
-        readonly property bool energiaFila: Estilo.barra.energia.estilo === "fila"
+        readonly property bool energiaFila: Estilo.barra.energia.estilo !== "boton"   // en la barra, en cualquier estilo
         // Orden en vivo: mientras se arrastra cambia aqui; al soltar se guarda en los ajustes.
         property var orden: guardadas.map(s => s.id)
         onGuardadasChanged: orden = guardadas.map(s => s.id)
@@ -5009,6 +5016,10 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         readonly property var rapidosInfo: ({ red: ["lan", "Red"], bt: ["bluetooth", "Bluetooth"], dnd: ["dark_mode", "No molestar"], cafe: ["coffee", "Modo café"],
             captura: ["screenshot_region", "Captura"], isla: ["pill", "Isla"], vidrio: ["water_drop", "Liquid glass"], grabar: ["videocam", "Grabar"] })
         readonly property var musica: Mpris.players.values.find(pl => pl.isPlaying) ?? Mpris.players.values[0] ?? null
+        readonly property string arteMusica: musica ? musica.trackArtUrl || "" : ""
+        // Colores de los niveles en la miniatura: los de la barra (ambar en Onix, el acento en los demas).
+        function tinteNivel(i) { return Estilo.coloresIos ? ["#fff1d6", "#ff9f1a", "#ffc94d"][i] : Estilo.ios(["", "mic", "brillo"][i]); }
+        readonly property var muestraNiveles: [0.8, 0.5, 0.7]
 
         // ---- Pantalla en miniatura ----
         ClippingRectangle {
@@ -5046,7 +5057,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                     anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 9 }
                     spacing: 4
                     Rectangle { width: 20; height: 20; radius: 6; color: Estilo.tarjeta; Simbolo { anchors.centerIn: parent; text: "tune"; font.pixelSize: 11; color: Estilo.texto } }
-                    Rectangle { visible: Estilo.barra.energia.estilo !== "fila" && ed.activa("energia"); width: 20; height: 20; radius: 6; color: Estilo.tarjeta
+                    Rectangle { visible: Estilo.barra.energia.estilo === "boton" && ed.activa("energia"); width: 20; height: 20; radius: 6; color: Estilo.tarjeta
                         Simbolo { anchors.centerIn: parent; text: "power_settings_new"; font.pixelSize: 11; color: Estilo.texto } }
                 }
 
@@ -5246,12 +5257,14 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                             anchors { fill: parent; margins: 6 } spacing: 6
                             Row {
                                 id: columnasMini
+                                visible: !(Estilo.barra.nivelesDiseno in ({ barras: 1, anillos: 1, diales: 1, puntos: 1 }))
                                 width: parent.width; spacing: 4
                                 Repeater {
                                     model: [0.8, 0.5, 0.7]
                                     ClippingRectangle {
                                         id: colMini
                                         required property real modelData
+                                        required property int index
                                         width: (columnasMini.width - 8) / 3; height: 60; radius: 6; color: Estilo.hundido
                                         readonly property real pct: modelData * 100
                                         readonly property real nivel: height - modelData * height
@@ -5260,10 +5273,86 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                                             width: colMini.width; height: colMini.height
                                             preferredRendererType: Shape.CurveRenderer
                                             ShapePath {
-                                                fillColor: Estilo.acento; strokeWidth: -1
+                                                fillColor: ed.tinteNivel(colMini.index); strokeWidth: -1
                                                 PathSvg { path: "M 0," + (colMini.nivel - colMini.c) + " C " + (colMini.width * 0.22) + "," + (colMini.nivel + 0.55 * colMini.c) + " " + (colMini.width * 0.78) + "," + (colMini.nivel + 0.55 * colMini.c)
                                                                 + " " + colMini.width + "," + (colMini.nivel - colMini.c) + " L " + colMini.width + "," + colMini.height + " L 0," + colMini.height + " Z" }
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                            // barras
+                            Column {
+                                visible: Estilo.barra.nivelesDiseno === "barras"
+                                width: parent.width; spacing: 4
+                                Repeater {
+                                    model: 3
+                                    Item {
+                                        id: barraMini
+                                        required property int index
+                                        width: parent.width; height: 19
+                                        ClippingRectangle {
+                                            width: parent.width - 18; height: 19; radius: 6; color: Estilo.hundido
+                                            Rectangle { height: parent.height; width: parent.width * ed.muestraNiveles[barraMini.index]; color: ed.tinteNivel(barraMini.index) }
+                                        }
+                                        Text { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: Math.round(ed.muestraNiveles[barraMini.index] * 100)
+                                               color: Estilo.texto; font { family: Estilo.fuenteMono; pixelSize: 7 } }
+                                    }
+                                }
+                            }
+                            // anillos
+                            Row {
+                                visible: Estilo.barra.nivelesDiseno === "anillos"
+                                width: parent.width
+                                Repeater {
+                                    model: 3
+                                    Item {
+                                        id: aroMini
+                                        required property int index
+                                        width: parent.width / 3; height: 44
+                                        Shape {
+                                            width: 42; height: 42; anchors.centerIn: parent
+                                            preferredRendererType: Shape.CurveRenderer
+                                            ShapePath { strokeColor: Estilo.hundido; strokeWidth: 4.5; fillColor: "transparent"; PathAngleArc { centerX: 21; centerY: 21; radiusX: 18; radiusY: 18; startAngle: 0; sweepAngle: 360 } }
+                                            ShapePath { strokeColor: ed.tinteNivel(aroMini.index); strokeWidth: 4.5; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                                        PathAngleArc { centerX: 21; centerY: 21; radiusX: 18; radiusY: 18; startAngle: -90; sweepAngle: 360 * ed.muestraNiveles[aroMini.index] } }
+                                        }
+                                        Text { anchors.centerIn: parent; text: Math.round(ed.muestraNiveles[aroMini.index] * 100); color: Estilo.texto; font { family: Estilo.fuenteMono; pixelSize: 8 } }
+                                    }
+                                }
+                            }
+                            // diales
+                            Column {
+                                visible: Estilo.barra.nivelesDiseno === "diales"
+                                width: parent.width; spacing: 6; topPadding: 2
+                                Repeater {
+                                    model: 3
+                                    Item {
+                                        id: dialMini
+                                        required property int index
+                                        width: parent.width; height: 11
+                                        Rectangle { anchors.verticalCenter: parent.verticalCenter; x: 14; width: parent.width - 32; height: 3; radius: 1.5; color: Estilo.hundido
+                                            Rectangle { height: 3; radius: 1.5; width: parent.width * ed.muestraNiveles[dialMini.index]; color: ed.tinteNivel(dialMini.index) }
+                                            Rectangle { x: parent.width * ed.muestraNiveles[dialMini.index] - 4.5; anchors.verticalCenter: parent.verticalCenter; width: 9; height: 9; radius: 4.5; color: ed.tinteNivel(dialMini.index) } }
+                                        Simbolo { anchors.verticalCenter: parent.verticalCenter; text: ["volume_up", "mic", "light_mode"][dialMini.index]; font.pixelSize: 9; color: Estilo.texto2 }
+                                        Text { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: Math.round(ed.muestraNiveles[dialMini.index] * 100); color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 7 } }
+                                    }
+                                }
+                            }
+                            // puntos
+                            Column {
+                                visible: Estilo.barra.nivelesDiseno === "puntos"
+                                width: parent.width; spacing: 5
+                                Repeater {
+                                    model: 3
+                                    Row {
+                                        id: puntosMini
+                                        required property int index
+                                        spacing: 1.5
+                                        Repeater {
+                                            model: 20
+                                            Rectangle { required property int index; width: 5.5; height: 9; radius: 2.75
+                                                        color: index < Math.round(ed.muestraNiveles[puntosMini.index] * 20) ? ed.tinteNivel(puntosMini.index) : Estilo.realce }
                                         }
                                     }
                                 }
@@ -5358,7 +5447,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                         }
                         // Reproduciendo: caratula, titulo, artista, pausa y progreso
                         Item {
-                            visible: bloque.modelData === "musica"
+                            visible: bloque.modelData === "musica" && !(Estilo.barra.musicaDiseno in ({ grande: 1, tenido: 1, vinilo: 1, tocadiscos: 1, disco: 1, mini: 1 }))
                             anchors { fill: parent; margins: 6 }
                             ClippingRectangle {
                                 id: caratulaMini
@@ -5378,6 +5467,84 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                                 Simbolo { anchors.centerIn: parent; text: ed.musica && ed.musica.isPlaying ? "pause" : "play_arrow"; font.pixelSize: 11; color: Estilo.sobreAcento }
                             }
                             Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 2 } height: 2; radius: 1; color: Estilo.hundido }
+                        }
+                        // Reproduciendo en los otros disenos (a escala, con la caratula real si hay)
+                        Item {
+                            id: musMini
+                            visible: bloque.modelData === "musica" && Estilo.barra.musicaDiseno in ({ grande: 1, tenido: 1, vinilo: 1, tocadiscos: 1, disco: 1, mini: 1 })
+                            anchors.fill: parent
+                            readonly property string dis: Estilo.barra.musicaDiseno
+                            readonly property string titulo: ed.musica && ed.musica.trackTitle ? ed.musica.trackTitle : "Nada sonando"
+                            readonly property string artista: ed.musica ? ed.musica.trackArtist || "" : ""
+                            // grande
+                            ClippingRectangle {
+                                visible: musMini.dis === "grande"
+                                anchors.fill: parent; radius: 9; color: Estilo.tarjeta
+                                ClippingRectangle { width: parent.width; height: 85; color: Estilo.hundido
+                                    Image { anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; source: ed.arteMusica; sourceSize.width: 200 }
+                                    Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 24; color: "#8c000000"
+                                        Text { x: 6; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 12; elide: Text.ElideRight; text: musMini.titulo; color: "#ffffff"; font { family: Estilo.fuenteSans; pixelSize: 8; weight: Font.DemiBold } } } }
+                                Row { anchors.horizontalCenter: parent.horizontalCenter; y: 91; spacing: 8
+                                    Simbolo { anchors.verticalCenter: parent.verticalCenter; text: "skip_previous"; font.pixelSize: 10; color: Estilo.texto2 }
+                                    Rectangle { width: 18; height: 18; radius: 9; color: Estilo.acento; Simbolo { anchors.centerIn: parent; text: "pause"; font.pixelSize: 11; color: Estilo.sobreAcento } }
+                                    Simbolo { anchors.verticalCenter: parent.verticalCenter; text: "skip_next"; font.pixelSize: 10; color: Estilo.texto2 } }
+                            }
+                            // tenido, vinilo y mini comparten caratula + texto
+                            Rectangle {
+                                visible: musMini.dis !== "grande"
+                                anchors.fill: parent; radius: 9
+                                color: musMini.dis === "tenido" ? "#3a2a2a" : Estilo.tarjeta
+                                // disco grande: asoma por la derecha, cortado
+                                ClippingRectangle {
+                                    visible: musMini.dis === "disco"
+                                    anchors.fill: parent; radius: 9; color: "transparent"
+                                    Rectangle { x: parent.width - 50; y: -12; width: 80; height: 80; radius: 40; color: "#0e0e10"; border.width: 1; border.color: "#38ffffff"
+                                        Rectangle { anchors.centerIn: parent; width: 56; height: 56; radius: 28; color: "transparent"; border.width: 1; border.color: "#000000" }
+                                        ClippingRectangle { anchors.centerIn: parent; width: 26; height: 26; radius: 13; color: Estilo.hundido
+                                            Image { anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; source: ed.arteMusica; sourceSize: Qt.size(64, 64) } } }
+                                }
+                                // funda: el disco asoma detras de la caratula
+                                Rectangle { visible: musMini.dis === "vinilo"; x: 6 + 20; y: 6; width: 44; height: 44; radius: 22; color: "#0e0e10"; border.width: 1; border.color: "#38ffffff"
+                                    Rectangle { anchors.centerIn: parent; width: 30; height: 30; radius: 15; color: "transparent"; border.width: 1; border.color: "#000000" } }
+                                Item {
+                                    id: portadaMini
+                                    x: 6; y: musMini.dis === "mini" ? 5 : 6
+                                    visible: musMini.dis !== "disco"
+                                    width: musMini.dis === "disco" ? 0 : musMini.dis === "mini" ? 16 : musMini.dis === "vinilo" ? 44 : musMini.dis === "tocadiscos" ? 44 : 26; height: width
+                                    Rectangle { visible: musMini.dis === "tocadiscos"; anchors.fill: parent; radius: width / 2; color: "#0e0e10"; border.width: 1; border.color: "#38ffffff"
+                                        Rectangle { anchors.centerIn: parent; width: 30; height: 30; radius: 15; color: "transparent"; border.width: 1; border.color: "#000000" } }
+                                    ClippingRectangle {
+                                        anchors.centerIn: parent
+                                        width: musMini.dis === "tocadiscos" ? 16 : parent.width; height: width
+                                        radius: musMini.dis === "tocadiscos" ? width / 2 : musMini.dis === "vinilo" ? 3 : 5; color: Estilo.hundido
+                                        Image { anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; source: ed.arteMusica; sourceSize: Qt.size(64, 64) }
+                                    }
+                                }
+                                // brazo del tocadiscos
+                                Rectangle { visible: musMini.dis === "tocadiscos"; x: 44; y: 4; width: 1.5; height: 28; radius: 1; color: "#b8b8bd"; rotation: 22; transformOrigin: Item.Top }
+                                Column {
+                                    anchors { left: musMini.dis === "disco" ? parent.left : portadaMini.right; leftMargin: musMini.dis === "vinilo" ? 26 : musMini.dis === "tocadiscos" ? 14 : 6
+                                              right: parent.right; rightMargin: musMini.dis === "disco" ? 84 : 28; verticalCenter: musMini.dis === "disco" ? undefined : portadaMini.verticalCenter }
+                                    y: 10
+                                    Text { width: parent.width; elide: Text.ElideRight; text: musMini.titulo; color: musMini.dis === "tenido" ? "#ffffff" : Estilo.texto; font { family: Estilo.fuenteSans; pixelSize: 8; weight: Font.DemiBold } }
+                                    Text { visible: musMini.dis !== "mini"; width: parent.width; elide: Text.ElideRight; text: musMini.artista; color: Estilo.texto2; font { family: Estilo.fuenteSans; pixelSize: 7 } }
+                                }
+                                Rectangle {
+                                    anchors { right: parent.right; rightMargin: musMini.dis === "disco" ? 60 : 6; verticalCenter: musMini.dis === "disco" ? undefined : portadaMini.verticalCenter }
+                                    y: 32
+                                    visible: musMini.dis !== "vinilo"
+                                    width: musMini.dis === "mini" ? 12 : 18; height: width; radius: width / 2
+                                    color: musMini.dis === "tocadiscos" || musMini.dis === "disco" ? Estilo.acento : "transparent"
+                                    Simbolo { anchors.centerIn: parent; text: ed.musica && ed.musica.isPlaying ? "pause" : "play_arrow"; font.pixelSize: 11
+                                              color: musMini.dis === "tocadiscos" || musMini.dis === "disco" ? Estilo.sobreAcento : musMini.dis === "tenido" ? "#ffffff" : Estilo.texto }
+                                }
+                                Rectangle {
+                                    visible: musMini.dis !== "vinilo"
+                                    anchors { left: parent.left; leftMargin: 6; right: parent.right; rightMargin: musMini.dis === "tenido" ? 40 : 6; bottom: parent.bottom; bottomMargin: musMini.dis === "mini" ? 3 : 8 }
+                                    height: 2; radius: 1; color: musMini.dis === "tenido" ? "#40ffffff" : Estilo.hundido
+                                    Rectangle { height: 2; radius: 1; width: parent.width * 0.35; color: musMini.dis === "tenido" ? "#ffffff" : Estilo.acento }
+                                }
+                            }
                         }
                         // Calendario: el mes de hoy, con la semana como en los ajustes; hoy lleva borde de acento
                         Item {
@@ -5441,7 +5608,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                         }
                         // Energia en fila: bloquear, salir, reiniciar y apagar (solo con el estilo "fila")
                         Row {
-                            visible: bloque.modelData === "energia"
+                            visible: bloque.modelData === "energia" && Estilo.barra.energia.estilo === "fila"
                             anchors.fill: parent; spacing: 4
                             Repeater {
                                 model: ["lock", "logout", "restart_alt", "power_settings_new"]
@@ -5450,6 +5617,63 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                                     required property int index
                                     width: (parent.width - 12) / 4; height: parent.height; radius: 8; color: Estilo.tarjeta
                                     Simbolo { anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 12; color: parent.index === 3 ? Estilo.peligro : Estilo.texto }
+                                }
+                            }
+                        }
+
+                        // Energia en circulos, segmentos o deslizar
+                        Row {
+                            visible: bloque.modelData === "energia" && Estilo.barra.energia.estilo === "circulos"
+                            anchors.fill: parent
+                            Repeater {
+                                model: ["lock", "logout", "restart_alt", "power_settings_new"]
+                                Item {
+                                    id: circMini
+                                    required property string modelData
+                                    required property int index
+                                    width: parent.width / 4; height: parent.height
+                                    Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 28; height: 28; radius: 14
+                                        color: circMini.index === 3 ? Estilo.ios("apagar", Estilo.peligro) : Estilo.tarjeta
+                                        Simbolo { anchors.centerIn: parent; text: circMini.modelData; font.pixelSize: 12
+                                                  color: circMini.index === 3 ? "#ffffff" : circMini.index === 2 ? Estilo.ios("reiniciar", Estilo.texto) : Estilo.texto } }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            visible: bloque.modelData === "energia" && Estilo.barra.energia.estilo === "segmentos"
+                            anchors.fill: parent; radius: 8; color: Estilo.tarjeta
+                            Row {
+                                anchors.fill: parent
+                                Repeater {
+                                    model: ["lock", "logout", "restart_alt", "power_settings_new"]
+                                    Item {
+                                        id: segMini
+                                        required property string modelData
+                                        required property int index
+                                        width: parent.width / 4; height: parent.height
+                                        Rectangle { visible: segMini.index > 0; width: 1; height: 12; anchors.verticalCenter: parent.verticalCenter; color: Estilo.linea }
+                                        Simbolo { anchors.centerIn: parent; text: segMini.modelData; font.pixelSize: 11
+                                                  color: segMini.index === 3 ? Estilo.peligro : segMini.index === 2 ? Estilo.ios("reiniciar", Estilo.texto) : Estilo.texto }
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            visible: bloque.modelData === "energia" && Estilo.barra.energia.estilo === "deslizar"
+                            anchors.fill: parent; radius: 8; color: Estilo.tarjeta
+                            Rectangle {
+                                x: 4; y: 4; width: parent.width - 8; height: 24; radius: 12; color: Estilo.hundido
+                                Rectangle { x: 2; y: 2; width: 20; height: 20; radius: 10; color: Estilo.ios("apagar", Estilo.peligro)
+                                    Simbolo { anchors.centerIn: parent; text: "power_settings_new"; font.pixelSize: 11; color: "#ffffff" } }
+                                Text { anchors.centerIn: parent; text: "deslizar para apagar"; color: Estilo.texto2; font { family: Estilo.fuenteSans; pixelSize: 7 } }
+                            }
+                            Row {
+                                x: 4; y: 32; width: parent.width - 8; spacing: 3
+                                Repeater {
+                                    model: ["lock", "logout", "restart_alt"]
+                                    Rectangle { id: dzMini; required property string modelData; required property int index
+                                        width: (parent.width - 6) / 3; height: 17; radius: 6; color: Estilo.hundido
+                                        Simbolo { anchors.centerIn: parent; text: dzMini.modelData; font.pixelSize: 9; color: dzMini.index === 2 ? Estilo.ios("reiniciar", Estilo.texto) : Estilo.texto } }
                                 }
                             }
                         }
@@ -5517,6 +5741,8 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                             required property int index
                             width: listaSecciones.width
                             height: modelData === "energia" ? 56 + energiaOpc.implicitHeight + 16
+                                  : modelData === "niveles" ? 56 + nivelesOpc.implicitHeight + 16
+                                  : modelData === "musica" ? 56 + musicaOpc.implicitHeight + 16
                                   : modelData === "rapidos" ? 56 + rapidosOpc.implicitHeight + 16
                                   : modelData === "equipo" ? 56 + equipoOpc.implicitHeight + 16
                                   : modelData === "calendario" ? 56 + calendarioOpc.implicitHeight + 16 : 56
@@ -5599,16 +5825,64 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                                 x: 40; y: 56; width: parent.width - 54
                                 spacing: 8
                                 opacity: ed.activa("energia") ? 1 : 0.45
-                                ControlSegmentos {
-                                    grande: true
-                                    opciones: ["Un botón arriba", "Fila de botones"]; claves: ["boton", "fila"]
+                                Desplegable {
+                                    opciones: [["boton", "Un botón arriba"], ["fila", "Fila de botones"], ["circulos", "Círculos"],
+                                               ["segmentos", "Segmentos"], ["deslizar", "Deslizar para apagar"]]
                                     elegida: Estilo.barra.energia.estilo
                                     onElegir: c => Estilo.ponerBarra("energia", { estilo: c })
                                 }
                                 Texto {
                                     width: parent.width; wrapMode: Text.Wrap; color: Estilo.texto2; font.pixelSize: 13
-                                    text: Estilo.barra.energia.estilo === "fila" ? "Una fila de cuatro botones en la barra, que se arrastra como los demás bloques."
-                                                                                  : "Un botón junto a Ajustes que abre Bloquear, Salir, Reiniciar y Apagar."
+                                    text: ({ fila: "Una fila de cuatro botones en la barra, que se arrastra como los demás bloques.",
+                                             circulos: "Cuatro círculos de solo icono; el nombre sale al pasar el ratón.",
+                                             segmentos: "Una sola pastilla partida en cuatro.",
+                                             deslizar: "Como el iPhone: se arrastra el botón rojo hasta el final para apagar. Debajo, Bloquear, Salir y Reiniciar." })[Estilo.barra.energia.estilo]
+                                          || "Un botón junto a Ajustes que abre Bloquear, Salir, Reiniciar y Apagar."
+                                }
+                            }
+                            // Solo Niveles: el diseno.
+                            Column {
+                                id: nivelesOpc
+                                visible: filaSec.modelData === "niveles"
+                                x: 40; y: 56; width: parent.width - 54
+                                spacing: 8
+                                opacity: ed.activa("niveles") ? 1 : 0.45
+                                Desplegable {
+                                    opciones: [["columnas", "Columnas"], ["barras", "Barras"], ["anillos", "Anillos"], ["diales", "Diales finos"], ["puntos", "Puntos"]]
+                                    elegida: Estilo.barra.nivelesDiseno
+                                    onElegir: c => Estilo.ponerBarra("nivelesDiseno", c)
+                                }
+                                Texto {
+                                    width: parent.width; wrapMode: Text.Wrap; color: Estilo.texto2; font.pixelSize: 13
+                                    text: ({ columnas: "Tres vasos de agua con menisco que se llenan desde abajo.",
+                                             barras: "Deslizadores anchos, como el centro de control. Clic en el icono silencia.",
+                                             anillos: "Se giran con la rueda del ratón o arrastrando alrededor. Clic en el centro silencia.",
+                                             diales: "Tres líneas finas con perilla. Lo más compacto.",
+                                             puntos: "Veinte segmentos de 5 %, al estilo Nothing." })[Estilo.barra.nivelesDiseno] || ""
+                                }
+                            }
+                            // Solo Reproduciendo: el diseno.
+                            Column {
+                                id: musicaOpc
+                                visible: filaSec.modelData === "musica"
+                                x: 40; y: 56; width: parent.width - 54
+                                spacing: 8
+                                opacity: ed.activa("musica") ? 1 : 0.45
+                                Desplegable {
+                                    opciones: [["compacto", "Compacto"], ["grande", "Carátula grande"], ["tenido", "Teñido"], ["vinilo", "Vinilo en su funda"],
+                                               ["tocadiscos", "Tocadiscos"], ["disco", "Disco grande"], ["mini", "Mini"]]
+                                    elegida: Estilo.barra.musicaDiseno
+                                    onElegir: c => Estilo.ponerBarra("musicaDiseno", c)
+                                }
+                                Texto {
+                                    width: parent.width; wrapMode: Text.Wrap; color: Estilo.texto2; font.pixelSize: 13
+                                    text: ({ compacto: "Carátula pequeña con los controles al lado y el avance debajo.",
+                                             grande: "La portada a todo lo ancho, con el título encima.",
+                                             tenido: "La tarjeta toma el color de la carátula.",
+                                             vinilo: "La carátula es la funda y el disco sale girando por detrás mientras suena.",
+                                             tocadiscos: "Disco con brazo: la aguja avanza hacia el centro con la canción y se levanta en pausa.",
+                                             disco: "Un disco grande que asoma por el borde derecho, girando.",
+                                             mini: "Una sola línea: ocupa la mitad." })[Estilo.barra.musicaDiseno] || ""
                                 }
                             }
                         }

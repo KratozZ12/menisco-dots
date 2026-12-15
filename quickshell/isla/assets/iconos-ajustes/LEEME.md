@@ -5,4 +5,5 @@
 - `activo/` — squircle blanco, glifo en el color de la sección (página seleccionada).
 
 Archivos: inicio, color, glass, ventanas, isla, botones, dock, barra, notif, gota, pantallas, atajos.
+Menisco (menisco.svg): libro abierto, por ser la página de historia y novedades; cuadro oscuro de marca.
 Úsalos con `Image { source: "…svg"; sourceSize: Qt.size(48, 48) }` y muéstralos a 22–24 px para que se vean nítidos.

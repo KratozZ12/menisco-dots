@@ -26,7 +26,7 @@ PanelWindow {
     // Lado, altura y ancho salen de los ajustes (seccion Barra lateral).
     readonly property var cfg: Estilo.barra
     readonly property bool derecha: cfg.lado !== "izquierda"
-    readonly property bool energiaEnBoton: cfg.energia.estilo !== "fila" && cfg.secciones.some(s => s.id === "energia" && s.ver)
+    readonly property bool energiaEnBoton: cfg.energia.estilo === "boton" && cfg.secciones.some(s => s.id === "energia" && s.ver)
     anchors.right: derecha
     anchors.left: !derecha
     // La ventana es mas grande que el panel (holgura a cada lado): cuando el rebote lo agranda
@@ -459,7 +459,7 @@ PanelWindow {
                         required property var modelData
                         width: pInicio.width
                         // Oculto se sale de la columna y no deja hueco (sin musica, la tarjeta no ocupa nada).
-                        visible: modelData.id === "musica" ? !!barra.reproductor : modelData.id === "energia" ? barra.cfg.energia.estilo === "fila" : true
+                        visible: modelData.id === "musica" ? !!barra.reproductor : modelData.id === "energia" ? barra.cfg.energia.estilo !== "boton" : true
                         sourceComponent: ({ rapidos: cRapidos, niveles: cNiveles, equipo: cEquipo, musica: cMusica, calendario: cCalendario, energia: cEnergia })[modelData.id] ?? null
                     }
                 }
@@ -929,17 +929,51 @@ PanelWindow {
             width: parent.width
             height: contenido.implicitHeight + 24; radius: 16; color: Estilo.tarjeta
             readonly property int columnas: barra.brilloBus !== "" && barra.brillo >= 0 ? 3 : 2
+            readonly property string diseno: (barra.cfg.nivelesDiseno ?? "") || "columnas"
+            // Los otros disenos leen cada nivel por indice (0 volumen, 1 microfono, 2 brillo): el modelo
+            // del Repeater es fijo y no se rehace con cada cambio de volumen.
+            function icono(i) {
+                if (i === 0) return barra.salida && barra.salida.audio && barra.salida.audio.muted ? "volume_off" : "volume_up";
+                if (i === 1) return barra.entrada && barra.entrada.audio && barra.entrada.audio.muted ? "mic_off" : "mic";
+                return "light_mode";
+            }
+            function tinte(i) { return Estilo.coloresIos ? ["#fff1d6", "#ff9f1a", "#ffc94d"][i] : Estilo.ios(["", "mic", "brillo"][i]); }
+            function nivel(i) {
+                if (i === 0) return barra.salida && barra.salida.audio ? Math.min(1, barra.salida.audio.volume) : 0;
+                if (i === 1) return barra.entrada && barra.entrada.audio ? Math.min(1, barra.entrada.audio.volume) : 0;
+                return Math.max(0, barra.brillo);
+            }
+            function poner(i, v) {
+                v = Math.max(0, Math.min(1, v));
+                const n = i === 0 ? barra.salida : i === 1 ? barra.entrada : null;
+                if (i === 2) barra.ponerBrillo(v);
+                else if (n && n.audio) { n.audio.muted = false; n.audio.volume = v; }
+            }
+            function alternar(i) {
+                const n = i === 0 ? barra.salida : i === 1 ? barra.entrada : null;
+                if (n && n.audio) n.audio.muted = !n.audio.muted;
+            }
+            readonly property var nombres: ["Volumen", "Micrófono", "Brillo"]
             Column {
                 id: contenido
                 x: 12; y: 12; width: parent.width - 24
                 spacing: 10
+                Loader {
+                    width: parent.width
+                    active: niveles.diseno !== "columnas" && niveles.diseno !== ""
+                    visible: active
+                    sourceComponent: ({ barras: cNivBarras, anillos: cNivAnillos, diales: cNivDiales, puntos: cNivPuntos })[niveles.diseno] ?? null
+                    property var niv: niveles
+                }
                 Row {
                     id: filaNiveles
+                    visible: !(niveles.diseno in ({ barras: 1, anillos: 1, diales: 1, puntos: 1 }))
                     width: parent.width; spacing: 8
                     readonly property real ancho: (width - spacing * (niveles.columnas - 1)) / niveles.columnas
                     ColumnaNivel {
                         width: filaNiveles.ancho
                         icono: barra.salida && barra.salida.audio && barra.salida.audio.muted ? "volume_off" : "volume_up"
+                        relleno: Estilo.coloresIos ? "#fff1d6" : Estilo.ios(clave)
                         valor: barra.salida && barra.salida.audio ? Math.min(1, barra.salida.audio.volume) : 0
                         pulsable: true
                         onCambiar: v => { if (barra.salida && barra.salida.audio) { barra.salida.audio.muted = false; barra.salida.audio.volume = v; } }
@@ -948,6 +982,7 @@ PanelWindow {
                     ColumnaNivel {
                         width: filaNiveles.ancho
                         icono: barra.entrada && barra.entrada.audio && barra.entrada.audio.muted ? "mic_off" : "mic"; clave: "mic"
+                        relleno: Estilo.coloresIos ? "#ff9f1a" : Estilo.ios(clave)
                         valor: barra.entrada && barra.entrada.audio ? Math.min(1, barra.entrada.audio.volume) : 0
                         pulsable: true
                         onCambiar: v => { if (barra.entrada && barra.entrada.audio) { barra.entrada.audio.muted = false; barra.entrada.audio.volume = v; } }
@@ -957,6 +992,7 @@ PanelWindow {
                         visible: niveles.columnas === 3
                         width: filaNiveles.ancho
                         icono: "light_mode"; clave: "brillo"
+                        relleno: Estilo.coloresIos ? "#ffc94d" : Estilo.ios(clave)
                         valor: Math.max(0, barra.brillo)
                         onCambiar: v => barra.ponerBrillo(v)
                     }
@@ -971,6 +1007,176 @@ PanelWindow {
                     }
                     Simbolo { id: flechaSalida; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "chevron_right"; font.pixelSize: 18; color: Estilo.texto2 }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: barra.ir("sonido") }
+                }
+            }
+        }
+    }
+
+    // ---- Niveles en otros disenos (Ajustes > Barra lateral, nivelesDiseno) ----
+    // Todos reciben "niv" (la tarjeta de Niveles) por el Loader y piden cada dato por indice.
+    function sobre(c) { return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) > 0.6 ? "#000000" : "#ffffff"; }
+    // A: barras anchas, como el Centro de control. Arrastrar en la barra la fija; clic en el icono silencia.
+    Component {
+        id: cNivBarras
+        Column {
+            readonly property var niv: parent ? parent.niv : null
+            width: parent ? parent.width : 0
+            spacing: 8
+            Repeater {
+                model: niv.columnas
+                delegate: Item {
+                    id: nb
+                    required property int index
+                    width: parent.width; height: 38
+                    readonly property real v: niv.nivel(index)
+                    readonly property color c: niv.tinte(index)
+                    ClippingRectangle {
+                        id: pistaB
+                        width: parent.width - 40; height: 38; radius: 12; color: Estilo.hundido
+                        Rectangle {
+                            height: parent.height; color: nb.c
+                            width: parent.width * nb.v
+                            Behavior on width { enabled: !zonaNb.pressed; NumberAnimation { duration: Estilo.t(160); easing.type: Easing.OutCubic } }
+                        }
+                        Simbolo { x: 12; anchors.verticalCenter: parent.verticalCenter; text: niv.icono(nb.index); font.pixelSize: 18
+                                  color: nb.v * pistaB.width > 34 ? barra.sobre(nb.c) : Estilo.texto }
+                        MouseArea {
+                            id: zonaNb; anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onPressed: m => niv.poner(nb.index, m.x / width)
+                            onPositionChanged: m => { if (pressed) niv.poner(nb.index, m.x / width); }
+                            onWheel: w => niv.poner(nb.index, nb.v + (w.angleDelta.y > 0 ? 0.05 : -0.05))
+                        }
+                        MouseArea { visible: nb.index < 2; width: 38; height: parent.height; cursorShape: Qt.PointingHandCursor; onClicked: niv.alternar(nb.index) }
+                    }
+                    Texto { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: Math.round(nb.v * 100); font { family: Estilo.fuenteMono; pixelSize: 13 } }
+                }
+            }
+        }
+    }
+    // B: anillos. Se gira con la rueda o arrastrando alrededor; clic en el centro silencia.
+    Component {
+        id: cNivAnillos
+        Row {
+            readonly property var niv: parent ? parent.niv : null
+            width: parent ? parent.width : 0
+            height: 104
+            Repeater {
+                model: niv.columnas
+                delegate: Item {
+                    id: na
+                    required property int index
+                    width: parent.width / niv.columnas; height: 104
+                    readonly property real v: niv.nivel(index)
+                    property real dibujado: v
+                    Behavior on dibujado { enabled: !zonaNa.pressed; NumberAnimation { duration: Estilo.t(200); easing.type: Easing.OutCubic } }
+                    Item {
+                        id: aro
+                        width: 84; height: 84; anchors.horizontalCenter: parent.horizontalCenter
+                        Shape {
+                            anchors.fill: parent
+                            preferredRendererType: Shape.CurveRenderer
+                            ShapePath { strokeColor: Estilo.hundido; strokeWidth: 9; fillColor: "transparent"
+                                        PathAngleArc { centerX: 42; centerY: 42; radiusX: 36; radiusY: 36; startAngle: 0; sweepAngle: 360 } }
+                            ShapePath { strokeColor: niv.tinte(na.index); strokeWidth: 9; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                        PathAngleArc { centerX: 42; centerY: 42; radiusX: 36; radiusY: 36; startAngle: -90; sweepAngle: 359.9 * na.dibujado } }
+                        }
+                        Column {
+                            anchors.centerIn: parent
+                            Simbolo { anchors.horizontalCenter: parent.horizontalCenter; text: niv.icono(na.index); font.pixelSize: 18; color: Estilo.texto2 }
+                            Texto { anchors.horizontalCenter: parent.horizontalCenter; text: Math.round(na.v * 100); font { family: Estilo.fuenteMono; pixelSize: 14 } }
+                        }
+                        MouseArea {
+                            id: zonaNa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            property bool movio: false
+                            function angulo(m) { let a = Math.atan2(m.x - 42, -(m.y - 42)) / (2 * Math.PI); return a < 0 ? a + 1 : a; }
+                            onPressed: movio = false
+                            onPositionChanged: m => { if (pressed) { movio = true; niv.poner(na.index, angulo(m)); } }
+                            onClicked: if (!movio && na.index < 2) niv.alternar(na.index)
+                            onWheel: w => niv.poner(na.index, na.v + (w.angleDelta.y > 0 ? 0.05 : -0.05))
+                        }
+                    }
+                    Texto { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom } text: niv.nombres[na.index]; color: Estilo.texto3; font.pixelSize: 12 }
+                }
+            }
+        }
+    }
+    // C: diales finos: icono, linea de 6 px con perilla y numero. Lo mas compacto.
+    Component {
+        id: cNivDiales
+        Column {
+            readonly property var niv: parent ? parent.niv : null
+            width: parent ? parent.width : 0
+            topPadding: 4; bottomPadding: 4; spacing: 14
+            Repeater {
+                model: niv.columnas
+                delegate: Item {
+                    id: nd
+                    required property int index
+                    width: parent.width; height: 22
+                    readonly property real v: niv.nivel(index)
+                    readonly property color c: niv.tinte(index)
+                    Simbolo { id: icNd; anchors.verticalCenter: parent.verticalCenter; text: niv.icono(nd.index); font.pixelSize: 18; color: Estilo.texto2
+                              MouseArea { anchors.fill: parent; enabled: nd.index < 2; cursorShape: Qt.PointingHandCursor; onClicked: niv.alternar(nd.index) } }
+                    Item {
+                        id: pistaD
+                        anchors { left: icNd.right; leftMargin: 14; right: numD.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                        height: 22
+                        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 6; radius: 3; color: Estilo.hundido }
+                        Rectangle { id: llenoD; anchors.verticalCenter: parent.verticalCenter; height: 6; radius: 3; color: nd.c; width: parent.width * nd.v
+                                    Behavior on width { enabled: !zonaNd.pressed; NumberAnimation { duration: Estilo.t(160); easing.type: Easing.OutCubic } } }
+                        Rectangle { x: llenoD.width - 9; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; radius: 9; color: nd.c }
+                        MouseArea {
+                            id: zonaNd; anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onPressed: m => niv.poner(nd.index, m.x / width)
+                            onPositionChanged: m => { if (pressed) niv.poner(nd.index, m.x / width); }
+                            onWheel: w => niv.poner(nd.index, nd.v + (w.angleDelta.y > 0 ? 0.05 : -0.05))
+                        }
+                    }
+                    Texto { id: numD; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 30; horizontalAlignment: Text.AlignRight
+                            text: Math.round(nd.v * 100); color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 12 } }
+                }
+            }
+        }
+    }
+    // D: puntos: veinte segmentos de 5 %, al estilo Nothing.
+    Component {
+        id: cNivPuntos
+        Column {
+            readonly property var niv: parent ? parent.niv : null
+            width: parent ? parent.width : 0
+            spacing: 10
+            Repeater {
+                model: niv.columnas
+                delegate: Item {
+                    id: np
+                    required property int index
+                    width: parent.width; height: 18
+                    readonly property real v: niv.nivel(index)
+                    readonly property int llenos: Math.round(v * 20)
+                    Simbolo { id: icNp; width: 20; anchors.verticalCenter: parent.verticalCenter; text: niv.icono(np.index); font.pixelSize: 18; color: Estilo.texto2
+                              MouseArea { anchors.fill: parent; enabled: np.index < 2; cursorShape: Qt.PointingHandCursor; onClicked: niv.alternar(np.index) } }
+                    Row {
+                        id: segs
+                        anchors { left: icNp.right; leftMargin: 10; right: numP.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                        spacing: 3
+                        Repeater {
+                            model: 20
+                            Rectangle {
+                                required property int index
+                                width: (segs.width - 57) / 20; height: 14; radius: 7
+                                color: index < np.llenos ? niv.tinte(np.index) : Estilo.realce
+                                Behavior on color { ColorAnimation { duration: Estilo.t(120) } }
+                            }
+                        }
+                        MouseArea {
+                            width: segs.width; height: segs.height; cursorShape: Qt.PointingHandCursor
+                            onPressed: m => niv.poner(np.index, Math.ceil(m.x / width * 20) / 20)
+                            onPositionChanged: m => { if (pressed) niv.poner(np.index, Math.ceil(m.x / width * 20) / 20); }
+                            onWheel: w => niv.poner(np.index, (np.llenos + (w.angleDelta.y > 0 ? 1 : -1)) / 20)
+                        }
+                    }
+                    Texto { id: numP; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 30; horizontalAlignment: Text.AlignRight
+                            text: Math.round(np.v * 100); font { family: Estilo.fuenteMono; pixelSize: 12 } }
                 }
             }
         }
@@ -1101,9 +1307,286 @@ PanelWindow {
         }
     }
 
+    // Reproduciendo, en cinco disenos (Ajustes > Barra lateral, musicaDiseno). Solo existe si hay reproductor.
     Component {
         id: cMusica
+        Loader {
+            width: parent.width
+            sourceComponent: ({ grande: cMusGrande, tenido: cMusTenido, vinilo: cMusVinilo, tocadiscos: cMusTocadiscos, disco: cMusDisco, mini: cMusMini })[barra.cfg.musicaDiseno] ?? cMusCompacto
+        }
+    }
+    readonly property bool musHayTiempo: !!reproductor && reproductor.lengthSupported && reproductor.length > 0
+    readonly property real musAvance: musHayTiempo ? Math.max(0, Math.min(1, reproductor.position / reproductor.length)) : 0
+    readonly property string musTitulo: reproductor ? (reproductor.trackTitle || reproductor.identity) : ""
+    readonly property string musArtista: reproductor ? (reproductor.trackTitle ? reproductor.trackArtist || reproductor.identity : "Sin título") : ""
+    readonly property string musArte: reproductor ? reproductor.trackArtUrl || "" : ""
+    // Caratula (o una nota si no hay) recortada con el radio pedido.
+    component Caratula: ClippingRectangle {
+        color: Estilo.hundido
+        Simbolo { anchors.centerIn: parent; visible: barra.musArte === ""; text: "music_note"; font.pixelSize: parent.width * 0.4; color: Estilo.texto2 }
+        Image { anchors.fill: parent; source: barra.musArte; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(parent.width * 2, parent.height * 2) }
+    }
+    // A: caratula grande con el titulo encima, controles y tiempos debajo.
+    Component {
+        id: cMusGrande
+        ClippingRectangle {
+            width: parent ? parent.width : 0; height: 232; radius: 16; color: Estilo.tarjeta
+            Caratula { id: portadaG; width: parent.width; height: 170; radius: 0 }
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; bottom: portadaG.bottom }
+                height: 54; color: "#8c000000"
+                Column {
+                    anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    Texto { width: parent.width; text: barra.musTitulo; color: "#ffffff"; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                    Texto { width: parent.width; text: barra.musArtista; color: "#d0d0d0"; font.pixelSize: 12; elide: Text.ElideRight }
+                }
+            }
+            Texto { x: 12; y: 170 + (59 - height) / 2; text: barra.reproductor && barra.reproductor.positionSupported ? barra.minutos(barra.reproductor.position) : "—"; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 12 } }
+            Texto { anchors.right: parent.right; anchors.rightMargin: 12; y: 170 + (59 - height) / 2; text: barra.musHayTiempo ? barra.minutos(barra.reproductor.length) : "—"; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 12 } }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter; y: 170 + (59 - height) / 2
+                spacing: 14
+                BotonReproductor { icono: "skip_previous"; anchors.verticalCenter: parent.verticalCenter; onPulsado: barra.reproductor.previous() }
+                BotonReproductor { icono: barra.reproductor && barra.reproductor.isPlaying ? "pause" : "play_arrow"; principal: true; onPulsado: barra.reproductor.togglePlaying() }
+                BotonReproductor { icono: "skip_next"; anchors.verticalCenter: parent.verticalCenter; onPulsado: barra.reproductor.next() }
+            }
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 3; color: Estilo.hundido
+                Rectangle { height: 3; color: barra.colorCaratula; width: parent.width * barra.musAvance; Behavior on width { NumberAnimation { duration: Estilo.t(300) } } }
+            }
+        }
+    }
+    // B: la tarjeta entera toma el color de la caratula (oscurecido para que el texto blanco se lea).
+    Component {
+        id: cMusTenido
         Rectangle {
+            id: tn
+            width: parent ? parent.width : 0; height: 112; radius: 16
+            readonly property color base: barra.colorCaratula
+            color: Qt.rgba(base.r * 0.32, base.g * 0.32, base.b * 0.32, 1)
+            Behavior on color { ColorAnimation { duration: Estilo.t(450) } }
+            Caratula { id: portadaT; x: 12; y: 12; width: 52; height: 52; radius: 11 }
+            Column {
+                anchors { left: portadaT.right; leftMargin: 12; right: parent.right; rightMargin: 12; verticalCenter: portadaT.verticalCenter }
+                spacing: 2
+                Texto { width: parent.width; text: barra.musTitulo; color: "#ffffff"; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                Texto { width: parent.width; text: barra.musArtista; color: Qt.rgba(1, 1, 1, 0.65); font.pixelSize: 12; elide: Text.ElideRight }
+            }
+            Rectangle {
+                anchors { left: parent.left; leftMargin: 12; right: ctlT.left; rightMargin: 14; verticalCenter: ctlT.verticalCenter }
+                height: 4; radius: 2; color: Qt.rgba(1, 1, 1, 0.15)
+                Rectangle { height: 4; radius: 2; color: "#ffffff"; width: parent.width * barra.musAvance; Behavior on width { NumberAnimation { duration: Estilo.t(300) } } }
+            }
+            Row {
+                id: ctlT
+                anchors { right: parent.right; rightMargin: 8; bottom: parent.bottom; bottomMargin: 6 }
+                Repeater {
+                    model: ["skip_previous", "pp", "skip_next"]
+                    delegate: Item {
+                        required property string modelData
+                        width: 34; height: 34
+                        Simbolo { anchors.centerIn: parent; color: "#ffffff"; font.pixelSize: modelData === "pp" ? 24 : 20
+                                  text: modelData !== "pp" ? modelData : barra.reproductor && barra.reproductor.isPlaying ? "pause" : "play_arrow" }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: modelData === "pp" ? barra.reproductor.togglePlaying() : modelData === "skip_next" ? barra.reproductor.next() : barra.reproductor.previous() }
+                    }
+                }
+            }
+        }
+    }
+    // ---- Vinilo: disco negro con surcos finos, la caratula de etiqueta y un reflejo fijo ----
+    // Los surcos se pintan una vez en un Canvas que gira; el reflejo (dos haces de luz conicos) NO gira,
+    // como la luz de la lampara sobre un disco de verdad. Gira solo con musica sonando y la barra abierta.
+    component Vinilo: Item {
+        id: vin
+        property real etiqueta: 0.36            // diametro de la etiqueta respecto al disco
+        readonly property bool gira: !!barra.reproductor && barra.reproductor.isPlaying && barra.abierta && !Estilo.juego
+        Item {
+            id: giro
+            anchors.fill: parent
+            layer.enabled: true; layer.smooth: true
+            RotationAnimator on rotation { from: 0; to: 360; duration: 4000; loops: Animation.Infinite; running: vin.gira }
+            Canvas {
+                anchors.fill: parent
+                onWidthChanged: requestPaint()
+                onPaint: {
+                    const g = getContext("2d"), r = width / 2;
+                    g.reset();
+                    g.fillStyle = "#0e0e10"; g.beginPath(); g.arc(r, r, r, 0, 2 * Math.PI); g.fill();
+                    // Surcos: un anillo cada 1 px con brillo apenas distinto (semilla fija: siempre igual).
+                    let s = 7;
+                    const azar = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+                    const dentro = r * vin.etiqueta + 3;
+                    for (let k = r - 2; k > dentro; k -= 1) {
+                        g.strokeStyle = (k % 2 ? "rgba(255,255,255," : "rgba(0,0,0,") + (k % 2 ? 0.035 + azar() * 0.07 : 0.35 + azar() * 0.3).toFixed(3) + ")";
+                        g.lineWidth = 0.8;
+                        g.beginPath(); g.arc(r, r, k, 0, 2 * Math.PI); g.stroke();
+                    }
+                    // Separaciones entre pistas: anillos lisos y un poco mas claros.
+                    for (const f of [0.93, 0.78, 0.64]) {
+                        const k = dentro + (r - 2 - dentro) * f;
+                        g.strokeStyle = "rgba(0,0,0,0.85)"; g.lineWidth = 1.6;
+                        g.beginPath(); g.arc(r, r, k, 0, 2 * Math.PI); g.stroke();
+                    }
+                    // Borde del disco.
+                    g.strokeStyle = "rgba(255,255,255,0.22)"; g.lineWidth = 1;
+                    g.beginPath(); g.arc(r, r, r - 0.5, 0, 2 * Math.PI); g.stroke();
+                }
+            }
+            Caratula { anchors.centerIn: parent; width: parent.width * vin.etiqueta; height: width; radius: width / 2 }
+        }
+        // Reflejo fijo: dos haces opuestos, como en la maqueta.
+        Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeWidth: -1
+                fillGradient: ConicalGradient {
+                    centerX: vin.width / 2; centerY: vin.height / 2; angle: 20
+                    GradientStop { position: 0.00; color: "#00ffffff" }
+                    GradientStop { position: 0.08; color: "#00ffffff" }
+                    GradientStop { position: 0.125; color: "#4dffffff" }
+                    GradientStop { position: 0.17; color: "#00ffffff" }
+                    GradientStop { position: 0.58; color: "#00ffffff" }
+                    GradientStop { position: 0.625; color: "#38ffffff" }
+                    GradientStop { position: 0.67; color: "#00ffffff" }
+                    GradientStop { position: 1.00; color: "#00ffffff" }
+                }
+                PathAngleArc { centerX: vin.width / 2; centerY: vin.height / 2; radiusX: vin.width / 2 - 1; radiusY: radiusX; startAngle: 0; sweepAngle: 360 }
+            }
+        }
+        // Agujero del eje.
+        Rectangle { anchors.centerIn: parent; width: 5; height: 5; radius: 2.5; color: "#000000"; border.width: 0.5; border.color: "#40ffffff" }
+    }
+    // Onda de avance: barras fijas; las ya sonadas en el color de la caratula.
+    component Onda: Row {
+        id: onda
+        property int barras: 28
+        spacing: 2; height: 22
+        Repeater {
+            model: onda.barras
+            Rectangle {
+                required property int index
+                anchors.verticalCenter: parent.verticalCenter
+                width: 3; radius: 1.5
+                height: [6, 12, 16, 9, 14, 7, 11, 17, 8, 13, 6, 15, 10, 5, 12, 8, 16, 9, 14, 6, 11, 7, 13, 9, 15, 6, 10, 14][index % 28]
+                color: index < Math.round(barra.musAvance * onda.barras) ? barra.colorCaratula : Estilo.realce
+                Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
+            }
+        }
+    }
+    component TituloMusica: Column {
+        spacing: 2
+        Texto { width: parent.width; text: barra.musTitulo; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
+        Texto { width: parent.width; text: barra.musArtista; color: Estilo.texto2; font.pixelSize: 12; elide: Text.ElideRight }
+    }
+    readonly property string musAhora: reproductor && reproductor.positionSupported ? minutos(reproductor.position) : "—"
+    readonly property string musTotal: musHayTiempo ? minutos(reproductor.length) : "—"
+    // C1 (clave "vinilo"): la caratula es la funda y el disco asoma girando por detras; sonando sale mas.
+    Component {
+        id: cMusVinilo
+        ClippingRectangle {
+            id: tarjetaFunda
+            width: parent ? parent.width : 0; height: 112; radius: 16; color: Estilo.tarjeta
+            readonly property bool suena: !!barra.reproductor && barra.reproductor.isPlaying
+            Vinilo {
+                x: tarjetaFunda.suena ? 64 : 36; y: 12; width: 88; height: 88
+                Behavior on x { NumberAnimation { duration: Estilo.t(500); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+            }
+            Rectangle { x: 15; y: 15; width: 88; height: 88; radius: 7; color: "#a0000000" }   // sombra de la funda
+            Caratula { id: fundaV; x: 12; y: 12; width: 88; height: 88; radius: 6 }
+            MouseArea { anchors.fill: fundaV; cursorShape: Qt.PointingHandCursor; onClicked: barra.reproductor.togglePlaying() }
+            TituloMusica { id: titV; anchors { left: parent.left; leftMargin: 166; right: parent.right; rightMargin: 12 } y: 16 }
+            Onda { id: ondaV; x: 166; anchors.top: titV.bottom; anchors.topMargin: 10; barras: Math.max(8, Math.floor((parent.width - 178 + 2) / 5)) }
+            Texto { x: 166; anchors.top: ondaV.bottom; anchors.topMargin: 4; text: barra.musAhora; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
+            Texto { anchors { right: parent.right; rightMargin: 12; top: ondaV.bottom; topMargin: 4 } text: barra.musTotal; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
+        }
+    }
+    // C2: tocadiscos con brazo; la aguja avanza hacia el centro con la cancion y se levanta en pausa.
+    Component {
+        id: cMusTocadiscos
+        Rectangle {
+            width: parent ? parent.width : 0; height: 112; radius: 16; color: Estilo.tarjeta
+            Vinilo { id: discoT; x: 10; y: 10; width: 92; height: 92; etiqueta: 0.38 }
+            // Brazo: gira sobre su base (arriba a la derecha del disco). Afuera = 0°, centro del disco ~ 26°.
+            Item {
+                id: brazo
+                x: discoT.x + 66; y: 2; width: 50; height: 72
+                readonly property bool suena: !!barra.reproductor && barra.reproductor.isPlaying
+                transformOrigin: Item.TopLeft
+                Item {
+                    x: 40; y: 8; width: 1; height: 1
+                    rotation: brazo.suena ? 16 + barra.musAvance * 20 : -6
+                    Behavior on rotation { NumberAnimation { duration: Estilo.t(700); easing.type: Easing.InOutCubic } }
+                    Shape {
+                        x: -40; y: -8; width: 50; height: 72
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath { strokeColor: "#b8b8bd"; strokeWidth: 2.5; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                                    startX: 40; startY: 8; PathLine { x: 36; y: 48 } PathLine { x: 25; y: 59 } }
+                        ShapePath { strokeWidth: -1; fillColor: "#d8d8dc"
+                                    startX: 21; startY: 54; PathLine { x: 29; y: 61 } PathLine { x: 25; y: 66 } PathLine { x: 17; y: 59 } PathLine { x: 21; y: 54 } }
+                    }
+                }
+                Rectangle { x: 34; y: 2; width: 12; height: 12; radius: 6; color: "#2a2a2e"; border.width: 1; border.color: "#3a3a3e" }
+            }
+            TituloMusica { id: titT; anchors { left: parent.left; leftMargin: 122; right: parent.right; rightMargin: 12 } y: 16 }
+            Texto { anchors { left: titT.left; verticalCenter: ctlT2.verticalCenter } text: barra.musAhora + " / " + barra.musTotal; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
+            Row {
+                id: ctlT2
+                anchors { right: parent.right; rightMargin: 8; bottom: parent.bottom; bottomMargin: 12 }
+                spacing: 2
+                BotonReproductor { icono: "skip_previous"; anchors.verticalCenter: parent.verticalCenter; onPulsado: barra.reproductor.previous() }
+                BotonReproductor { icono: barra.reproductor && barra.reproductor.isPlaying ? "pause" : "play_arrow"; principal: true; onPulsado: barra.reproductor.togglePlaying() }
+                BotonReproductor { icono: "skip_next"; anchors.verticalCenter: parent.verticalCenter; onPulsado: barra.reproductor.next() }
+            }
+        }
+    }
+    // C3: disco grande, cortado por el borde derecho de la tarjeta.
+    Component {
+        id: cMusDisco
+        ClippingRectangle {
+            width: parent ? parent.width : 0; height: 112; radius: 16; color: Estilo.tarjeta
+            Vinilo { x: parent.width - 100; y: -24; width: 160; height: 160; etiqueta: 0.34 }
+            TituloMusica { id: titD; anchors { left: parent.left; leftMargin: 14; right: parent.right; rightMargin: 116 } y: 16 }
+            Row {
+                anchors { left: parent.left; leftMargin: 8; bottom: parent.bottom; bottomMargin: 12 }
+                spacing: 4
+                BotonReproductor { icono: "skip_previous"; anchors.verticalCenter: parent.verticalCenter; onPulsado: barra.reproductor.previous() }
+                BotonReproductor { icono: barra.reproductor && barra.reproductor.isPlaying ? "pause" : "play_arrow"; principal: true; onPulsado: barra.reproductor.togglePlaying() }
+                BotonReproductor { icono: "skip_next"; anchors.verticalCenter: parent.verticalCenter; onPulsado: barra.reproductor.next() }
+                Texto { anchors.verticalCenter: parent.verticalCenter; leftPadding: 6; text: barra.musAhora; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
+            }
+        }
+    }
+    // D: una sola linea: caratula pequena, titulo y artista, pausa y siguiente.
+    Component {
+        id: cMusMini
+        Rectangle {
+            width: parent ? parent.width : 0; height: 56; radius: 16; color: Estilo.tarjeta
+            Caratula { id: portadaM; x: 10; y: 10; width: 32; height: 32; radius: 8 }
+            Texto {
+                anchors { left: portadaM.right; leftMargin: 10; right: ctlM.left; rightMargin: 6; verticalCenter: portadaM.verticalCenter }
+                textFormat: Text.StyledText; elide: Text.ElideRight; font.pixelSize: 13
+                text: "<b>" + barra.musTitulo.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</b> <font color=\"" + Estilo.texto2 + "\">· "
+                      + barra.musArtista.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</font>"
+            }
+            Row {
+                id: ctlM
+                anchors { right: parent.right; rightMargin: 6; verticalCenter: portadaM.verticalCenter }
+                BotonReproductor { icono: barra.reproductor && barra.reproductor.isPlaying ? "pause" : "play_arrow"; onPulsado: barra.reproductor.togglePlaying() }
+                BotonReproductor { icono: "skip_next"; onPulsado: barra.reproductor.next() }
+            }
+            Rectangle {
+                x: 10; y: 48; width: parent.width - 20; height: 2; radius: 1; color: Estilo.hundido
+                Rectangle { height: 2; radius: 1; color: barra.colorCaratula; width: parent.width * barra.musAvance; Behavior on width { NumberAnimation { duration: Estilo.t(300) } } }
+            }
+        }
+    }
+    // Compacto: caratula de 52, titulo, controles al lado y el avance debajo.
+    Component {
+        id: cMusCompacto
+        Rectangle {
+            width: parent ? parent.width : 0
             height: 110; radius: 16; color: Estilo.tarjeta
             ClippingRectangle {
                 id: caratula
@@ -1147,9 +1630,134 @@ PanelWindow {
         Calendario { width: parent.width }
     }
 
-    // Energia en fila (estilo "fila"): cuatro tarjetas.
+    // Energia dentro de la barra: el estilo elegido (fila, circulos, segmentos o deslizar).
     Component {
         id: cEnergia
+        Loader {
+            width: parent.width
+            sourceComponent: ({ circulos: cEnCirculos, segmentos: cEnSegmentos, deslizar: cEnDeslizar })[barra.cfg.energia.estilo] ?? cEnFila
+        }
+    }
+    // Color del icono de cada accion: apagar (y la que espera confirmacion) en rojo, reiniciar naranja.
+    function tintaEnergia(id) {
+        return id === "apagar" || confirmar === id ? Estilo.ios("apagar", Estilo.peligro) : id === "reiniciar" ? Estilo.ios("reiniciar", Estilo.texto) : Estilo.texto;
+    }
+    // A: circulos de solo icono; el nombre (o "¿Seguro?") aparece debajo al pasar el raton.
+    Component {
+        id: cEnCirculos
+        Row {
+            width: parent ? parent.width : 0; height: 80
+            Repeater {
+                model: barra.accionesEnergia
+                delegate: Item {
+                    id: ci
+                    required property var modelData
+                    readonly property bool lleno: modelData.id === "apagar"
+                    width: parent.width / 4; height: 80
+                    Rectangle {
+                        id: bolaCi
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 56; height: 56; radius: 28
+                        color: ci.lleno ? Estilo.ios("apagar", Estilo.peligro) : zonaCi.containsMouse ? Estilo.realce : Estilo.tarjeta
+                        scale: zonaCi.pressed ? 0.92 : 1
+                        Behavior on scale { NumberAnimation { duration: Estilo.t(120) } }
+                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Simbolo { anchors.centerIn: parent; text: ci.modelData.icono; font.pixelSize: 22; color: ci.lleno ? "#ffffff" : barra.tintaEnergia(ci.modelData.id) }
+                        MouseArea { id: zonaCi; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barra.accionEnergia(ci.modelData.id) }
+                    }
+                    Texto {
+                        anchors { horizontalCenter: parent.horizontalCenter; top: bolaCi.bottom; topMargin: 6 }
+                        readonly property bool pide: barra.confirmar === ci.modelData.id
+                        text: pide ? "¿Seguro?" : ci.modelData.texto
+                        color: pide ? Estilo.ios("apagar", Estilo.peligro) : Estilo.texto2; font.pixelSize: 12
+                        opacity: zonaCi.containsMouse || pide ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Estilo.t(140) } }
+                    }
+                }
+            }
+        }
+    }
+    // B: una sola pastilla partida en cuatro.
+    Component {
+        id: cEnSegmentos
+        Rectangle {
+            width: parent ? parent.width : 0; height: 52; radius: 16; color: Estilo.tarjeta
+            clip: true
+            Row {
+                anchors.fill: parent
+                Repeater {
+                    model: barra.accionesEnergia
+                    delegate: Rectangle {
+                        id: sg
+                        required property var modelData
+                        required property int index
+                        width: parent.width / 4; height: parent.height
+                        color: zonaSg.containsMouse ? Estilo.realce : "transparent"
+                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Rectangle { visible: sg.index > 0; width: 1; height: 24; anchors.verticalCenter: parent.verticalCenter; color: Estilo.linea }
+                        Simbolo { anchors.centerIn: parent; visible: barra.confirmar !== sg.modelData.id; text: sg.modelData.icono; font.pixelSize: 19; color: barra.tintaEnergia(sg.modelData.id) }
+                        Texto { anchors.centerIn: parent; visible: barra.confirmar === sg.modelData.id; text: "¿Seguro?"; font.pixelSize: 12; color: Estilo.ios("apagar", Estilo.peligro) }
+                        MouseArea { id: zonaSg; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barra.accionEnergia(sg.modelData.id) }
+                    }
+                }
+            }
+        }
+    }
+    // C: deslizar para apagar, como el iPhone (llegar al final apaga sin segundo clic), y debajo
+    // Bloquear, Salir y Reiniciar.
+    Component {
+        id: cEnDeslizar
+        Rectangle {
+            width: parent ? parent.width : 0; height: 106; radius: 16; color: Estilo.tarjeta
+            Rectangle {
+                id: pistaDz
+                x: 8; y: 8; width: parent.width - 16; height: 48; radius: 24; color: Estilo.hundido
+                readonly property real fin: width - bolaDz.width - 8
+                Texto {
+                    anchors.centerIn: parent; text: "deslizar para apagar"; color: Estilo.texto2; font.pixelSize: 13
+                    opacity: 1 - Math.min(1, (bolaDz.x - 4) / (pistaDz.fin * 0.6))
+                }
+                Rectangle {
+                    id: bolaDz
+                    x: 4; y: 4; width: 40; height: 40; radius: 20
+                    color: Estilo.ios("apagar", Estilo.peligro)
+                    Behavior on x { enabled: !zonaDz.drag.active; NumberAnimation { duration: Estilo.t(260); easing.type: Easing.OutCubic } }
+                    Simbolo { anchors.centerIn: parent; text: "power_settings_new"; font.pixelSize: 20; color: "#ffffff" }
+                    MouseArea {
+                        id: zonaDz; anchors.fill: parent; cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                        drag { target: bolaDz; axis: Drag.XAxis; minimumX: 4; maximumX: pistaDz.fin + 4 }
+                        onReleased: {
+                            if (bolaDz.x >= pistaDz.fin) { barra.confirmar = "apagar"; barra.accionEnergia("apagar"); }
+                            bolaDz.x = 4;
+                        }
+                    }
+                }
+            }
+            Row {
+                x: 8; y: 64; width: parent.width - 16; spacing: 6
+                Repeater {
+                    model: barra.accionesEnergia.filter(a => a.id !== "apagar")
+                    delegate: Rectangle {
+                        id: dzb
+                        required property var modelData
+                        width: (parent.width - 12) / 3; height: 34; radius: 12
+                        color: zonaDzb.containsMouse ? Estilo.realce : Estilo.hundido
+                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Row {
+                            anchors.centerIn: parent; spacing: 5
+                            Simbolo { anchors.verticalCenter: parent.verticalCenter; text: dzb.modelData.icono; font.pixelSize: 15; color: barra.tintaEnergia(dzb.modelData.id) }
+                            Texto { anchors.verticalCenter: parent.verticalCenter; text: barra.confirmar === dzb.modelData.id ? "¿Seguro?" : dzb.modelData.texto; font.pixelSize: 12
+                                    color: barra.confirmar === dzb.modelData.id ? Estilo.ios("apagar", Estilo.peligro) : Estilo.texto }
+                        }
+                        MouseArea { id: zonaDzb; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barra.accionEnergia(dzb.modelData.id) }
+                    }
+                }
+            }
+        }
+    }
+    // Fila: cuatro tarjetas con texto.
+    Component {
+        id: cEnFila
         Row {
             id: filaEnergia
             width: parent.width
@@ -1303,6 +1911,7 @@ PanelWindow {
         property real valor                 // 0..1, lo que dice el sistema
         property bool pulsable: false       // el icono alterna silencio
         property string clave: ""           // en Onix: color de iOS (mic naranja, brillo amarillo)
+        property color relleno: Estilo.ios(clave)   // color del agua; Onix lo pisa con la paleta ambar
         signal cambiar(real v)
         signal iconoPulsado()
         property real vivo: valor
@@ -1380,7 +1989,7 @@ PanelWindow {
             Shape {
                 width: cn.width; height: cn.alto
                 preferredRendererType: Shape.CurveRenderer
-                ShapePath { fillColor: Estilo.ios(cn.clave); strokeWidth: -1; PathSvg { path: cn.ruta } }
+                ShapePath { fillColor: cn.relleno; strokeWidth: -1; PathSvg { path: cn.ruta } }
             }
         }
         Texto {

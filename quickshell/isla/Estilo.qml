@@ -219,7 +219,7 @@ Singleton {
     // texto2/texto3 pasan 4.5:1 sobre fondo y tarjeta en todos.
     readonly property var temasFijos: ({
         // El original: negro de verdad; el blanco marca lo que se toca.
-        onix:       { nombre: "Ónix", desc: "El original", fondo: "#000000", tarjeta: "#141416", hover: "#1c1c1f", hundido: "#0c0c0e",
+        onix:       { nombre: "Manantial", desc: "Donde nace Menisco", fondo: "#000000", tarjeta: "#141416", hover: "#1c1c1f", hundido: "#0c0c0e",
                       lateral: "#060607", luz: "#ffffff",
                       borde: "#1fffffff", linea: "#14ffffff", texto: "#f2f2f3", texto2: "#a1a1a6", texto3: "#7e7e84",
                       apagado: "#2a2a2d", activo: "#f2f2f3", enActivo: "#000000", iconoActivo: "#000000",
@@ -263,7 +263,58 @@ Singleton {
         pitahaya:    { nombre: "Pitahaya", desc: "Rosa y verde", fondo: "#08040a", tarjeta: "#170e19", hover: "#1f1421", hundido: "#0f0811",
                       borde: "#1fffb9da", linea: "#14ffb9da", texto: "#f9edf6", texto2: "#9f949e", texto3: "#867b85",
                       apagado: "#281a2a", activo: "#ff4fa3", enActivo: "#000000", iconoActivo: "#000000",
-                      activoBorde: "#00000000", acento: "#ff4fa3", acento2: "#7bd88f", sobreAcento: "#000000" }
+                      activoBorde: "#00000000", acento: "#ff4fa3", acento2: "#7bd88f", sobreAcento: "#000000" },
+        // Temas conocidos (y Oleo, sacado de una captura suya): cada uno con su fondo original, no negro.
+        // Oleo: lo encendido va en gris oliva, el oxido solo marca.
+        oleo: { nombre: "Óleo", desc: "El tiempo en capas", fondo: "#161616", tarjeta: "#1d1d1d", hover: "#232323", hundido: "#191919",
+                      borde: "#1fc5c6bd", linea: "#14c5c6bd", texto: "#c5c6bd", texto2: "#84857e", texto3: "#6e6f69",
+                      apagado: "#363634", activo: "#53544d", enActivo: "#c5c6bd", iconoActivo: "#c5c6bd",
+                      activoBorde: "#00000000", acento: "#77573f", acento2: "#4e624e", sobreAcento: "#c5c6bd" },
+        catppuccin: { nombre: "Catppuccin", desc: "La calma es color", fondo: "#11111b", tarjeta: "#1e1e2e", hover: "#262637", hundido: "#181825",
+                      borde: "#1fcdd6f4", linea: "#14cdd6f4", texto: "#cdd6f4", texto2: "#a6adc8", texto3: "#7f849c",
+                      apagado: "#313244", activo: "#cba6f7", enActivo: "#1e1e2e", iconoActivo: "#1e1e2e",
+                      activoBorde: "#00000000", acento: "#cba6f7", acento2: "#89b4fa", sobreAcento: "#1e1e2e" },
+        everforest: { nombre: "Everforest", desc: "Crecer sin prisa", fondo: "#232a2e", tarjeta: "#2d353b", hover: "#343f44", hundido: "#272e33",
+                      borde: "#1fd3c6aa", linea: "#14d3c6aa", texto: "#d3c6aa", texto2: "#9da9a0", texto3: "#859289",
+                      apagado: "#475258", activo: "#a7c080", enActivo: "#2d353b", iconoActivo: "#2d353b",
+                      activoBorde: "#00000000", acento: "#a7c080", acento2: "#83c092", sobreAcento: "#2d353b" },
+        gruvbox: { nombre: "Gruvbox", desc: "Lo viejo aún arde", fondo: "#1d2021", tarjeta: "#282828", hover: "#32302f", hundido: "#232425",
+                      borde: "#1febdbb2", linea: "#14ebdbb2", texto: "#ebdbb2", texto2: "#a89984", texto3: "#928374",
+                      apagado: "#504945", activo: "#fabd2f", enActivo: "#282828", iconoActivo: "#282828",
+                      activoBorde: "#00000000", acento: "#fabd2f", acento2: "#8ec07c", sobreAcento: "#282828" },
+        nord: { nombre: "Nord", desc: "El norte calla", fondo: "#242933", tarjeta: "#2e3440", hover: "#3b4252", hundido: "#292e39",
+                      borde: "#1feceff4", linea: "#14eceff4", texto: "#eceff4", texto2: "#a7b0c0", texto3: "#8a93a5",
+                      apagado: "#434c5e", activo: "#88c0d0", enActivo: "#2e3440", iconoActivo: "#2e3440",
+                      activoBorde: "#00000000", acento: "#88c0d0", acento2: "#81a1c1", sobreAcento: "#2e3440" },
+        tokyonight: { nombre: "Tokyo Night", desc: "Nadie duerme aquí", fondo: "#16161e", tarjeta: "#1a1b26", hover: "#24283b", hundido: "#181820",
+                      borde: "#1fc0caf5", linea: "#14c0caf5", texto: "#c0caf5", texto2: "#a9b1d6", texto3: "#787c99",
+                      apagado: "#292e42", activo: "#7aa2f7", enActivo: "#1a1b26", iconoActivo: "#1a1b26",
+                      activoBorde: "#00000000", acento: "#7aa2f7", acento2: "#bb9af7", sobreAcento: "#1a1b26" },
+        dracula: { nombre: "Dracula", desc: "La noche piensa", fondo: "#21222c", tarjeta: "#282a36", hover: "#343746", hundido: "#242530",
+                      borde: "#1ff8f8f2", linea: "#14f8f8f2", texto: "#f8f8f2", texto2: "#a3a8c3", texto3: "#8a8fae",
+                      apagado: "#44475a", activo: "#bd93f9", enActivo: "#282a36", iconoActivo: "#282a36",
+                      activoBorde: "#00000000", acento: "#bd93f9", acento2: "#ff79c6", sobreAcento: "#282a36" },
+        rosepine: { nombre: "Rosé Pine", desc: "Bello lo que cae", fondo: "#191724", tarjeta: "#1f1d2e", hover: "#26233a", hundido: "#1c1a29",
+                      borde: "#1fe0def4", linea: "#14e0def4", texto: "#e0def4", texto2: "#908caa", texto3: "#7a7690",
+                      apagado: "#393552", activo: "#ebbcba", enActivo: "#191724", iconoActivo: "#191724",
+                      activoBorde: "#00000000", acento: "#ebbcba", acento2: "#c4a7e7", sobreAcento: "#191724" },
+        kanagawa: { nombre: "Kanagawa", desc: "Toda ola regresa", fondo: "#16161d", tarjeta: "#1f1f28", hover: "#2a2a37", hundido: "#1a1a22",
+                      borde: "#1fdcd7ba", linea: "#14dcd7ba", texto: "#dcd7ba", texto2: "#a6a69c", texto3: "#8a8980",
+                      apagado: "#363646", activo: "#7e9cd8", enActivo: "#1f1f28", iconoActivo: "#1f1f28",
+                      activoBorde: "#00000000", acento: "#7e9cd8", acento2: "#e6c384", sobreAcento: "#1f1f28" },
+        onedark: { nombre: "One Dark", desc: "Uno elige su luz", fondo: "#21252b", tarjeta: "#282c34", hover: "#2f343e", hundido: "#252930",
+                      borde: "#1fd7dae0", linea: "#14d7dae0", texto: "#d7dae0", texto2: "#abb2bf", texto3: "#8b929e",
+                      apagado: "#3e4451", activo: "#61afef", enActivo: "#282c34", iconoActivo: "#282c34",
+                      activoBorde: "#00000000", acento: "#61afef", acento2: "#98c379", sobreAcento: "#282c34" },
+        solarized: { nombre: "Solarized", desc: "Orden en el caos", fondo: "#00212b", tarjeta: "#002b36", hover: "#073642", hundido: "#00262f",
+                      borde: "#1feee8d5", linea: "#14eee8d5", texto: "#eee8d5", texto2: "#93a1a1", texto3: "#839496",
+                      apagado: "#0a4250", activo: "#268bd2", enActivo: "#fdf6e3", iconoActivo: "#fdf6e3",
+                      activoBorde: "#00000000", acento: "#268bd2", acento2: "#b58900", sobreAcento: "#fdf6e3" },
+        // Vino: el unico con el fondo de color (borgona) y oro viejo de acento.
+        vino: { nombre: "Vino", desc: "El tiempo lo afina", fondo: "#14070b", tarjeta: "#22101a", hover: "#2b1521", hundido: "#1a0b12",
+                      borde: "#1ff3e6d8", linea: "#14f3e6d8", texto: "#f3e6d8", texto2: "#b59a9f", texto3: "#9a7f85",
+                      apagado: "#3b1d29", activo: "#d9a44a", enActivo: "#22101a", iconoActivo: "#22101a",
+                      activoBorde: "#00000000", acento: "#d9a44a", acento2: "#9c2f4a", sobreAcento: "#22101a" }
     })
     // "Del fondo": el acento sale del fondo de pantalla; las superficies son negro con un 4-5 % de el.
     // Con "Seguir al fondo" apagado se queda el ultimo acento calculado (fondoAcento).
@@ -324,7 +375,8 @@ Singleton {
     readonly property var temas: Object.assign({ delfondo: temaFondo }, temasFijos)
     // Los seis de arriba se ven siempre en Ajustes; el resto, con "Mostrar más".
     readonly property var ordenTemas: ["delfondo", "onix", "champan", "mercurio", "tinta", "aurora",
-        "cempasuchil", "fosforo", "neon", "obsidiana", "agave", "pitahaya"]
+        "cempasuchil", "fosforo", "neon", "obsidiana", "agave", "pitahaya",
+        "oleo", "catppuccin", "everforest", "gruvbox", "nord", "tokyonight", "dracula", "rosepine", "kanagawa", "onedark", "solarized", "vino"]
     // Superficies "negro": fondo, tarjetas y menu de Ónix con el acento del tema elegido.
     readonly property var tema: {
         const t = temas[valor("tema")] || temas.onix;
@@ -489,7 +541,7 @@ tokens {
         isla: "#5ac8fa", vidrio: "#64d2ff", grabar: "#ff375f", juego: "#ff375f", mic: "#ff9f0a", sonido: "#ff2d55",
         temporizador: "#ff9f0a", cronometro: "#ffd60a", color: "#ff6482", portapapeles: "#a2845e", fondo: "#32ade6",
         tema: "#bf5af2", ajustes: "#8e8e93", bloquear: "#7d7aff", salir: "#8e8e93", suspender: "#5e5ce6",
-        reiniciar: "#ff9f0a", apagar: "#ff453a", papelera: "#ff453a",
+        reiniciar: "#ff9f0a", apagar: "#ff453a", papelera: "#ff453a", nocturna: "#ff9f0a", perfil: "#30d158",
         brillo: "#ffd60a", hoy: "#ff453a", musica: "#ff375f", gris: "#8e8e93", verde: "#30d158", indigo: "#5e5ce6",
         azul: "#0a84ff", rojo: "#ff453a", cian: "#64d2ff", morado: "#bf5af2", menta: "#63e6e2"
     })

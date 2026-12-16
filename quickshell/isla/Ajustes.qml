@@ -724,51 +724,60 @@ PanelWindow {
                                 required property string modelData
                                 readonly property var t: Estilo.temas[modelData]
                                 readonly property bool elegido: Estilo.valor("tema") === modelData
-                                readonly property bool esOnix: modelData === "onix"
-                                function mezcla(a, b, k) { const x = Qt.color(a), y = Qt.color(b); return Qt.rgba(x.r + (y.r - x.r) * k, x.g + (y.g - x.g) * k, x.b + (y.b - x.b) * k, 1); }
-                                // Franja de cuatro tonos: acento, acento2, un intermedio oscuro y uno claro.
-                                readonly property var tonos: esOnix ? ["#f2f2f3", "#8e8e93", "#3a3a3c", "#000000"]
-                                    : [t.acento, t.acento2, mezcla(mezcla(t.acento, t.acento2, 0.5), t.fondo, 0.7), mezcla(t.acento, "#ffffff", 0.45)]
+                                // Ventanita: la tarjeta es el tema en miniatura (su fondo, una ventana con interruptor,
+                                // deslizador y boton), asi cada uno se distingue sin leer el nombre.
                                 width: rejillaTemas.ancho; height: 152; radius: 14
-                                color: zonaTema.containsMouse && !elegido ? Estilo.realce : Estilo.tarjeta
+                                color: muestra.t.fondo
                                 border.width: elegido ? 2 : 1
-                                border.color: elegido ? (esOnix ? "#f2f2f3" : t.acento) : Estilo.borde
-                                Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
-                                // "Mi fondo": no es un solo color, sigue el fondo de pantalla. Lo dice la insignia AUTO
-                                // y la "a" en el segundo color.
+                                border.color: elegido ? muestra.t.texto : zonaTema.containsMouse ? Qt.alpha(muestra.t.texto, 0.35) : Qt.alpha(muestra.t.texto, 0.12)
+                                Behavior on border.color { ColorAnimation { duration: Estilo.t(140) } }
                                 Rectangle {
-                                    visible: muestra.modelData === "delfondo"
-                                    anchors { right: parent.right; top: parent.top; rightMargin: 12; topMargin: 12 }
-                                    width: textoAuto.implicitWidth + 14; height: 18; radius: 6
-                                    color: muestra.t.acento
-                                    Text { id: textoAuto; anchors.centerIn: parent; text: "AUTO"; color: muestra.t.sobreAcento
-                                           font { family: Estilo.letra; pixelSize: 10; weight: Font.DemiBold; letterSpacing: 0.8 } }
-                                }
-                                Text {
-                                    x: 16; y: 12
-                                    textFormat: Text.StyledText
-                                    text: muestra.modelData === "delfondo" ? "A<font color=\"" + muestra.t.acento2 + "\">a</font>" : "Aa"
-                                    color: muestra.esOnix ? "#f2f2f3" : muestra.t.acento
-                                    font { family: Estilo.letra; pixelSize: 34; weight: Font.DemiBold; letterSpacing: -0.5 }
-                                }
-                                Row {
-                                    x: 16; y: 66; spacing: 5
-                                    Repeater {
-                                        model: muestra.tonos
+                                    id: ventanita
+                                    x: 10; y: 10; width: parent.width - 20; height: 76; radius: 9
+                                    color: muestra.t.tarjeta
+                                    scale: zonaTema.containsMouse && !muestra.elegido ? 1.03 : 1
+                                    Behavior on scale { NumberAnimation { duration: Estilo.t(220); easing.type: Easing.OutCubic } }
+                                    Column {
+                                        x: 9; y: 9; width: parent.width - 18; spacing: 8
+                                        Row {
+                                            spacing: 4
+                                            Repeater { model: 3; Rectangle { width: 6; height: 6; radius: 3; color: muestra.t.apagado } }
+                                        }
+                                        Item {
+                                            width: parent.width; height: 14
+                                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 36; height: 4; radius: 2; color: Qt.alpha(muestra.t.texto2, 0.45) }
+                                            Rectangle {
+                                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                                width: 26; height: 14; radius: 7; color: muestra.t.activo
+                                                Rectangle { x: parent.width - width - 2; y: 2; width: 10; height: 10; radius: 5; color: muestra.t.enActivo }
+                                            }
+                                        }
                                         Rectangle {
-                                            required property var modelData
-                                            width: (muestra.width - 32 - 15) / 4; height: 5; radius: 2.5
-                                            color: modelData
-                                            border.width: Qt.colorEqual(modelData, "#000000") ? 1 : 0; border.color: Estilo.borde
+                                            width: parent.width; height: 4; radius: 2; color: muestra.t.apagado
+                                            Rectangle { width: parent.width * 0.6; height: parent.height; radius: 2; color: muestra.t.acento }
+                                        }
+                                        Rectangle {
+                                            width: textoBoton.implicitWidth + 14; height: 15; radius: 5; color: muestra.t.acento2
+                                            Text { id: textoBoton; anchors.centerIn: parent; text: "Aa"; color: Qt.color(muestra.t.acento2).hslLightness > 0.5 ? muestra.t.tarjeta : muestra.t.texto
+                                                   font { family: Estilo.letra; pixelSize: 10; weight: Font.DemiBold } }
                                         }
                                     }
                                 }
+                                // "Mi fondo": no es un solo color, sigue el fondo de pantalla. Lo dice la insignia AUTO.
+                                Rectangle {
+                                    visible: muestra.modelData === "delfondo"
+                                    anchors { right: parent.right; top: parent.top; rightMargin: 16; topMargin: 15 }
+                                    width: textoAuto.implicitWidth + 12; height: 16; radius: 5
+                                    color: muestra.t.acento
+                                    Text { id: textoAuto; anchors.centerIn: parent; text: "AUTO"; color: muestra.t.sobreAcento
+                                           font { family: Estilo.letra; pixelSize: 9; weight: Font.DemiBold; letterSpacing: 0.8 } }
+                                }
                                 Column {
-                                    x: 16; anchors { bottom: parent.bottom; bottomMargin: 16 }
-                                    width: parent.width - 32; spacing: 2
-                                    Texto { text: muestra.t.nombre; font { pixelSize: 15; weight: Font.DemiBold }
-                                    width: parent.width; elide: Text.ElideRight }
-                                    Texto { text: muestra.t.desc || ""; color: Estilo.texto2; font.pixelSize: 12; width: parent.width; elide: Text.ElideRight }
+                                    x: 14; anchors { bottom: parent.bottom; bottomMargin: 13 }
+                                    width: parent.width - 28; spacing: 2
+                                    Texto { text: muestra.t.nombre; color: muestra.t.texto; font { pixelSize: 15; weight: Font.DemiBold }
+                                            width: parent.width; elide: Text.ElideRight }
+                                    Texto { text: muestra.t.desc || ""; color: muestra.t.texto2; font.pixelSize: 12; width: parent.width; elide: Text.ElideRight }
                                 }
                                 MouseArea { cursorShape: Qt.PointingHandCursor; id: zonaTema; anchors.fill: parent; hoverEnabled: true; onClicked: Estilo.poner("tema", muestra.modelData) }
                             }
@@ -2973,7 +2982,11 @@ PanelWindow {
                             spacing: 6
                             Repeater {
                                 model: [["red", "lan", "Red"], ["bt", "bluetooth", "Bluetooth"], ["dnd", "dark_mode", "No molestar"], ["cafe", "coffee", "Modo café"],
-                                        ["captura", "screenshot_region", "Captura"], ["isla", "pill", "Isla"], ["vidrio", "water_drop", "Liquid glass"], ["grabar", "videocam", "Grabar pantalla"]]
+                                        ["captura", "screenshot_region", "Captura"], ["isla", "pill", "Isla"], ["vidrio", "water_drop", "Liquid glass"], ["grabar", "videocam", "Grabar pantalla"],
+                                        ["juego", "sports_esports", "Modo juego"], ["sonido", "volume_off", "Silenciar"], ["mic", "mic", "Micrófono"],
+                                        ["nocturna", "nightlight", "Luz nocturna"], ["perfil", "speed", "Perfil de energía"], ["cronometro", "timer_play", "Cronómetro"],
+                                        ["color", "colorize", "Tomar color"], ["portapapeles", "content_paste", "Portapapeles"], ["fondo", "wallpaper", "Fondo"],
+                                        ["bloquear", "lock", "Bloquear"], ["ajustes", "tune", "Ajustes"]]
                                 delegate: Rectangle {
                                     id: chip
                                     required property var modelData
@@ -3002,7 +3015,7 @@ PanelWindow {
                                         anchors.fill: parent; hoverEnabled: true
                                         // Se respeta el orden de la lista de arriba, no el del clic.
                                         onClicked: {
-                                            const orden = ["red", "bt", "dnd", "cafe", "captura", "isla", "vidrio", "grabar"];
+                                            const orden = ["red", "bt", "dnd", "cafe", "captura", "isla", "vidrio", "grabar", "juego", "sonido", "mic", "nocturna", "perfil", "cronometro", "color", "portapapeles", "fondo", "bloquear", "ajustes"];
                                             const r = chip.elegido ? Estilo.barra.rapidos.filter(x => x !== chip.modelData[0])
                                                                    : Estilo.barra.rapidos.concat([chip.modelData[0]]);
                                             Estilo.ponerBarra("rapidos", orden.filter(x => r.includes(x)));

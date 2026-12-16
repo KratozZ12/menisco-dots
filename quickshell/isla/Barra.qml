@@ -69,6 +69,33 @@ PanelWindow {
         pagina = p; menuEnergia = false; btInfo = "";
         if (Bluetooth.defaultAdapter && Bluetooth.defaultAdapter.discovering !== (p === "bt")) Bluetooth.defaultAdapter.discovering = p === "bt";
         if (p === "red") leerRed.running = true;
+        if (p === "portapapeles") leerClip.running = true;
+    }
+
+    // ---- Portapapeles (cliphist): los ultimos 30. De cada texto se lee el largo real y un trozo
+    // (los saltos de linea viajan como \x1e); las imagenes se sacan a archivos para la miniatura.
+    property var portapapeles: []
+    property string clipCopiado: ""     // id recien copiado: muestra "Copiado" un momento
+    Timer { id: tCopiado; interval: 1400; onTriggered: barra.clipCopiado = "" }
+    function copiarClip(id) {
+        ejecutar(["sh", "-c", "cliphist decode " + id + " | wl-copy"]);
+        clipCopiado = id; tCopiado.restart();
+    }
+    Process {
+        id: leerClip
+        command: ["sh", "-c", "d=\"$XDG_RUNTIME_DIR\"; rm -f \"$d\"/menisco-barra-clip-*; cliphist list | head -30 | while IFS=\"$(printf '\\t')\" read -r id t; do " +
+            "case \"$t\" in \"[[ binary data\"*) cliphist decode \"$id\" </dev/null > \"$d/menisco-barra-clip-$id\"; printf '%s\\timg\\t0\\t%s\\n' \"$id\" \"$t\";; " +
+            "*) n=$(cliphist decode \"$id\" </dev/null | tr -d '\\000' | wc -m); printf '%s\\ttxt\\t%s\\t' \"$id\" \"$n\"; cliphist decode \"$id\" </dev/null | tr -d '\\000' | head -c 600 | tr '\\n\\t\\r' '\\036  '; printf '\\n';; esac; done"]
+        stdout: StdioCollector {
+            onStreamFinished: barra.portapapeles = text.split("\n").filter(l => l).map(l => {
+                const p = l.split("\t"), resto = p.slice(3).join(" ");
+                if (p[1] === "img") {
+                    const m = /(\w+) (\d+)x(\d+) \]\]/.exec(resto);
+                    return { id: p[0], img: true, formato: m ? m[1].toUpperCase() : "", ancho: m ? +m[2] : 1, alto: m ? +m[3] : 1 };
+                }
+                return { id: p[0], img: false, largo: +p[2], texto: resto.replace(/\x1e/g, "\n").trim().replace(/\uFFFD+$/, "").trim() };
+            })
+        }
     }
 
     // ---- Red (NetworkManager) ----
@@ -347,7 +374,7 @@ PanelWindow {
     Rectangle {
         id: panel
         // Alto = pagina visible; se anima al cambiar de pagina. Si no cabe en la pantalla, la pagina se desplaza.
-        readonly property real altoPagina: [pInicio, pBt, pRed, pSonido].find(p => p.activa)?.implicitHeight ?? 0
+        readonly property real altoPagina: [pInicio, pBt, pRed, pSonido, pClip].find(p => p.activa)?.implicitHeight ?? 0
         property real alto: 28 + altoPagina
         // Solo al cambiar de pagina: al abrir, el alto ya debe ser el final (si no, se ve crecer).
         Behavior on alto { enabled: panel.mostrar > 0.99; NumberAnimation { duration: Estilo.t(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
@@ -442,16 +469,16 @@ PanelWindow {
                     Row {
                         spacing: 6
                         Simbolo { id: iconoClima; anchors.verticalCenter: parent.verticalCenter; text: barra.clima.icono; relleno: 0; font.pixelSize: 16; color: Estilo.texto2 }
-                        Texto { id: temp; anchors.verticalCenter: parent.verticalCenter; text: barra.clima.temp || "—"; font.pixelSize: 13 }
-                        Texto {
+                        TextoVivo { id: temp; anchors.verticalCenter: parent.verticalCenter; text: barra.clima.temp || "—"; font.pixelSize: 13 }
+                        TextoVivo {
                             id: estado; anchors.verticalCenter: parent.verticalCenter
                             text: barra.clima.estado; color: Estilo.texto2; font.pixelSize: 13
-                            width: Math.min(implicitWidth, Math.max(0, linea.width - linea.reservado)); elide: Text.ElideRight
+                            limite: Math.max(0, linea.width - linea.reservado)
                             visible: text !== ""
                         }
                         Texto { id: punto; anchors.verticalCenter: parent.verticalCenter; text: "·"; color: Estilo.texto3; font.pixelSize: 13 }
                         Texto { id: encendido; anchors.verticalCenter: parent.verticalCenter; text: "Encendido"; color: Estilo.texto2; font.pixelSize: 13 }
-                        Texto { id: tiempo; anchors.verticalCenter: parent.verticalCenter; text: barra.duracion(barra.uptime); font { family: Estilo.fuenteMono; pixelSize: 13 } }
+                        TextoVivo { id: tiempo; anchors.verticalCenter: parent.verticalCenter; text: barra.duracion(barra.uptime); font { family: Estilo.fuenteMono; pixelSize: 13 } }
                     }
                 }
 
@@ -560,6 +587,22 @@ PanelWindow {
                         onAccepted: barra.conectarWifi(barra.redPidiendo, text)
                         Texto { visible: !parent.text; text: "Contraseña de " + barra.redPidiendo + " y Enter"; color: Estilo.texto3; anchors.verticalCenter: parent.verticalCenter }
                     }
+                }
+            }
+
+            Pagina {
+                id: pClip
+                activa: barra.pagina === "portapapeles"
+                spacing: 8
+                Volver { text: "Portapapeles" }
+                Texto {
+                    visible: !barra.portapapeles.length
+                    width: parent.width; wrapMode: Text.Wrap; color: Estilo.texto2; font.pixelSize: 13; leftPadding: 8
+                    text: "Todavía no hay nada copiado."
+                }
+                Repeater {
+                    model: barra.portapapeles
+                    delegate: TarjetaClip { required property var modelData; dato: modelData }
                 }
             }
 
@@ -722,8 +765,8 @@ PanelWindow {
                                     detalle: raiz.cronometroInicio > 0 ? m(raiz.cronometroSegundos) : "En la isla", fn: () => raiz.alternarCronometro() };
         case "color": return { icono: "colorize", titulo: "Tomar color", activa: false, detalle: "Copia el código", accion: true,
                                fn: () => { cerrar(); ejecutar(["sh", "-c", "sleep 0.5; c=$(niri msg pick-color | grep -o '#[0-9a-fA-F]\\{6\\}'); [ -n \"$c\" ] && wl-copy \"$c\""]); } };
-        case "portapapeles": return { icono: "content_paste", titulo: "Portapapeles", activa: false, detalle: "Historial", accion: true,
-                                      fn: () => { cerrar(); ejecutar(["sh", "-c", "m=$(niri msg -j focused-output | jq -r .name); q='qs -p " + Estilo.carpeta + "'; $q ipc call gota_$m pestana acciones; $q ipc call gota_$m vista portapapeles"]); } };
+        case "portapapeles": return { icono: "content_paste", titulo: "Portapapeles", activa: false, detalle: "Historial", flecha: true,
+                                      fn: () => ir("portapapeles"), abrir: () => ir("portapapeles") };
         case "fondo": return { icono: "wallpaper", titulo: "Fondo", activa: false, detalle: "Siguiente", accion: true, fn: () => ejecutar(Estilo.comandoSiguienteFondo) };
         case "bloquear": return { icono: "lock", titulo: "Bloquear", activa: false, detalle: "Pantalla", accion: true, fn: () => { cerrar(); raiz.bloquear(); } };
         case "ajustes": return { icono: "tune", titulo: "Ajustes", activa: false, detalle: "Menisco", accion: true, fn: () => { cerrar(); raiz.abrirAjustes(); } };
@@ -844,7 +887,7 @@ PanelWindow {
                     Column {
                         anchors { left: iconoPi.right; leftMargin: 10; right: tramoPi.visible ? tramoPi.left : parent.right; rightMargin: tramoPi.visible ? 4 : 12; verticalCenter: parent.verticalCenter }
                         Texto { width: parent.width; elide: Text.ElideRight; text: pi.info.titulo || ""; font.pixelSize: 13; font.weight: Font.DemiBold; color: pi.tinta }
-                        Texto { width: parent.width; elide: Text.ElideRight; text: pi.info.detalle || ""; font.pixelSize: 12; color: pi.info.activa ? Qt.alpha(pi.tinta, 0.78) : Estilo.texto2 }
+                        TextoVivo { limite: parent.width; text: pi.info.detalle || ""; font.pixelSize: 12; color: pi.info.activa ? Qt.alpha(pi.tinta, 0.78) : Estilo.texto2 }
                     }
                     MouseArea { id: zonaPi; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (pi.info.fn) pi.info.fn() }
                     Item {
@@ -896,7 +939,7 @@ PanelWindow {
                             id: ladoFl
                             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                             spacing: 2
-                            Texto { visible: !fl.interruptor; anchors.verticalCenter: parent.verticalCenter; text: fl.info.detalle || ""; color: Estilo.texto2; font.pixelSize: 13 }
+                            TextoVivo { visible: !fl.interruptor; anchors.verticalCenter: parent.verticalCenter; text: fl.info.detalle || ""; color: Estilo.texto2; font.pixelSize: 13 }
                             Simbolo { visible: !!fl.info.flecha; anchors.verticalCenter: parent.verticalCenter; text: "chevron_right"; font.pixelSize: 18; color: Estilo.texto3 }
                             Rectangle {   // interruptor: verde (en Onix) o el acento del tema
                                 visible: fl.interruptor
@@ -1094,10 +1137,12 @@ PanelWindow {
                 Item {
                     width: parent.width; height: 26
                     Simbolo { id: icSalida; anchors.verticalCenter: parent.verticalCenter; text: barra.salida ? barra.iconoSalida(barra.salida) : "speaker"; font.pixelSize: 18; color: Estilo.texto2 }
-                    Texto {
+                    Row {
+                        id: filaSalida
                         anchors { left: icSalida.right; leftMargin: 8; right: flechaSalida.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                        textFormat: Text.StyledText; elide: Text.ElideRight; color: Estilo.texto2; font.pixelSize: 14
-                        text: "Sale por <font color=\"" + Estilo.texto + "\">" + barra.nombreSalida.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</font>"
+                        spacing: 4
+                        Texto { id: salePor; anchors.verticalCenter: parent.verticalCenter; text: "Sale por"; color: Estilo.texto2; font.pixelSize: 14 }
+                        TextoVivo { anchors.verticalCenter: parent.verticalCenter; text: barra.nombreSalida; font.pixelSize: 14; limite: filaSalida.width - salePor.width - 4 }
                     }
                     Simbolo { id: flechaSalida; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "chevron_right"; font.pixelSize: 18; color: Estilo.texto2 }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: barra.ir("sonido") }
@@ -1142,7 +1187,7 @@ PanelWindow {
                         }
                         MouseArea { visible: nb.index < 2; width: 38; height: parent.height; cursorShape: Qt.PointingHandCursor; onClicked: niv.alternar(nb.index) }
                     }
-                    Texto { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: Math.round(nb.v * 100); font { family: Estilo.fuenteMono; pixelSize: 13 } }
+                    TextoVivo { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: String(Math.round(nb.v * 100)); font { family: Estilo.fuenteMono; pixelSize: 13 } }
                 }
             }
         }
@@ -1177,7 +1222,7 @@ PanelWindow {
                         Column {
                             anchors.centerIn: parent
                             Simbolo { anchors.horizontalCenter: parent.horizontalCenter; text: niv.icono(na.index); font.pixelSize: 18; color: Estilo.texto2 }
-                            Texto { anchors.horizontalCenter: parent.horizontalCenter; text: Math.round(na.v * 100); font { family: Estilo.fuenteMono; pixelSize: 14 } }
+                            TextoVivo { anchors.horizontalCenter: parent.horizontalCenter; text: String(Math.round(na.v * 100)); font { family: Estilo.fuenteMono; pixelSize: 14 } }
                         }
                         MouseArea {
                             id: zonaNa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor
@@ -1226,8 +1271,8 @@ PanelWindow {
                             onWheel: w => niv.poner(nd.index, nd.v + (w.angleDelta.y > 0 ? 0.05 : -0.05))
                         }
                     }
-                    Texto { id: numD; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 30; horizontalAlignment: Text.AlignRight
-                            text: Math.round(nd.v * 100); color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 12 } }
+                    TextoVivo { id: numD; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 30; horizontalAlignment: Text.AlignRight
+                            text: String(Math.round(nd.v * 100)); color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 12 } }
                 }
             }
         }
@@ -1269,8 +1314,8 @@ PanelWindow {
                             onWheel: w => niv.poner(np.index, (np.llenos + (w.angleDelta.y > 0 ? 1 : -1)) / 20)
                         }
                     }
-                    Texto { id: numP; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 30; horizontalAlignment: Text.AlignRight
-                            text: Math.round(np.v * 100); font { family: Estilo.fuenteMono; pixelSize: 12 } }
+                    TextoVivo { id: numP; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 30; horizontalAlignment: Text.AlignRight
+                            text: String(Math.round(np.v * 100)); font { family: Estilo.fuenteMono; pixelSize: 12 } }
                 }
             }
         }
@@ -1342,7 +1387,7 @@ PanelWindow {
                 Item {
                     width: parent.width; height: 30
                     Texto { anchors.verticalCenter: parent.verticalCenter; text: "CPU · último minuto"; color: Estilo.texto3; font.pixelSize: 12 }
-                    Texto { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: barra.tCpu; color: barra.cpuCaliente ? Estilo.peligro : Estilo.texto; font { family: Estilo.fuenteMono; pixelSize: 22 } }
+                    TextoVivo { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: barra.tCpu; color: barra.cpuCaliente ? Estilo.peligro : Estilo.texto; font { family: Estilo.fuenteMono; pixelSize: 22 } }
                 }
                 Item {
                     id: spark
@@ -1371,7 +1416,7 @@ PanelWindow {
                             required property var modelData
                             width: parent.width / 2; spacing: 3
                             Texto { text: modelData[0]; color: Estilo.texto3; font.pixelSize: 12 }
-                            Texto { text: modelData[1]; color: modelData[2] ? Estilo.peligro : Estilo.texto; font { family: Estilo.fuenteMono; pixelSize: 15 } }
+                            TextoVivo { text: modelData[1]; color: modelData[2] ? Estilo.peligro : Estilo.texto; font { family: Estilo.fuenteMono; pixelSize: 15 } }
                         }
                     }
                 }
@@ -1393,8 +1438,8 @@ PanelWindow {
                         required property var modelData
                         width: parent.width / 3; anchors.verticalCenter: parent.verticalCenter; spacing: 3
                         Texto { text: modelData[0]; color: Estilo.texto3; font.pixelSize: 12 }
-                        Texto { text: modelData[1]; color: modelData[3] ? Estilo.peligro : Estilo.texto; font { family: Estilo.fuenteMono; pixelSize: 15 } }
-                        Texto { text: modelData[2]; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
+                        TextoVivo { text: modelData[1]; color: modelData[3] ? Estilo.peligro : Estilo.texto; font { family: Estilo.fuenteMono; pixelSize: 15 } }
+                        TextoVivo { text: modelData[2]; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
                     }
                 }
             }
@@ -1913,6 +1958,84 @@ PanelWindow {
         onActivaChanged: if (activa) { entrar.from = 18 * pag.lado; entrar.restart(); }
         NumberAnimation { id: entrar; target: corrimiento; property: "x"; to: 0; duration: Estilo.t(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos }
     }
+    // Un elemento del portapapeles: texto (hasta 4 lineas; si es mas largo, "+N caracteres") o imagen
+    // con su miniatura. Un clic lo vuelve a copiar.
+    component TarjetaClip: Rectangle {
+        id: tc
+        property var dato
+        readonly property bool copiado: barra.clipCopiado === dato.id
+        readonly property int mostrados: dato.img ? 0 : textoClip.text.length
+        readonly property bool largo: !dato.img && (dato.largo > mostrados + 1 || textoClip.truncated)
+        width: parent.width
+        height: dato.img ? imagenClip.height + 16 : columnaClip.implicitHeight + 22
+        radius: 14
+        color: zonaClip.containsMouse ? Estilo.hover : Estilo.tarjeta
+        border.width: copiado ? 1.5 : 0; border.color: Estilo.acento
+        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        scale: zonaClip.pressed ? 0.98 : 1
+        Behavior on scale { NumberAnimation { duration: Estilo.t(zonaClip.pressed ? 80 : 300); easing.type: zonaClip.pressed ? Easing.OutQuad : Easing.OutBack } }
+        Column {
+            id: columnaClip
+            visible: !tc.dato.img
+            x: 14; y: 11; width: parent.width - 28
+            spacing: 6
+            Texto {
+                id: textoClip
+                width: parent.width
+                text: tc.dato.texto || ""; textFormat: Text.PlainText
+                wrapMode: Text.Wrap; maximumLineCount: 4; elide: Text.ElideRight
+                font.pixelSize: 13; lineHeight: 1.1
+            }
+            // Largo: no se muestra entero; se dice cuanto falta.
+            Rectangle {
+                visible: tc.largo
+                width: textoMas.implicitWidth + 16; height: 20; radius: 10; color: Estilo.hundido
+                Texto {
+                    id: textoMas; anchors.centerIn: parent
+                    text: "+ " + Math.max(0, tc.dato.largo - tc.mostrados).toLocaleString(Qt.locale("es_MX"), "f", 0) + " caracteres"
+                    font.pixelSize: 11; font.weight: Font.DemiBold; color: Estilo.texto2
+                }
+            }
+        }
+        ClippingRectangle {
+            id: imagenClip
+            visible: tc.dato.img
+            x: 8; y: 8; width: parent.width - 16
+            // Sin agrandar: una imagen chica se ve a su tamano, centrada; una grande, entera hasta 160 px de alto.
+            height: tc.dato.img ? Math.max(54, Math.min(160, tc.dato.alto * Math.min(1, width / Math.max(1, tc.dato.ancho)))) : 0
+            radius: 10; color: Estilo.hundido
+            Image {
+                anchors.fill: parent
+                source: tc.dato.img ? "file://" + Estilo.tmp + "/menisco-barra-clip-" + tc.dato.id : ""
+                anchors.margins: 6
+                sourceSize.width: 640
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true; cache: false
+            }
+            Rectangle {
+                anchors { left: parent.left; bottom: parent.bottom; margins: 7 }
+                width: textoTam.implicitWidth + 14; height: 20; radius: 10; color: Qt.alpha("#000000", 0.6)
+                Texto { id: textoTam; anchors.centerIn: parent; text: (tc.dato.formato ? tc.dato.formato + " · " : "") + tc.dato.ancho + "×" + tc.dato.alto; font.pixelSize: 11; color: "#ffffff" }
+            }
+        }
+        // "Copiado": aparece arriba a la derecha y se va solo.
+        Rectangle {
+            anchors { right: parent.right; top: parent.top; margins: 8 }
+            width: filaCopiado.implicitWidth + 14; height: 22; radius: 11
+            color: Estilo.acento
+            opacity: tc.copiado ? 1 : 0
+            scale: tc.copiado ? 1 : 0.8
+            Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
+            Behavior on scale { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.OutBack } }
+            Row {
+                id: filaCopiado; anchors.centerIn: parent; spacing: 4
+                Simbolo { anchors.verticalCenter: parent.verticalCenter; text: "check"; font.pixelSize: 14; color: Estilo.sobreAcento }
+                Texto { anchors.verticalCenter: parent.verticalCenter; text: "Copiado"; font.pixelSize: 11; font.weight: Font.DemiBold; color: Estilo.sobreAcento }
+            }
+        }
+        MouseArea { id: zonaClip; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barra.copiarClip(tc.dato.id) }
+    }
+
     component Volver: Item {
         property alias text: tituloVolver.text
         width: parent.width; height: 46
@@ -1986,7 +2109,7 @@ PanelWindow {
             anchors { left: cuadro.right; leftMargin: 11; right: parent.right; rightMargin: rap.flecha ? 30 : 10; verticalCenter: parent.verticalCenter }
             spacing: 2
             Texto { text: rap.titulo; font.pixelSize: 14; font.weight: Font.DemiBold; width: parent.width; elide: Text.ElideRight }
-            Texto { visible: rap.detalle !== ""; text: rap.detalle; color: Estilo.texto2; font.pixelSize: 12; width: parent.width; elide: Text.ElideRight }
+            TextoVivo { visible: rap.detalle !== ""; text: rap.detalle; color: Estilo.texto2; font.pixelSize: 12; limite: parent.width }
         }
         MouseArea { cursorShape: Qt.PointingHandCursor; id: zonaQ; anchors.fill: parent; hoverEnabled: true; onClicked: rap.pulsado() }
         Item {
@@ -2087,9 +2210,9 @@ PanelWindow {
                 ShapePath { fillColor: cn.relleno; strokeWidth: -1; PathSvg { path: cn.ruta } }
             }
         }
-        Texto {
+        TextoVivo {
             x: 12; y: 10
-            text: Math.round(cn.vivo * 100)
+            text: String(Math.round(cn.vivo * 100))
             color: cn.cima < 26 ? Estilo.sobreIos(cn.clave) : Estilo.texto
             font { family: Estilo.fuenteMono; pixelSize: 15 }
             Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
@@ -2147,7 +2270,7 @@ PanelWindow {
                 onPositionChanged: m => mover(m)
             }
         }
-        Texto { id: valorTxt; anchors { right: niv.flecha ? fl.left : parent.right; rightMargin: niv.flecha ? 2 : 10; verticalCenter: parent.verticalCenter } width: 28; horizontalAlignment: Text.AlignRight; text: Math.round(niv.vivo * 100); color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
+        TextoVivo { id: valorTxt; anchors { right: niv.flecha ? fl.left : parent.right; rightMargin: niv.flecha ? 2 : 10; verticalCenter: parent.verticalCenter } text: String(Math.round(niv.vivo * 100)); color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
         Simbolo { id: fl; visible: niv.flecha; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } text: "chevron_right"; font.pixelSize: 18; color: zFlechaN.containsMouse ? Estilo.texto : Estilo.texto2
             MouseArea { cursorShape: Qt.PointingHandCursor; id: zFlechaN; hoverEnabled: true; anchors.fill: parent; anchors.margins: -6; onClicked: niv.flecha_pulsada() } }
     }
@@ -2227,7 +2350,7 @@ PanelWindow {
                     anchors { left: icT.right; leftMargin: f.caja ? 11 : 4; right: ladoT.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     spacing: 1
                     Texto { text: f.titulo; width: parent.width; elide: Text.ElideRight; font { pixelSize: 14; weight: Font.DemiBold } }
-                    Texto { visible: f.detalle !== ""; text: f.detalle; width: parent.width; elide: Text.ElideRight; font.pixelSize: 12; color: f.fallo ? Estilo.peligro : Estilo.texto2 }
+                    TextoVivo { visible: f.detalle !== ""; text: f.detalle; limite: parent.width; font.pixelSize: 12; color: f.fallo ? Estilo.peligro : Estilo.texto2 }
                 }
                 // Al lado: ruedita, palomita o "Reintentar".
                 Item {
@@ -2322,9 +2445,9 @@ PanelWindow {
                 Column {
                     anchors { left: icP.right; leftMargin: 10; right: tramoP.visible ? tramoP.left : parent.right; rightMargin: tramoP.visible ? 6 : 14; verticalCenter: parent.verticalCenter }
                     Texto { width: parent.width; elide: Text.ElideRight; text: f.titulo; font.pixelSize: 13; font.weight: f.tenue ? Font.Medium : Font.DemiBold; color: pP.tinta }
-                    Texto {
+                    TextoVivo {
                         visible: f.detalle !== "" && !f.tenue
-                        width: parent.width; elide: Text.ElideRight; text: f.detalle; font.pixelSize: 12
+                        limite: parent.width; text: f.detalle; font.pixelSize: 12
                         color: f.fallo ? Estilo.peligro : f.marcada ? Qt.alpha(pP.tinta, 0.78) : Estilo.texto2
                     }
                 }
@@ -2375,7 +2498,7 @@ PanelWindow {
                         width: textoEstL.implicitWidth + (f.marcada ? 18 : 0); height: f.marcada ? 24 : textoEstL.implicitHeight; radius: 12
                         color: f.marcada ? Qt.alpha(f.tono, 0.2) : "transparent"
                         Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
-                        Texto {
+                        TextoVivo {
                             id: textoEstL
                             anchors.centerIn: parent
                             text: f.detalleCorto; font.pixelSize: 13; font.weight: f.marcada ? Font.DemiBold : Font.Normal
@@ -2458,9 +2581,9 @@ PanelWindow {
                 Column {
                     anchors { left: icW.right; leftMargin: 10; right: tramoW.visible ? tramoW.left : emparejarW.visible ? emparejarW.left : parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     Texto { width: parent.width; elide: Text.ElideRight; text: f.titulo; font.pixelSize: 13; font.weight: f.tenue ? Font.Medium : Font.DemiBold; color: pW.tinta }
-                    Texto {
+                    TextoVivo {
                         visible: f.detalle !== "" && !f.tenue
-                        width: parent.width; elide: Text.ElideRight; text: f.detalle; font.pixelSize: 12
+                        limite: parent.width; text: f.detalle; font.pixelSize: 12
                         color: f.fallo ? Estilo.peligro : f.marcada ? Qt.alpha(pW.tinta, 0.8) : Estilo.texto2
                     }
                 }
@@ -2630,7 +2753,7 @@ PanelWindow {
                     Item {
                         width: parent.width; height: etiquetaBat.implicitHeight
                         Texto { id: etiquetaBat; text: "Batería"; font.pixelSize: 12; color: Estilo.texto2 }
-                        Texto { anchors.right: parent.right; text: fi.d && fi.d.batteryAvailable ? Math.round(fi.d.battery * 100) + " %" : ""; font.pixelSize: 12; font.weight: Font.DemiBold }
+                        TextoVivo { anchors.right: parent.right; text: fi.d && fi.d.batteryAvailable ? Math.round(fi.d.battery * 100) + " %" : ""; font.pixelSize: 12; font.weight: Font.DemiBold }
                     }
                     Rectangle {
                         width: parent.width; height: 5; radius: 2.5; color: Estilo.hundido
@@ -2885,7 +3008,7 @@ PanelWindow {
                 PathAngleArc { centerX: 28; centerY: 28; radiusX: 22; radiusY: 22; startAngle: -90; sweepAngle: 360 * Math.max(0.001, Math.min(1, an.pm)) }
             }
         }
-        Texto { anchors.centerIn: parent; text: an.texto; font { family: Estilo.fuenteMono; pixelSize: 13 } }
+        TextoVivo { anchors.centerIn: parent; text: an.texto; font { family: Estilo.fuenteMono; pixelSize: 13 } }
     }
     // Fila de medida: etiqueta, barra y numero.
     component FilaMedida: Item {
@@ -2898,7 +3021,8 @@ PanelWindow {
         property real pm: p
         Behavior on pm { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.OutCubic } }
         Texto { id: etFm; width: 34; anchors.verticalCenter: parent.verticalCenter; text: fm.etiqueta; color: Estilo.texto3; font.pixelSize: 12 }
-        Texto { id: valFm; width: 84; anchors { right: parent.right; verticalCenter: parent.verticalCenter } horizontalAlignment: Text.AlignRight; text: fm.texto; font { family: Estilo.fuenteMono; pixelSize: 13 } }
+        Item { id: valFm; width: 84; height: 18; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            TextoVivo { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: fm.texto; font { family: Estilo.fuenteMono; pixelSize: 13 } } }
         Rectangle {
             anchors { left: etFm.right; right: valFm.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
             height: 6; radius: 3; color: Estilo.hundido

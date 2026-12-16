@@ -432,9 +432,14 @@ PanelWindow {
                     text: Qt.formatTime(reloj.date, (Estilo.valor("reloj12") ? "h:mm" : "H:mm") + (Estilo.valor("segundos") ? ":ss" : "") + (Estilo.valor("reloj12") ? " AP" : ""))
                         + (conFecha ? `&nbsp;&nbsp;<span style="color:${Estilo.texto2}; font-weight:500; font-size:15px">`
                             + Qt.locale("es_MX").toString(reloj.date, "ddd d MMM").replace(/\./g, "") + "</span>" : "")
-                    color: Estilo.texto
+                    color: conFecha ? Estilo.texto : "transparent"
                     font { family: Estilo.fuenteMono; weight: Font.DemiBold; pixelSize: conFecha ? 17 : 19; letterSpacing: -0.45 }
                     font.features: { "tnum": 1 }
+                    TextoVivo {
+                        visible: !hora.conFecha
+                        text: hora.conFecha ? "" : hora.text
+                        font: hora.font
+                    }
                 }
                 // Abierta, tocar la hora abre la barra lateral (ahi vive el calendario). Sin fijar, el
                 // primer clic solo fija la isla.
@@ -576,21 +581,21 @@ PanelWindow {
                             NumberAnimation { to: 0.3; duration: 700; easing.type: Easing.InOutSine }
                             NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine } }
                     }
-                    Texto { text: win.mmss(win.raiz.segundosGrabando); font.weight: Font.DemiBold; font.family: Estilo.fuenteMono }
+                    TextoVivo { text: win.mmss(win.raiz.segundosGrabando); font.weight: Font.DemiBold; font.family: Estilo.fuenteMono; font.pixelSize: 13 }
                 }
                 Row {
                     visible: !win.raiz.grabando && win.raiz.temporizadorRestante > 0
                     anchors { right: parent.right; rightMargin: win.expandida ? 150 : 16; verticalCenter: parent.verticalCenter }
                     spacing: 6
                     Simbolo { text: "timer"; color: "#ff9f0a"; font.pixelSize: 17; anchors.verticalCenter: parent.verticalCenter }
-                    Texto { text: win.mmss(win.raiz.temporizadorRestante); color: "#ff9f0a"; font.weight: Font.DemiBold; font.family: Estilo.fuenteMono }
+                    TextoVivo { text: win.mmss(win.raiz.temporizadorRestante); color: "#ff9f0a"; font.weight: Font.DemiBold; font.family: Estilo.fuenteMono; font.pixelSize: 13 }
                 }
                 Row {   // cronometro (desde el lanzador), en el mismo sitio; el temporizador tiene prioridad
                     visible: !win.raiz.grabando && win.raiz.temporizadorRestante <= 0 && win.raiz.cronometroInicio > 0
                     anchors { right: parent.right; rightMargin: win.expandida ? 150 : 16; verticalCenter: parent.verticalCenter }
                     spacing: 6
                     Simbolo { text: "timer_play"; color: Estilo.tono("cronometro"); font.pixelSize: 17; anchors.verticalCenter: parent.verticalCenter }
-                    Texto { text: win.mmss(win.raiz.cronometroSegundos); color: Estilo.tono("cronometro"); font.weight: Font.DemiBold; font.family: Estilo.fuenteMono; font.features: { "tnum": 1 } }
+                    TextoVivo { text: win.mmss(win.raiz.cronometroSegundos); color: Estilo.tono("cronometro"); font.weight: Font.DemiBold; font.family: Estilo.fuenteMono; font.pixelSize: 13 }
                 }
                 Visualizador {
                     id: visIsla
@@ -1247,9 +1252,10 @@ PanelWindow {
             spacing: 4
             opacity: win.conGota ? 0 : 1; visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
-            Texto {
-                visible: win.raiz.grabando; anchors.verticalCenter: parent.verticalCenter; rightPadding: 6
-                text: win.mmss(win.raiz.segundosGrabando); color: Estilo.peligro; font.pixelSize: 13; font.family: Estilo.fuenteMono; font.features: { "tnum": 1 }
+            Item {
+                visible: win.raiz.grabando; anchors.verticalCenter: parent.verticalCenter
+                width: tGrab.width + 6; height: tGrab.height
+                TextoVivo { id: tGrab; text: win.mmss(win.raiz.segundosGrabando); color: Estilo.peligro; font.pixelSize: 13; font.family: Estilo.fuenteMono }
             }
             BotonCab { icono: "screenshot_region"; tip: "Capturar zona"
                        onPulsado: { win.cerrarIsla(); win.hacer(["sh", "-c", "sleep 0.5; qs -p '" + Estilo.carpeta + "' ipc call captura abrir zona"]); } }
@@ -1266,9 +1272,9 @@ PanelWindow {
             opacity: win.conGota && win.musica ? 1 : 0; visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: Estilo.t(180) } }
             Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4; color: win.musica && win.musica.isPlaying ? Estilo.texto2 : Estilo.texto3 }
-            Texto {
+            TextoVivo {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, 150); elide: Text.ElideRight
+                limite: 150
                 text: win.musica ? [win.musica.trackTitle || win.musica.identity, win.musica.trackArtist].filter(s => s).join(" · ") : ""
                 color: Estilo.texto2; font.pixelSize: 13
             }
@@ -1459,7 +1465,7 @@ PanelWindow {
                         CaratulaIsla { id: caratulaPlano; r: cn.r; width: 64; height: 64; radius: 12 }
                         Column {
                             x: 80; anchors.verticalCenter: caratulaPlano.verticalCenter; width: parent.width - 80 - 16
-                            Texto { width: parent.width; text: cn.r ? (cn.r.trackTitle || cn.r.identity) : ""; font.pixelSize: 17; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                            TextoVivo { limite: parent.width; text: cn.r ? (cn.r.trackTitle || cn.r.identity) : ""; font.pixelSize: 17; font.weight: Font.DemiBold; }
                             Texto { width: parent.width; topPadding: 2; text: cn.r ? [cn.r.trackArtist, cn.r.trackAlbum].filter(s => s).join(" · ") || cn.r.identity : ""
                                     color: Estilo.texto2; font.pixelSize: 13; elide: Text.ElideRight }
                         }
@@ -1480,7 +1486,7 @@ PanelWindow {
                         CaratulaIsla { id: caratulaCompacta; r: cn.r; width: 84; height: 84; radius: 14 }
                         Column {
                             x: 96; anchors.verticalCenter: caratulaCompacta.verticalCenter; width: parent.width - 96
-                            Texto { width: parent.width; text: cn.r ? (cn.r.trackTitle || cn.r.identity) : ""; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                            TextoVivo { limite: parent.width; text: cn.r ? (cn.r.trackTitle || cn.r.identity) : ""; font.pixelSize: 15; font.weight: Font.DemiBold; }
                             Texto { width: parent.width; topPadding: 2; text: cn.r ? [cn.r.trackArtist, cn.r.trackAlbum].filter(s => s).join(" · ") || cn.r.identity : ""
                                     color: Estilo.texto2; font.pixelSize: 12; elide: Text.ElideRight }
                         }
@@ -1993,7 +1999,7 @@ PanelWindow {
                         }
                     }
                 }
-                Texto { width: parent.width; text: pm.r ? (pm.r.trackTitle || pm.r.identity) : ""; font.weight: Font.DemiBold; font.pixelSize: 17; elide: Text.ElideRight }
+                TextoVivo { limite: parent.width; text: pm.r ? (pm.r.trackTitle || pm.r.identity) : ""; font.weight: Font.DemiBold; font.pixelSize: 17; }
                 Texto { width: parent.width; topPadding: 2; text: pm.r ? [pm.r.trackArtist, pm.r.identity].filter(s => s).join(" · ") : ""; color: "#b3ffffff"; font.pixelSize: 12; elide: Text.ElideRight }
             }
             // Barra, tiempos y controles pegados al borde de abajo de la caratula

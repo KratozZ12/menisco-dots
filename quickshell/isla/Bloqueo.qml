@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import Qt5Compat.GraphicalEffects as GE
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
@@ -220,6 +221,12 @@ Scope {
 
             Musica { anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: parent.height * 0.02 } }
 
+            // La isla, en reposo: con la forma que tenga en Ajustes, sin widgets, solo un candado
+            IslaCandado {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 0
+            }
+
             // Abajo: la Gota, el usuario y la contrasena
             Column {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: parent.height * 0.1 }
@@ -273,6 +280,71 @@ Scope {
             property real fuerza: 70
             property real croma: 0.45
             fragmentShader: Qt.resolvedUrl("vidrio-bloqueo.frag.qsb")
+        }
+    }
+
+    // ---------------- La isla con un candado ----------------
+    // Misma forma que la isla de verdad (la elegida en Ajustes > Isla), pero sin nada dentro salvo un
+    // candado como el de Apple. Con la contrasena mal, se sacude; al acertar, se abre.
+    component IslaCandado: Item {
+        id: ic
+        readonly property real ancho: 150
+        readonly property real alto: 42
+        readonly property string tipo: Estilo.valor("islaForma")
+        readonly property var ajuste: Estilo.ajusteForma(tipo)
+        width: ancho + 80; height: alto + 20
+        // Un temblor lateral (contrasena incorrecta), como el candado del iPhone
+        transform: Translate { id: sacudida }
+        SequentialAnimation {
+            running: bloqueo.estado === "error"
+            NumberAnimation { target: sacudida; property: "x"; to: -12; duration: 50 }
+            NumberAnimation { target: sacudida; property: "x"; to: 10; duration: 70 }
+            NumberAnimation { target: sacudida; property: "x"; to: -6; duration: 60 }
+            NumberAnimation { target: sacudida; property: "x"; to: 0; duration: 60 }
+        }
+        Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: Estilo.fondo
+                strokeWidth: -1
+                PathSvg {
+                    path: {
+                        const x0 = ic.width / 2 - ic.ancho / 2;
+                        return Estilo.trazoForma(Estilo.mitadForma(ic.tipo, x0 - ic.ajuste[0], ic.alto, 20, 18), ic.width / 2);
+                    }
+                }
+            }
+        }
+        // Candado: cuerpo redondeado y asa. Abierto, el asa sube y se separa del lado derecho.
+        Item {
+            id: candado
+            width: 18; height: 22
+            x: (parent.width - width) / 2
+            y: ic.ajuste[1] + (ic.alto - height) / 2 + 1
+            readonly property bool abierto: bloqueo.estado === "dentro"
+            Rectangle {
+                id: cuerpo
+                anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+                width: 17; height: 12.5; radius: 3.6
+                color: "#ffffff"
+            }
+            Shape {
+                id: asa
+                width: 18; height: 14
+                x: 0; y: 0
+                preferredRendererType: Shape.CurveRenderer
+                // Cerrada: el asa llega al cuerpo por los dos lados. Abierta: sube 3 px y el lado derecho queda suelto.
+                property real subida: candado.abierto ? 3.5 : 0
+                Behavior on subida { NumberAnimation { duration: Estilo.t(380); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(1.8) } }
+                ShapePath {
+                    strokeColor: "#ffffff"; strokeWidth: 2.4; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                    startX: 3.6; startY: 14 + 0
+                    PathLine { x: 3.6; y: 6.2 - asa.subida }
+                    PathArc { x: 14.4; y: 6.2 - asa.subida; radiusX: 5.4; radiusY: 5.4; direction: PathArc.Clockwise }
+                    PathLine { x: 14.4; y: candado.abierto ? 8 - asa.subida : 14 }
+                }
+            }
         }
     }
 
@@ -446,33 +518,96 @@ Scope {
             MouseArea { id: zonaPortada; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (mu.r && mu.r.canTogglePlaying) mu.r.togglePlaying() }
         }
 
-        // Letra, centrada: la que suena grande y blanca; las de alrededor apagadas, subiendo en ola.
+        // Letra al estilo de Apple Music (la misma de la isla): la que suena, grande y blanca, centrada a lo
+        // alto; las que pasaron y las que vienen, desenfocadas y mas tenues cuanto mas lejos, y arriba y
+        // abajo se funden con el fondo. Al cambiar, las lineas suben en ola. Un toque salta a esa linea.
+        Item {
+            id: columnaLetra
+            width: 620; height: portada.height
         Item {
             id: zonaLetra
-            width: 560; height: portada.height
-            clip: true
-            readonly property real paso: 46
+            // Mas grande que la portada: el desenfoque necesita sitio para esparcirse sin cortarse
+            y: -40
+            width: 620; height: portada.height + 80
+            readonly property real margen: 24
+            readonly property real separacion: 16
+            property var alturas: []
+            function posicion(i) {
+                const c = Math.max(0, mu.actual), h = k => (alturas[k] || 34) + separacion;
+                let y = (height - (alturas[c] || 34)) / 2;
+                if (i >= c) for (let k = c; k < i; k++) y += h(k);
+                else for (let k = i; k < c; k++) y -= h(k);
+                return y;
+            }
+            function medir() { const a = []; for (let k = 0; k < mu.letra.length; k++) { const it = repLetra.itemAt(k); a[k] = it ? it.height : 34; } alturas = a; }
+            Connections { target: mu; function onLetraChanged() { Qt.callLater(zonaLetra.medir); } }
+            visible: mu.letra.length > 0
+            layer.enabled: visible
+            layer.effect: GE.OpacityMask { maskSource: fundidoLetra }
+            Rectangle {
+                id: fundidoLetra
+                anchors.fill: parent; visible: false; layer.enabled: true
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "transparent" }
+                    GradientStop { position: 0.25; color: "white" }
+                    GradientStop { position: 0.75; color: "white" }
+                    GradientStop { position: 1; color: "transparent" }
+                }
+            }
             Repeater {
+                id: repLetra
                 model: mu.letra.length
-                delegate: Text {
+                delegate: Item {
                     id: linea
                     required property int index
                     readonly property int distancia: index - mu.actual
-                    visible: distancia >= -2 && distancia <= 3
-                    width: zonaLetra.width
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    text: mu.letra[index][1]
-                    color: "#ffffff"
-                    font { family: Estilo.letra; pixelSize: 28; weight: Font.DemiBold }
-                    y: zonaLetra.height / 2 - height / 2 + distancia * zonaLetra.paso
-                    opacity: distancia === 0 ? 1 : Math.abs(distancia) === 1 ? 0.35 : 0.15
-                    scale: distancia === 0 ? 1 : 0.86
-                    Behavior on y { NumberAnimation { duration: Estilo.t(620 + Math.max(0, linea.distancia) * 70); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaRebote } }
-                    Behavior on opacity { NumberAnimation { duration: Estilo.t(420) } }
-                    Behavior on scale { NumberAnimation { duration: Estilo.t(520); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(1.4) } }
+                    visible: distancia >= -3 && distancia <= 3 && opacity > 0.01
+                    x: zonaLetra.margen; width: zonaLetra.width - 2 * zonaLetra.margen; height: textoLinea.height
+                    y: zonaLetra.posicion(index)
+                    opacity: distancia === 0 ? 1 : Math.max(0.35, 0.75 - 0.2 * (Math.abs(distancia) - 1))
+                    scale: distancia === 0 ? 1 : 0.94
+                    transformOrigin: Item.Left
+                    Behavior on y {
+                        SequentialAnimation {
+                            PauseAnimation { duration: Estilo.t(Math.max(0, linea.distancia + 3) * 45) }
+                            NumberAnimation { duration: Estilo.t(720); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos }
+                        }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: Estilo.t(560); easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: Estilo.t(720); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+                    Text {
+                        id: textoLinea
+                        width: parent.width
+                        wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                        lineHeight: 0.95
+                        text: mu.letra[linea.index][1]
+                        color: "#ffffff"
+                        font { family: Estilo.letra; pixelSize: 32; weight: Font.Bold; letterSpacing: -0.6 }
+                        opacity: linea.distancia === 0 ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Estilo.t(560); easing.type: Easing.OutCubic } }
+                        onHeightChanged: { const a = zonaLetra.alturas.slice(); a[linea.index] = height; zonaLetra.alturas = a; }
+                    }
+                    // Copia desenfocada (gaussiano real): se funde con la nitida al entrar o salir de la linea que suena
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                        lineHeight: 0.95
+                        text: textoLinea.text
+                        color: "#ffffff"
+                        font: textoLinea.font
+                        opacity: 1 - textoLinea.opacity
+                        layer.enabled: linea.visible && opacity > 0.01
+                        layer.effect: GE.GaussianBlur { radius: 14; samples: 29; transparentBorder: true }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !!(mu.r && mu.r.canSeek)
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mu.r.position = mu.letra[linea.index][0]
+                    }
                 }
             }
+        }
             // Sin letra: titulo y artista, centrados.
             Column {
                 visible: mu.letra.length === 0

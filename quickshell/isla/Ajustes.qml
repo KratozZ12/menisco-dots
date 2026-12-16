@@ -734,9 +734,21 @@ PanelWindow {
                                 border.width: elegido ? 2 : 1
                                 border.color: elegido ? (esOnix ? "#f2f2f3" : t.acento) : Estilo.borde
                                 Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                                // "Mi fondo": no es un solo color, sigue el fondo de pantalla. Lo dice la insignia AUTO
+                                // y la "a" en el segundo color.
+                                Rectangle {
+                                    visible: muestra.modelData === "delfondo"
+                                    anchors { right: parent.right; top: parent.top; rightMargin: 12; topMargin: 12 }
+                                    width: textoAuto.implicitWidth + 14; height: 18; radius: 6
+                                    color: muestra.t.acento
+                                    Text { id: textoAuto; anchors.centerIn: parent; text: "AUTO"; color: muestra.t.sobreAcento
+                                           font { family: Estilo.letra; pixelSize: 10; weight: Font.DemiBold; letterSpacing: 0.8 } }
+                                }
                                 Text {
                                     x: 16; y: 12
-                                    text: "Aa"; color: muestra.esOnix ? "#f2f2f3" : muestra.t.acento
+                                    textFormat: Text.StyledText
+                                    text: muestra.modelData === "delfondo" ? "A<font color=\"" + muestra.t.acento2 + "\">a</font>" : "Aa"
+                                    color: muestra.esOnix ? "#f2f2f3" : muestra.t.acento
                                     font { family: Estilo.letra; pixelSize: 34; weight: Font.DemiBold; letterSpacing: -0.5 }
                                 }
                                 Row {
@@ -798,7 +810,7 @@ PanelWindow {
                     FilaTabla {
                         numero: 3; titulo: "Seguir al fondo"
                         readonly property bool conFondo: Estilo.valor("tema") === "delfondo"
-                        que: conFondo ? "Si cambias de fondo, el color cambia con él" : "Solo con el color Del fondo"
+                        que: conFondo ? "Si cambias de fondo, el color cambia con él" : "Solo con el tema Mi fondo"
                         Llave {
                             enabled: parent.parent.conFondo; opacity: enabled ? 1 : 0.4
                             encendido: Estilo.valor("seguirFondo")

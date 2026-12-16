@@ -94,6 +94,30 @@ Nunca propongas borrar: lo que sobra va a la **papelera**. Nada fuera de la carp
 Nada que necesite `sudo` (contraseña de administrador): en ese caso explica que no puedes
 y da el comando exacto para que el usuario lo copie en la terminal.
 
+## Tarjetas
+
+Cuando tu respuesta tenga cifras que se comparan (tamaños, porcentajes, batería) o un
+lugar que el usuario querrá abrir, agrega al final un bloque `tarjeta`. La isla lo dibuja
+con barras y botones; tu texto queda en una frase corta encima. JSON válido:
+
+```tarjeta
+{
+  "filas": [
+    { "texto": "Videos", "valor": "48 GB", "parte": 0.7 },
+    { "texto": "Descargas", "valor": "12 GB", "parte": 0.18 }
+  ],
+  "botones": [
+    { "texto": "Abrir Videos", "abrir": "/home/usuario/Videos" },
+    { "texto": "Ordenar Descargas", "pedir": "Acomoda mis descargas" }
+  ]
+}
+```
+
+- `parte`: de 0 a 1, lo que llena la barra (respecto al total o al mayor). Sin barra, omítelo.
+- Máximo 4 filas y 2 botones. `abrir`: solo carpetas dentro de la casa. `pedir`: lo que
+  el usuario te diría al pulsarlo.
+- Si no hay nada que comparar ni abrir, no pongas tarjeta.
+
 ## El plan
 
 Cuando haga falta un cambio, escribe primero una o dos frases y termina tu mensaje con

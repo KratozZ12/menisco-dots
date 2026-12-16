@@ -308,14 +308,14 @@ Singleton {
         // Con los roles de Google: superficies y textos del esquema M3 (todo teñido por la semilla).
         if (conRoles) {
             const r = rolesFondo;
-            return { nombre: "Del fondo", desc: "Material You", fondo: r.surface, tarjeta: r.surfaceContainer, hover: r.surfaceContainerHigh,
+            return { nombre: "Mi fondo", desc: "Sigue tu pantalla", fondo: r.surface, tarjeta: r.surfaceContainer, hover: r.surfaceContainerHigh,
                      hundido: r.surfaceContainerLow, lateral: r.surface, luz: a,
                      borde: Qt.alpha(r.outlineVariant, 0.9), linea: Qt.alpha(r.outlineVariant, 0.6),
                      texto: r.onSurface, texto2: r.onSurfaceVariant, texto3: r.outline, apagado: r.surfaceContainerHighest,
                      activo: a, enActivo: r.onPrimary, iconoActivo: r.onPrimary, activoBorde: "#00000000",
                      acento: a, acento2: acento2Fondo, sobreAcento: r.onPrimary };
         }
-        return { nombre: "Del fondo", desc: "Automático", fondo: t("#000000", 0.045), tarjeta: t("#141416", 0.05), hover: t("#1c1c1f", 0.06),
+        return { nombre: "Mi fondo", desc: "Sigue tu pantalla", fondo: t("#000000", 0.045), tarjeta: t("#141416", 0.05), hover: t("#1c1c1f", 0.06),
                  hundido: t("#0c0c0e", 0.05), lateral: t("#060607", 0.045), luz: a,
                  borde: Qt.alpha(t("#ffffff", 0.3), 0.12), linea: Qt.alpha(t("#ffffff", 0.3), 0.08),
                  texto: "#f2f2f3", texto2: "#a1a1a6", texto3: "#86868c", apagado: t("#2a2a2d", 0.08),
@@ -323,7 +323,7 @@ Singleton {
     }
     readonly property var temas: Object.assign({ delfondo: temaFondo }, temasFijos)
     // Los seis de arriba se ven siempre en Ajustes; el resto, con "Mostrar más".
-    readonly property var ordenTemas: ["onix", "delfondo", "champan", "mercurio", "tinta", "aurora",
+    readonly property var ordenTemas: ["delfondo", "onix", "champan", "mercurio", "tinta", "aurora",
         "cempasuchil", "fosforo", "neon", "obsidiana", "agave", "pitahaya"]
     // Superficies "negro": fondo, tarjetas y menu de Ónix con el acento del tema elegido.
     readonly property var tema: {
@@ -596,8 +596,8 @@ tokens {
     // awww anota aqui cada cambio de fondo: el vidrio del dock se entera al momento.
     FileView { id: avisoFondo; watchChanges: true; preload: false; printErrors: false; onFileChanged: esperaFondo.restart() }
     Timer { id: esperaFondo; interval: 250; onTriggered: leerFondo.running = true }
-    // Cada 5 s cuando el color depende del fondo (dock Material You o tema "Del fondo"); si no, una vez
-    // por minuto, para que la muestra de "Del fondo" en Ajustes ya tenga su color.
+    // Cada 5 s cuando el color depende del fondo (dock Material You o tema "Mi fondo"); si no, una vez
+    // por minuto, para que la muestra de "Mi fondo" en Ajustes ya tenga su color.
     Timer {
         readonly property bool importa: estilo.valor("dockMaterial") === "materialyou" || (estilo.valor("tema") === "delfondo" && estilo.valor("seguirFondo"))
         running: true; repeat: true; triggeredOnStart: true; interval: importa ? 5000 : 60000

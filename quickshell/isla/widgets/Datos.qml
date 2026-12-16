@@ -17,7 +17,8 @@ Singleton {
 
     readonly property var lista: Estilo.valor("widgets") || []
     property bool vistaPrevia: false          // el modo edicion esta abierto (dibuja todos)
-    function usa(t) { return !Estilo.juego && (vistaPrevia || lista.some(w => w.tipo === t)); }
+    property bool isla: false                 // la isla grande muestra su vista Widgets (clima, calendario, rendimiento)
+    function usa(t) { return !Estilo.juego && (vistaPrevia || (isla && ["clima", "calendario", "rendimiento"].includes(t)) || lista.some(w => w.tipo === t)); }
 
     // ---- Hora ----
     SystemClock { id: reloj; precision: SystemClock.Minutes }

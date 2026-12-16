@@ -14,6 +14,8 @@ Singleton {
     property string estado: "libre"
     property var mensajes: []          // [{ de: "yo" | "gota", texto, extra? }]
     property string paso: ""           // lo que esta haciendo ahora ("Leyendo Descargas")
+    property var pasos: []             // los pasos de esta respuesta, en orden (el ultimo es el actual)
+    onPasoChanged: if (paso && pasos[pasos.length - 1] !== paso) pasos = pasos.concat([paso])
     property var plan: null            // plan propuesto, esperando Hazlo / Cancelar
     property string sesion: ""         // conversacion de OpenCode que se continua
     property string nota: ""           // se antepone al siguiente mensaje ("el plan se aplico")
@@ -39,7 +41,7 @@ Singleton {
     Timer { id: alegria; interval: 6000; onTriggered: cerebro.contenta = false }
     signal termino(string texto)
 
-    function agregar(de, texto, extra) { mensajes = mensajes.concat([{ de: de, texto: texto, extra: extra || "" }]); }
+    function agregar(de, texto, extra, tarjeta) { mensajes = mensajes.concat([{ de: de, texto: texto, extra: extra || "", tarjeta: tarjeta || null }]); }
 
     function preguntar(texto) {
         texto = texto.trim();
@@ -48,7 +50,7 @@ Singleton {
         agregar("yo", texto);
         const envio = (nota ? nota + "\n" : "") + texto;
         nota = "";
-        estado = "pensando"; paso = ""; textoParcial = ""; inicio = Date.now(); reintentos = 0;
+        estado = "pensando"; paso = ""; pasos = []; textoParcial = ""; inicio = Date.now(); reintentos = 0;
         proceso.environment = sesion ? { GOTA_SESION: sesion } : {};
         proceso.command = [dir + "/gota.sh", envio];
         proceso.running = true;
@@ -114,8 +116,12 @@ Singleton {
             const m = t.match(/```plan\s*([\s\S]*?)```/);
             let plan = null;
             if (m) { try { plan = JSON.parse(m[1]); } catch (x) { plan = null; } }
-            const texto = t.replace(/```plan[\s\S]*$/, "").replace(/\*\*/g, "").trim();
-            cerebro.agregar("gota", texto || (plan ? "Así lo dejaría:" : "Listo."), plan ? "plan" : "");
+            // Datos para dibujar como tarjeta: bloque ```tarjeta { filas, botones } ```
+            const mt = t.match(/```tarjeta\s*([\s\S]*?)```/);
+            let tarjeta = null;
+            if (mt) { try { tarjeta = JSON.parse(mt[1]); } catch (x) { tarjeta = null; } }
+            const texto = t.replace(/```tarjeta[\s\S]*?```/g, "").replace(/```plan[\s\S]*$/, "").replace(/\*\*/g, "").trim();
+            cerebro.agregar("gota", texto || (plan ? "Así lo dejaría:" : "Listo."), plan ? "plan" : "", tarjeta);
             cerebro.plan = plan && plan.acciones && plan.acciones.length ? plan : null;
             cerebro.estado = cerebro.plan ? "plan" : "libre"; cerebro.fin = Date.now();
             if (m && !cerebro.plan) cerebro.agregar("gota", "El plan me salió mal escrito. Pídemelo otra vez.");

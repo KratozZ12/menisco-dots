@@ -11,6 +11,7 @@ layout(std140, binding = 0) uniform buf {
     float cuerpo;   // lado de la squircle / lado del lienzo (940/1024)
     vec2 luz;       // direccion HACIA la luz, y hacia abajo (arriba = 0,-1)
     float fuerza;   // 0..1
+    float forma;    // 0 squircle (n=5), 1 circulo, 2 redondeado (radio 0.32): las de menisco-enmarcar
 };
 layout(binding = 1) uniform sampler2D fuente;   // el propio icono, para saber si el borde es claro
 
@@ -18,10 +19,20 @@ void main() {
     vec2 p = qt_TexCoord0 - 0.5;
     float a = cuerpo * 0.5;
     vec2 q = abs(p);
-    float f = pow(pow(q.x, 5.0) + pow(q.y, 5.0), 0.2);
-    vec2 g = sign(p) * pow(q, vec2(4.0)) / max(pow(f, 4.0), 1e-6);   // gradiente de f
-    float d = (f - a) / max(length(g), 1e-6) * tam;                  // distancia al borde en px (negativa dentro)
-    vec2 n = normalize(g + 1e-6);
+    float d;   // distancia al borde en px (negativa dentro)
+    vec2 n;    // normal hacia fuera
+    if (forma > 1.5) {
+        float r = 0.32 * a;
+        vec2 dq = q - vec2(a - r);
+        d = (length(max(dq, 0.0)) + min(max(dq.x, dq.y), 0.0) - r) * tam;
+        n = sign(p) * (dq.x > 0.0 && dq.y > 0.0 ? normalize(dq) : (dq.x > dq.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0)));
+    } else {
+        float e = forma > 0.5 ? 2.0 : 5.0;
+        float f = pow(pow(q.x, e) + pow(q.y, e), 1.0 / e);
+        vec2 g = sign(p) * pow(q, vec2(e - 1.0)) / max(pow(f, e - 1.0), 1e-6);   // gradiente de f
+        d = (f - a) / max(length(g), 1e-6) * tam;
+        n = normalize(g + 1e-6);
+    }
     float t = max(-d, 0.0);
 
     // canto de vidrio: linea solida de ~1.2 % del lado (1 px en el dock), con un borde interior suave

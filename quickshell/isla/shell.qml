@@ -316,6 +316,8 @@ ShellRoot {
             ajustes.seccion = seccion;
             if (!ajustes.abierta) monitorActivo.running = true;
         }
+        // Abre y baja hasta una fila: ... ipc call ajustes irA apariencia "Estilo de los íconos"
+        function irA(seccion: string, titulo: string): void { abrirEn(seccion); ajustes.irATitulo(seccion, titulo); }
     }
 
     // Abre los ajustes en el monitor que tiene el foco.

@@ -51,13 +51,6 @@ PanelWindow {
         onLoaded: { try { dock.crudo = JSON.parse(text()); } catch (e) {} }
     }
     // Iconos que enmarco menisco-enmarcar: solo a esos les pone el brillo el shader (la forma tiene que ser la squircle).
-    property var enmarcados: []
-    FileView {
-        path: Quickshell.env("HOME") + "/.local/share/icons/Menisco-Icons-Originales/enmarcados.json"
-        watchChanges: true
-        onFileChanged: reload()
-        onLoaded: { try { dock.enmarcados = JSON.parse(text()); } catch (e) {} }
-    }
     function guardar(lista) {           // lista = las apps; las carpetas se conservan
         crudo = lista.concat(carpetas);
         guardado.setText(JSON.stringify(crudo, null, 2));
@@ -232,6 +225,7 @@ PanelWindow {
 
         // El vidrio y, encima, el color del material.
         VidrioDock {
+            id: vidrioDock
             readonly property var ajuste: Estilo.valor("vidrio")
             readonly property bool refracta: ajuste.encendido !== false && ajuste.dock
             anchors.fill: parent
@@ -244,6 +238,15 @@ PanelWindow {
             refraccion: refracta ? ajuste.refraccion / 100 : 0
             brillo: refracta ? ajuste.brillo / 100 : 0
             aberracion: ajuste.aberracion / 100; desenfoque: ajuste.desenfoque / 100
+        }
+        // Lo que los iconos Transparentes (liquid glass) doblan: el vidrio del dock, sin los iconos.
+        ShaderEffectSource {
+            id: detrasIconos
+            anchors.fill: parent
+            sourceItem: vidrioDock
+            visible: false
+            readonly property bool usado: !dock.sinVidrio && Estilo.valor("iconoEstilo") === "transparente"
+            live: usado
         }
         Rectangle {
             anchors.fill: parent
@@ -448,19 +451,25 @@ PanelWindow {
         width: dock.icono
         height: dock.icono
 
-        Image {
+        IconoApp {
             id: imagen
             anchors.fill: parent
-            source: Quickshell.iconPath(app.entrada ? app.entrada.icon : app.clave, "application-x-executable")
-            // Mas grande que el icono para que siga nitido al crecer (los PNG de hicolor no cargan a 46).
-            sourceSize: Qt.size(Math.round(dock.icono * 1.25), Math.round(dock.icono * 1.25))
-            smooth: true; mipmap: true
+            nombre: app.entrada ? app.entrada.icon : app.clave
+            encima: app.encima
+            puntoX: zona.mouseX / zona.width - 0.5
+            puntoY: zona.mouseY / zona.height - 0.5
+            duracion: dock.anim(140)
+            fondoTextura: detrasIconos.usado ? detrasIconos : null
+            tamFondo: Qt.size(vidrioDock.width, vidrioDock.height)
+            // Se recalcula al crecer, subir o moverse el icono.
+            zonaFondo: { imagen.scale; desliz.y; app.x; fila.x; listaFijadas.width; return imagen.mapToItem(vidrioDock, 0, 0, imagen.width, imagen.height); }
             transformOrigin: Item.Bottom
             // Aumento: solo este icono crece (x1.16) y sube 6 px; los vecinos no se mueven.
             readonly property bool crece: app.encima && dock.aumento
             scale: (crece ? 1.16 : 1) * (zona.pressed ? 0.92 : 1)
             Behavior on scale { NumberAnimation { duration: dock.anim(180); easing.type: Easing.OutCubic } }
             transform: Translate {
+                id: desliz
                 y: imagen.crece ? -6 : 0
                 Behavior on y { NumberAnimation { duration: dock.anim(180); easing.type: Easing.OutCubic } }
             }
@@ -470,34 +479,6 @@ PanelWindow {
                 brightness: app.encima ? 0.12 : 0
                 Behavior on brightness { NumberAnimation { duration: dock.anim(180) } }
             }
-            // Brillo especular en tiempo real (solo en los iconos enmarcados por menisco-enmarcar).
-            // Luz desde la esquina superior izquierda (y su opuesta). Con el puntero encima, la luz lo sigue por el borde y brilla un 50 % mas.
-            ShaderEffect {
-                anchors.fill: parent
-                visible: dock.enmarcados.indexOf(app.entrada ? app.entrada.icon : app.clave) >= 0
-                readonly property real px: app.encima ? zona.mouseX / zona.width - 0.5 : 0
-                readonly property real py: app.encima ? zona.mouseY / zona.height - 0.5 : 0
-                property real lx: -0.707 + px * 1.8
-                property real ly: -0.707 + py * 1.8
-                Behavior on lx { NumberAnimation { duration: dock.anim(140); easing.type: Easing.OutCubic } }
-                Behavior on ly { NumberAnimation { duration: dock.anim(140); easing.type: Easing.OutCubic } }
-                property real tam: dock.icono
-                property real cuerpo: 940 / 1024
-                property vector2d luz: Qt.vector2d(lx, ly)
-                property real fuerza: app.encima ? 1.5 : 1
-                Behavior on fuerza { NumberAnimation { duration: dock.anim(140); easing.type: Easing.OutCubic } }
-                property variant fuente: muestra
-                fragmentShader: Qt.resolvedUrl("brillo-icono.frag.qsb")
-            }
-        }
-
-        // Copia oculta del icono: el shader lee de aqui si el borde es claro. No puede leer de 'imagen'
-        // porque esta lo contiene en su capa (se leeria a si mismo: el hilo de dibujo se caia, SIGSEGV).
-        Image {
-            id: muestra
-            visible: false
-            source: imagen.source
-            sourceSize: Qt.size(64, 64)
         }
 
         // Indicador: punto blanco si esta abierta; pildora del acento si ademas tiene el foco.

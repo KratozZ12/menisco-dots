@@ -1,0 +1,686 @@
+#!/usr/bin/env python3
+"""menisco-enmarcar: mete los iconos ORIGINALES de unas apps en una squircle (estilo macOS).
+
+No dibuja ni descarga nada: toma el icono que cada app ya tiene instalado, lo enmarca y lo guarda en
+un tema de iconos aparte (~/.local/share/icons/Menisco-Icons-Originales). No activa el tema, no toca
+ningun .desktop ni ajuste del sistema.
+
+Uso:
+  menisco-enmarcar                    todas las apps
+  menisco-enmarcar kitty steam        solo esas
+  menisco-enmarcar --vista            ademas guarda vista-previa.png dentro del tema
+  menisco-enmarcar --lleno steam      fuerza el modo "lleno" (el icono ya es un cuadro con fondo)
+  menisco-enmarcar --marco kitty      fuerza el modo "marco" (glifo suelto sobre fondo propio)
+  menisco-enmarcar --fondo '#2A2B30'  color base del fondo del modo marco
+
+El SVG se dibuja con librsvg (la misma biblioteca de rsvg-convert) a traves de PyGObject, porque
+rsvg-convert no esta instalado en este equipo.
+"""
+import argparse
+import tempfile
+import colorsys
+import json
+import datetime
+import io
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+HOME = os.path.expanduser("~")
+TEMA = os.path.join(HOME, ".local/share/icons/Menisco-Icons-Originales")
+TAMANOS = [32, 48, 64, 96, 128, 256, 512]
+LIENZO, CUERPO, N_SUPER, SS = 1024, 940, 5, 3     # CUERPO: 824 es la rejilla de macOS; 940 llena mas el dock
+
+# nombre -> pistas para encontrar su .desktop (nombre de archivo o Name=, sin distinguir mayusculas)
+APPS = {
+    "helium": ["helium"],
+    "claude": ["claude"],
+    "mochy": ["mochy"],
+    "steam": ["steam"],
+    "kitty": ["kitty"],
+    "parabolic": ["parabolic"],
+    "prism": ["prism launcher", "prismlauncher"],
+    "equibop": ["equibop"],
+    "monodrive": ["monodrive"],
+}
+# Apps cuyo icono propio queda mal enmarcado (circulo de Steam, gato de kitty): se usa el del tema actual,
+# que ya viene en squircle a tamano completo.
+ALT = ["steam", "kitty", "prism", "parabolic", "monodrive"]
+# Si en el tema el icono se llama distinto al de la app: monodrive usa el Finder (la cara con la mitad azul) de WhiteSur.
+ALT_NOMBRE = {"monodrive": "system-file-manager"}
+# Apps cuyas esquinas se rellenan con el degradado arriba-abajo (el borde dorado de kitty, que a Omar le gusta)
+RELLENO_VERTICAL = {"kitty", "parabolic"}
+DIRS_DESKTOP = [
+    HOME + "/.local/share/applications",
+    HOME + "/.local/share/flatpak/exports/share/applications",
+    "/var/lib/flatpak/exports/share/applications",
+    "/usr/local/share/applications",
+    "/usr/share/applications",
+]
+DIRS_ICONOS = [
+    HOME + "/.local/share/icons/hicolor",
+    HOME + "/.local/share/flatpak/exports/share/icons/hicolor",
+    "/var/lib/flatpak/exports/share/icons/hicolor",
+    "/usr/share/icons/hicolor",
+]
+PIXMAPS = "/usr/share/pixmaps"
+
+
+# ---------------------------------------------------------------- encontrar el icono
+def leer_desktop(ruta):
+    """Claves de la seccion [Desktop Entry] (solo esa, no las acciones)."""
+    d, dentro = {}, False
+    try:
+        with open(ruta, encoding="utf-8", errors="replace") as f:
+            for l in f:
+                l = l.strip()
+                if l.startswith("["):
+                    dentro = l == "[Desktop Entry]"
+                    continue
+                if dentro and "=" in l and not l.startswith("#"):
+                    k, v = l.split("=", 1)
+                    d.setdefault(k.strip(), v.strip())   # sin traducciones: Name[es] tiene otra clave
+    except OSError:
+        pass
+    return d
+
+
+def buscar_desktop(app):
+    """El .desktop de la app: gana el que coincide exacto con el nombre de archivo o con Name=, antes que uno que solo lo contiene."""
+    pistas = [p.lower() for p in APPS.get(app, [app])]
+    mejor = None
+    otros = []     # (puntos, Icon=) de todos los .desktop que coinciden: la app puede tener dos (Claude)
+    for carpeta in DIRS_DESKTOP:
+        if not os.path.isdir(carpeta):
+            continue
+        for nombre in sorted(os.listdir(carpeta)):
+            if not nombre.endswith(".desktop"):
+                continue
+            ruta = os.path.join(carpeta, nombre)
+            stem = nombre[:-8].lower()
+            ultimo = stem.split(".")[-1]
+            d = leer_desktop(ruta)
+            name = d.get("Name", "").lower()
+            if d.get("NoDisplay", "").lower() == "true" or d.get("Type", "Application") != "Application":
+                continue
+            puntos = 0
+            for p in pistas:
+                if stem == p or name == p:
+                    puntos = max(puntos, 3)
+                elif ultimo == p or ultimo.replace("-", "") == p.replace(" ", ""):
+                    puntos = max(puntos, 2)
+            if puntos and d.get("Icon"):
+                otros.append((puntos, d["Icon"]))
+            if puntos and (mejor is None or puntos > mejor[0]):
+                mejor = (puntos, ruta, d)
+    if not mejor:
+        return None, None, set()
+    return mejor[1], mejor[2], {i for pt, i in otros if pt == mejor[0] and not os.path.isabs(i)}
+
+
+def tamano_dir(nombre):
+    m = re.match(r"(\d+)x\d+(?:@(\d+))?$", nombre)
+    return int(m.group(1)) * int(m.group(2) or 1) if m else 0
+
+
+def buscar_archivo_icono(icon):
+    """Ruta del archivo del icono: absoluta tal cual; si no, SVG de hicolor, o el PNG mas grande, o /usr/share/pixmaps."""
+    if os.path.isabs(icon):
+        return icon if os.path.isfile(icon) else None
+    svg, pngs = None, []
+    for base in DIRS_ICONOS:
+        s = os.path.join(base, "scalable/apps", icon + ".svg")
+        if svg is None and os.path.isfile(s):
+            svg = s
+        if os.path.isdir(base):
+            for sub in os.listdir(base):
+                p = os.path.join(base, sub, "apps", icon + ".png")
+                if os.path.isfile(p) and tamano_dir(sub):
+                    pngs.append((tamano_dir(sub), p))
+    if svg:
+        return svg
+    if pngs:
+        return max(pngs)[1]
+    for ext in (".svg", ".png"):
+        p = os.path.join(PIXMAPS, icon + ext)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def buscar_en_tema(icon, tema):
+    """SVG del icono dentro de otro tema de iconos instalado (por ejemplo WhiteSur, de estilo macOS)."""
+    for raiz in (HOME + "/.local/share/icons", "/usr/share/icons"):
+        for sub in ("apps/scalable", "scalable/apps", "apps/512", "apps/256"):
+            for ext in (".svg", ".png"):
+                p = os.path.join(raiz, tema, sub, icon + ext)
+                if os.path.isfile(p):
+                    return p
+    return None
+
+
+# ---------------------------------------------------------------- abrir como imagen RGBA
+def es_svg(ruta):
+    with open(ruta, "rb") as f:
+        cab = f.read(512).lstrip()
+    return ruta.lower().endswith(".svg") or cab.startswith(b"<?xml") or b"<svg" in cab
+
+
+def abrir_svg(ruta, lado=LIENZO):
+    import cairo
+    import gi
+    gi.require_version("Rsvg", "2.0")
+    from gi.repository import Rsvg
+    h = Rsvg.Handle.new_from_file(ruta)
+    ok, w, hh = h.get_intrinsic_size_in_pixels()
+    if not ok or w <= 0 or hh <= 0:
+        w = hh = 1
+    k = lado / max(w, hh)
+    W, H = max(1, round(w * k)), max(1, round(hh * k))
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    cr = cairo.Context(surf)
+    rect = Rsvg.Rectangle()
+    rect.x, rect.y, rect.width, rect.height = 0, 0, W, H
+    h.render_document(cr, rect)
+    surf.flush()
+    return Image.frombuffer("RGBA", (W, H), bytes(surf.get_data()), "raw", "BGRa", surf.get_stride(), 1)
+
+
+def abrir_icono(ruta):
+    if es_svg(ruta):
+        return abrir_svg(ruta), "svg"
+    im = Image.open(ruta)
+    im.load()
+    return im.convert("RGBA"), "png %dx%d" % im.size
+
+
+# ---------------------------------------------------------------- clasificar
+def caja_alfa(im, umbral=16):
+    return im.getchannel("A").point(lambda v: 255 if v > umbral else 0).getbbox()
+
+
+def es_lleno(im):
+    """Cuadro o squircle con fondo propio: caja casi cuadrada, casi toda opaca y opaca en esquinas y bordes."""
+    bb = caja_alfa(im)
+    if not bb:
+        return False
+    w, h = bb[2] - bb[0], bb[3] - bb[1]
+    if not 0.85 <= w / h <= 1.15:
+        return False
+    a = np.asarray(im.getchannel("A").crop(bb))
+    if (a > 200).mean() < 0.80:
+        return False
+    def op(fx, fy):
+        return a[min(h - 1, int(fy * h)), min(w - 1, int(fx * w))] > 200
+    esquinas = [op(0.10, 0.10), op(0.90, 0.10), op(0.10, 0.90), op(0.90, 0.90)]
+    bordes = [op(0.5, 0.04), op(0.5, 0.96), op(0.04, 0.5), op(0.96, 0.5)]
+    return all(esquinas) and all(bordes)
+
+
+# ---------------------------------------------------------------- composicion
+def mascara(a, sobre=SS, forma="squircle"):
+    """Forma del marco, centrada en el lienzo, con antialiasing (3x y reduce). 'L' de LIENZO x LIENZO.
+    squircle: superelipse n=5; circulo: n=2; redondeado: cuadrado con esquinas de radio 0.32*a.
+    El shader del dock (brillo-icono.frag) usa las mismas tres formas: si se cambia aqui, cambiarlo alla."""
+    n = LIENZO * sobre
+    ejes = (np.arange(n) + 0.5) / sobre - LIENZO / 2
+    x = np.abs(ejes)[None, :] / a
+    y = np.abs(ejes)[:, None] / a
+    if forma == "redondeado":
+        r = 0.32
+        dx, dy = np.maximum(x - 1 + r, 0), np.maximum(y - 1 + r, 0)
+        m = ((x <= 1) & (y <= 1) & (dx * dx + dy * dy <= r * r)).astype(np.uint8) * 255
+    else:
+        e = 2 if forma == "circulo" else N_SUPER
+        m = ((x ** e + y ** e) <= 1.0).astype(np.uint8) * 255
+    return Image.fromarray(m, "L").resize((LIENZO, LIENZO), Image.LANCZOS)
+
+
+def multiplicar_alfa(im, mask, factor=1.0):
+    r, g, b, a = im.split()
+    a = Image.fromarray((np.asarray(a, np.float32) * np.asarray(mask, np.float32) / 255 * factor).clip(0, 255).astype(np.uint8), "L")
+    return Image.merge("RGBA", (r, g, b, a))
+
+
+def promedio_bordes(im):
+    """Color medio de 4 muestras al 6 % desde cada borde, en el centro de cada lado (parche de 7 px)."""
+    w, h = im.size
+    rgb = np.asarray(im.convert("RGB"), np.float32)
+    pts = [(0.5, 0.06), (0.5, 0.94), (0.06, 0.5), (0.94, 0.5)]
+    cols = []
+    for fx, fy in pts:
+        cx, cy = int(fx * (w - 1)), int(fy * (h - 1))
+        cols.append(rgb[max(0, cy - 3):cy + 4, max(0, cx - 3):cx + 4].reshape(-1, 3).mean(0))
+    return tuple(int(round(v)) for v in np.mean(cols, 0))
+
+
+def colores_arriba_abajo(im):
+    """Color en el centro del borde de arriba y del de abajo (al 6 %)."""
+    bb = caja_alfa(im)
+    rgb = np.asarray(im.crop(bb).convert("RGB"), np.float32)
+    h, w = rgb.shape[:2]
+    def muestra(fy):
+        cy, cx = int(fy * (h - 1)), w // 2
+        return rgb[max(0, cy - 3):cy + 4, max(0, cx - 3):cx + 4].reshape(-1, 3).mean(0)
+    return muestra(0.06), muestra(0.94)
+
+
+def colores_esquinas(im):
+    """Color cerca de las 4 esquinas (al 12 %, dentro de la forma): el relleno de las esquinas redondeadas del original los mezcla.
+    Asi un icono con degradado vertical (Steam) sigue su degradado y uno con adorno arriba (las orejas de kitty) no tiñe el borde."""
+    bb = caja_alfa(im)
+    rgb = np.asarray(im.crop(bb).convert("RGB"), np.float32)
+    h, w = rgb.shape[:2]
+    def muestra(fx, fy):
+        cx, cy = int(fx * (w - 1)), int(fy * (h - 1))
+        return rgb[max(0, cy - 3):cy + 4, max(0, cx - 3):cx + 4].reshape(-1, 3).mean(0)
+    return muestra(0.12, 0.12), muestra(0.88, 0.12), muestra(0.12, 0.88), muestra(0.88, 0.88)
+
+
+def color_hex(s):
+    s = s.lstrip("#")
+    return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def cuerpo_lleno(im, vertical=False):
+    bb = caja_alfa(im)
+    ic = im.crop(bb)
+    lado = CUERPO * 1.03
+    k = lado / max(ic.size)
+    ic = ic.resize((max(1, round(ic.width * k)), max(1, round(ic.height * k))), Image.LANCZOS)
+    ai, ad, bi, bd = colores_esquinas(im)
+    if vertical:      # degradado de arriba a abajo con el color del centro de cada borde: tinte dorado en kitty
+        ai = ad = colores_arriba_abajo(im)[0]
+        bi = bd = colores_arriba_abajo(im)[1]
+        ai, ad, bi, bd = (np.array(c, np.float32) for c in (ai, ad, bi, bd))
+    v = np.linspace(0, 1, LIENZO, dtype=np.float32)
+    ty, tx = v[:, None, None], v[None, :, None]
+    arr = (ai * (1 - tx) + ad * tx) * (1 - ty) + (bi * (1 - tx) + bd * tx) * ty
+    fondo = Image.fromarray(arr.clip(0, 255).astype(np.uint8), "RGB").convert("RGBA")
+    fondo.alpha_composite(ic, ((LIENZO - ic.width) // 2, (LIENZO - ic.height) // 2))
+    return fondo
+
+
+def glifo_oscuro(im):
+    """True si ni los pixeles mas claros del icono pasan del 45 % de luminancia (la "e" gris de Equibop): sobre fondo oscuro se perderia."""
+    a = np.asarray(im, np.float32)
+    m = a[..., 3] > 200
+    if not m.any():
+        return False
+    r, g, b = a[..., 0][m], a[..., 1][m], a[..., 2][m]
+    return float(np.percentile((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255, 90)) < 0.45
+
+
+def cuerpo_marco(im, base):
+    # Un glifo oscuro (la "e" de Equibop) se perderia sobre el fondo oscuro: ese lleva fondo claro.
+    if glifo_oscuro(im) and sum(base) / 3 < 100:
+        base = (205, 207, 214)
+    # degradado vertical: arriba x1.35, abajo x0.6 de brillo
+    t = np.linspace(0, 1, LIENZO, dtype=np.float32)[:, None, None]
+    c = np.array(base, np.float32)[None, None, :]
+    arr = np.clip(c * (1.35 + (0.6 - 1.35) * t), 0, 255)
+    arr = np.broadcast_to(arr, (LIENZO, LIENZO, 3))
+    fondo = Image.fromarray(arr.astype(np.uint8), "RGB").convert("RGBA")
+    # el icono, recortado a su caja de alfa, al 64 % del cuerpo
+    ic = im.crop(caja_alfa(im))
+    k = CUERPO * 0.64 / max(ic.size)
+    ic = ic.resize((max(1, round(ic.width * k)), max(1, round(ic.height * k))), Image.LANCZOS)
+    pos = ((LIENZO - ic.width) // 2, (LIENZO - ic.height) // 2)
+    # su sombra: desenfoque 8, 8 px mas abajo, opacidad 0.32
+    sombra = Image.new("L", (LIENZO, LIENZO), 0)
+    sombra.paste(ic.getchannel("A"), (pos[0], pos[1] + 8))
+    sombra = sombra.filter(ImageFilter.GaussianBlur(8)).point(lambda v: int(v * 0.32))
+    fondo.alpha_composite(Image.merge("RGBA", (Image.new("L", (LIENZO, LIENZO), 0),) * 3 + (sombra,)))
+    fondo.alpha_composite(ic, pos)
+    return fondo
+
+
+def acabado(cuerpo, a_cuerpo, forma="squircle", sombra_ext=True):
+    """Recorta el cuerpo con la forma y le pone la sombra exterior. Devuelve el icono 1024x1024 RGBA.
+    El brillo especular NO va aqui: lo calcula en tiempo real el shader del dock (brillo-icono.frag)."""
+    m = mascara(a_cuerpo, forma=forma)
+    if not sombra_ext:
+        return multiplicar_alfa(cuerpo, m)
+    cuerpo = multiplicar_alfa(cuerpo, m)
+    # sombra exterior: la squircle desenfocada (14), 12 px mas abajo, al 30 %
+    sombra = Image.new("L", (LIENZO, LIENZO), 0)
+    sombra.paste(m, (0, 12))
+    sombra = sombra.filter(ImageFilter.GaussianBlur(14)).point(lambda v: int(v * 0.30))
+    lienzo = Image.merge("RGBA", (Image.new("L", (LIENZO, LIENZO), 0),) * 3 + (sombra,))
+    lienzo.alpha_composite(cuerpo)
+    return lienzo
+
+
+def enmarcar(im, modo, base, vertical=False):
+    cuerpo = cuerpo_lleno(im, vertical) if modo == "lleno" else cuerpo_marco(im, base)
+    return acabado(cuerpo, CUERPO / 2)
+
+
+# ---------------------------------------------------------------- modo oscuro
+# Como iOS: el fondo pasa a casi negro y el dibujo conserva sus colores (o, si es de un solo color, toma el del fondo viejo).
+# Los SVG de WhiteSur traen cada pieza por separado, asi que se repintan por pieza; Helium y Claude son PNG planos y se separan por color.
+def _grad(s, gid, a, b):
+    return re.sub(r'(<linearGradient id="%s"[^>]*>)<stop offset="0" stop-color="[^"]+"/><stop offset="1" stop-color="[^"]+"/>' % gid,
+                  r'\g<1><stop offset="0" stop-color="%s"/><stop offset="1" stop-color="%s"/>' % (a, b), s, count=1)
+
+
+def svg_oscuro(app, texto):
+    if app == "prism":        # solo el fondo
+        return _grad(texto, "a", "#26262a", "#0c0c0e")
+    if app == "steam":        # fondo negro, logo en degradado azul
+        texto = _grad(texto, "a", "#0c0c0e", "#26262a")
+        texto = _grad(texto, "b", "#35b0ff", "#0b62d6")
+        return _grad(texto, "c", "#0b62d6", "#35b0ff")
+    if app == "parabolic":    # fondo negro, el logo de YouTube en rojo; el circulo azul se queda
+        texto = _grad(texto, "a", "#0c0c0e", "#26262a")
+        return texto.replace('<path fill="#fff" d="M32.003 19.142', '<path fill="#ff3b3b" d="M32.003 19.142', 1)
+    if app == "monodrive":    # el Finder con las mitades cambiadas
+        texto = _grad(texto, "a", "#27272c", "#0b0b0d")
+        texto = _grad(texto, "b", "#1b63dc", "#35b0ff")
+        texto = texto.replace("</defs>", '<linearGradient id="m" x1="0" x2="16.933" y1="0" y2="0" gradientUnits="userSpaceOnUse">'
+                              '<stop offset="0" stop-color="#2daaff"/><stop offset=".52" stop-color="#2daaff"/>'
+                              '<stop offset=".52" stop-color="#0a2a55"/><stop offset="1" stop-color="#0a2a55"/></linearGradient></defs>', 1)
+        texto = texto.replace('<path d="M4.682 10.75', '<path fill="url(#m)" d="M4.682 10.75', 1)
+        texto = texto.replace('opacity=".75" style="font-feature', 'opacity="1" style="font-feature', 1)
+        texto = texto.replace('<rect width=".794" height="1.587" x="4.763" y="5.29" opacity=".75"', '<rect fill="#2daaff" width=".794" height="1.587" x="4.763" y="5.29" opacity="1"', 1)
+        return texto.replace('<rect width=".794" height="1.587" x="11.377" y="5.29" opacity=".75"', '<rect fill="#0a2a55" width=".794" height="1.587" x="11.377" y="5.29" opacity="1"', 1)
+    return None
+
+
+def logo_recoloreado(cuerpo):
+    """Icono plano de fondo liso y logo claro (Helium, Claude): fondo oscuro, logo del color del fondo."""
+    a = np.asarray(cuerpo.convert("RGB"), np.float32)
+    h, w, _ = a.shape
+    fondo = np.median(np.concatenate([a[:, 60:100], a[:, w - 100:w - 60]], 1), axis=1)[:, None, :]
+    dist = np.linalg.norm(a - fondo, axis=2)
+    g = np.clip(dist / max(np.percentile(dist, 99.5), 1), 0, 1)[..., None]
+    col = np.empty_like(fondo)
+    for i in range(h):
+        r, gg, b = fondo[i, 0] / 255
+        hh, sat, _v = colorsys.rgb_to_hsv(r, gg, b)
+        col[i, 0] = np.array(colorsys.hsv_to_rgb(hh, sat * 0.95, 1.0)) * 255
+    y = np.linspace(0, 1, h)[:, None, None]
+    osc = np.array([34, 34, 38], np.float32) * (1 - y) + np.array([16, 16, 19], np.float32) * y
+    res = Image.fromarray((osc * (1 - g) + col * g).clip(0, 255).astype(np.uint8), "RGB").convert("RGBA")
+    res.putalpha(cuerpo.getchannel("A"))
+    return res
+
+
+def cuerpo_oscuro(app, im, archivo, base, vertical):
+    """El cuerpo (sin recortar) en modo oscuro, o None si esa app no tiene receta (mochy y kitty ya son oscuros)."""
+    if app in ("helium", "claude"):
+        return logo_recoloreado(cuerpo_lleno(im, vertical))
+    if app == "equibop":      # la "e" gris pasa a clara y va sobre el fondo oscuro de siempre
+        r, g, b, a = im.split()
+        inv = Image.merge("RGB", tuple(c.point(lambda v: 255 - v) for c in (r, g, b)))
+        inv.putalpha(a)
+        return cuerpo_marco(inv, base)
+    if archivo.lower().endswith(".svg"):
+        nuevo = svg_oscuro(app, open(archivo, encoding="utf-8").read())
+        if nuevo:
+            with tempfile.TemporaryDirectory() as d:
+                ruta = os.path.join(d, "icono.svg")
+                open(ruta, "w", encoding="utf-8").write(nuevo)
+                im2, _ = abrir_icono(ruta)
+            return cuerpo_lleno(im2, vertical)
+    return None
+
+
+def cuerpo_glifo(oscuro):
+    """Para los estilos Transparente y Tintado (los pinta el shader estilo-icono.frag): R = cuanto es dibujo
+    (0 = fondo), G = su brillo. El fondo de cada fila es el mas oscuro de sus dos costados."""
+    a = np.asarray(oscuro.convert("RGB"), np.float32)
+    w = a.shape[1]
+    izq = np.median(a[:, 60:100], axis=1)
+    der = np.median(a[:, w - 100:w - 60], axis=1)
+    fondo = np.where((izq.sum(1) <= der.sum(1))[:, None], izq, der)
+    # Filas donde el dibujo toca los dos costados (el gato de kitty): su "fondo" se aleja del de las demas;
+    # ahi vale el fondo general.
+    general = np.median(fondo, axis=0)
+    lejos = np.linalg.norm(fondo - general, axis=1) > 45
+    fondo[lejos] = general
+    fondo = fondo[:, None, :]
+    dist = np.linalg.norm(a - fondo, axis=2)
+    g = np.clip(dist / max(np.percentile(dist, 99.5), 1), 0, 1)
+    g = np.clip((g - 0.08) / 0.5, 0, 1)
+    # nada de dibujo en el 4 % del borde (aros propios del icono, como el dorado de kitty)
+    h = a.shape[0]
+    yy, xx = np.mgrid[0:h, 0:w]
+    m = (CUERPO / 2) * 0.93
+    dentro = (np.abs(xx + 0.5 - w / 2) / m) ** N_SUPER + (np.abs(yy + 0.5 - h / 2) / m) ** N_SUPER
+    g = g * np.clip((1.0 - dentro) / 0.08, 0, 1)
+    # "brillo" = cuanto se acerca a blanco (el canal mas bajo): asi un dibujo blanco sobre una pieza de color
+    # (la flecha de Parabolic sobre su circulo azul) se sigue distinguiendo en Transparente y Tintado
+    lum = a.min(axis=2) / 255
+    lum = np.clip(lum / max(np.percentile(lum[g > 0.5], 95) if (g > 0.5).any() else 1, 0.05), 0, 1)
+    rgb = np.stack([g * 255, lum * 255, np.zeros_like(g)], 2).astype(np.uint8)
+    res = Image.fromarray(rgb, "RGB").convert("RGBA")
+    res.putalpha(oscuro.getchannel("A"))
+    return res
+
+
+FORMAS = ["squircle", "circulo", "redondeado"]
+
+
+def guardar_dock(cuerpo, oscuro, im, nombres):
+    """Las variantes del dock (Ajustes > Color y estilo > Iconos), 256 px, en TEMA/dock/<forma>-<estilo>/ y TEMA/dock/original/."""
+    glifo = cuerpo_glifo(oscuro or cuerpo)
+    for forma in FORMAS:
+        for estilo, c, sombra in (("normal", cuerpo, True), ("oscuro", oscuro or cuerpo, True), ("glifo", glifo, False)):
+            d = os.path.join(TEMA, "dock", "%s-%s" % (forma, estilo))
+            os.makedirs(d, exist_ok=True)
+            r = acabado(c, CUERPO / 2, forma, sombra).resize((256, 256), Image.LANCZOS)
+            for n in nombres:
+                r.save(os.path.join(d, n + ".png"), optimize=True)
+    # Original: el icono tal cual, del mismo tamano que los enmarcados
+    ic = im.crop(caja_alfa(im))
+    k = 256 * CUERPO / LIENZO / max(ic.size)
+    ic = ic.resize((max(1, round(ic.width * k)), max(1, round(ic.height * k))), Image.LANCZOS)
+    r = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    r.alpha_composite(ic, ((256 - ic.width) // 2, (256 - ic.height) // 2))
+    d = os.path.join(TEMA, "dock", "original")
+    os.makedirs(d, exist_ok=True)
+    for n in nombres:
+        r.save(os.path.join(d, n + ".png"), optimize=True)
+
+
+# ---------------------------------------------------------------- tema
+def tema_actual():
+    """El tema que hay detras: [Icons] Theme de kdeglobals, o el de GTK, o gsettings. Nunca este mismo (una vez activado, kdeglobals lo nombra)."""
+    propio = os.path.basename(TEMA)
+    cand = []
+    try:
+        sec = None
+        for l in open(HOME + "/.config/kdeglobals", encoding="utf-8", errors="replace"):
+            l = l.strip()
+            if l.startswith("["):
+                sec = l
+            elif sec == "[Icons]" and l.startswith("Theme="):
+                cand.append(l.split("=", 1)[1])
+    except OSError:
+        pass
+    try:
+        for l in open(HOME + "/.config/gtk-3.0/settings.ini", encoding="utf-8", errors="replace"):
+            if l.strip().startswith("gtk-icon-theme-name="):
+                cand.append(l.split("=", 1)[1].strip())
+    except OSError:
+        pass
+    try:
+        cand.append(subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "icon-theme"], capture_output=True, text=True, timeout=5).stdout.strip().strip("'"))
+    except Exception:
+        pass
+    return next((c for c in cand if c and c != propio), "breeze-dark")
+
+
+def escribir_index(heredado):
+    dirs = ["%dx%d/apps" % (s, s) for s in TAMANOS] + ["%dx%d/places" % (s, s) for s in TAMANOS]
+    t = ["[Icon Theme]", "Name=Menisco Icons Originales", "Comment=Iconos originales de las apps enmarcados en la squircle de Menisco",
+         "Inherits=%s,hicolor" % heredado, "Directories=" + ",".join(dirs), ""]
+    for s in TAMANOS:
+        t += ["[%dx%d/apps]" % (s, s), "Size=%d" % s, "Context=Applications", "Type=Fixed", ""]
+    for s in TAMANOS:
+        t += ["[%dx%d/places]" % (s, s), "Size=%d" % s, "Context=Places", "Type=Fixed", ""]
+    with open(os.path.join(TEMA, "index.theme"), "w", encoding="utf-8") as f:
+        f.write("\n".join(t))
+
+
+def guardar_tamanos(final, nombres, carpeta="apps"):
+    for s in TAMANOS:
+        d = os.path.join(TEMA, "%dx%d" % (s, s), carpeta)
+        os.makedirs(d, exist_ok=True)
+        r = final.resize((s, s), Image.LANCZOS) if s < LIENZO else final
+        for n in nombres:
+            r.save(os.path.join(d, n + ".png"), optimize=True)
+
+
+# ---------------------------------------------------------------- vista previa
+def hoja_vista(res):
+    """Fila de iconos enmarcados y debajo los originales, a 160 px y al tamano real del dock (48 px)."""
+    fondo = (27, 28, 32)
+    try:
+        fuente = ImageFont.truetype("/usr/share/fonts/google-noto/NotoSans-Regular.ttf", 15)
+    except OSError:
+        fuente = ImageFont.load_default()
+    cel, pad = 200, 24
+    filas = [("Enmarcados 160 px", 160, "e"), ("Originales 160 px", 160, "o"), ("Enmarcados 48 px (dock)", 48, "e"), ("Originales 48 px (dock)", 48, "o")]
+    W = pad * 2 + cel * max(1, len(res))
+    H = pad + 18 + sum((cel if t == 160 else 92) + 30 for _, t, _ in filas) + pad
+    hoja = Image.new("RGB", (W, H), fondo)
+    d = ImageDraw.Draw(hoja)
+    y = pad + 18
+    for titulo, t, k in filas:
+        alto = cel if t == 160 else 92
+        d.text((pad, y - 18), titulo, fill=(150, 152, 160), font=fuente)
+        for i, (app, modo, final, orig) in enumerate(res):
+            x = pad + i * cel + (cel - t) // 2
+            img = final if k == "e" else orig
+            lado = max(img.size)
+            cuad = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
+            cuad.alpha_composite(img, ((lado - img.width) // 2, (lado - img.height) // 2))
+            icono = cuad.resize((t, t), Image.LANCZOS)
+            hoja.paste(icono, (x, y + (alto - t) // 2 if t == 48 else y), icono)
+            if k == "e" and t == 160:
+                tx = pad + i * cel + cel // 2
+                d.text((tx - d.textlength(app, font=fuente) / 2, y + t + 14), "%s · %s" % (app, modo), fill=(210, 212, 218), font=fuente)
+        y += alto + 30
+    return hoja
+
+
+# ---------------------------------------------------------------- principal
+def main():
+    global CUERPO
+    ap = argparse.ArgumentParser(description="Enmarca en la squircle de Menisco los iconos originales de tus apps.")
+    ap.add_argument("apps", nargs="*", help="solo estas apps (por defecto, todas)")
+    ap.add_argument("--vista", action="store_true", help="guarda vista-previa.png dentro del tema")
+    ap.add_argument("--lleno", nargs="+", action="extend", default=[], metavar="app", help="fuerza el modo lleno")
+    ap.add_argument("--marco", nargs="+", action="extend", default=[], metavar="app", help="fuerza el modo marco")
+    ap.add_argument("--cuerpo", type=int, default=CUERPO, help="lado de la squircle en el lienzo de 1024 px (defecto %d; macOS usa 824)" % CUERPO)
+    ap.add_argument("--alt", nargs="+", action="extend", default=None, metavar="app",
+                    help="toma el icono de esa app del tema actual (de estilo macOS) en vez del original; por defecto: %s. --alt ninguna lo desactiva" % ", ".join(ALT))
+    ap.add_argument("--fondo", default="#2A2B30", help="color base del modo marco (defecto #2A2B30)")
+    args = ap.parse_args()
+    CUERPO = max(600, min(1000, args.cuerpo))
+    base = color_hex(args.fondo)
+    apps = args.apps or list(APPS)
+    desconocidas = [a for a in apps if a not in APPS]
+    if desconocidas:
+        print("Apps que no conozco: %s (conozco: %s)" % (", ".join(desconocidas), ", ".join(APPS)), file=sys.stderr)
+        sys.exit(2)
+
+    # Antes de tocar nada: el tema, si existe y se va a rehacer entero, se respalda.
+    if os.path.isdir(TEMA) and not args.apps:
+        resp = TEMA + ".bak-" + datetime.date.today().isoformat()
+        n = 1
+        while os.path.exists(resp):
+            n += 1
+            resp = "%s.bak-%s-%d" % (TEMA, datetime.date.today().isoformat(), n)
+        shutil.move(TEMA, resp)
+        print("Tema anterior respaldado en", resp)
+    elif os.path.isdir(TEMA):
+        resp = TEMA + ".bak-" + datetime.date.today().isoformat()
+        if not os.path.exists(resp):
+            shutil.copytree(TEMA, resp)
+            print("Tema anterior respaldado en", resp)
+    os.makedirs(TEMA, exist_ok=True)
+
+    alt = set(ALT if args.alt is None else [a for a in args.alt if a != "ninguna"])
+    resultados, fallos, todos_nombres = [], [], set()
+    for app in apps:
+        desk, d, iconos_extra = buscar_desktop(app)
+        if not desk:
+            print("%-10s FALLO  sin .desktop" % app)
+            fallos.append(app)
+            continue
+        icon = d.get("Icon", "")
+        if not icon:
+            print("%-10s FALLO  %s no trae Icon=" % (app, desk))
+            fallos.append(app)
+            continue
+        archivo = buscar_archivo_icono(icon)
+        origen_alt = ""
+        if app in alt:
+            a = buscar_en_tema(ALT_NOMBRE.get(app, os.path.basename(icon)), tema_actual())
+            if a:
+                archivo, origen_alt = a, tema_actual()
+            else:
+                print("%-10s aviso: %s no tiene icono de %s, uso el original" % (app, tema_actual(), ALT_NOMBRE.get(app, icon)))
+        if not archivo:
+            print("%-10s FALLO  sin archivo para Icon=%s (%s)" % (app, icon, desk))
+            fallos.append(app)
+            continue
+        try:
+            im, formato = abrir_icono(archivo)
+        except Exception as e:
+            print("%-10s FALLO  no pude abrir %s: %s" % (app, archivo, e))
+            fallos.append(app)
+            continue
+        if not caja_alfa(im):
+            print("%-10s FALLO  %s esta vacio" % (app, archivo))
+            fallos.append(app)
+            continue
+        modo = "lleno" if origen_alt and app not in args.marco else "lleno" if app in args.lleno else "marco" if app in args.marco else ("lleno" if es_lleno(im) else "marco")
+        vertical = app in RELLENO_VERTICAL
+        cuerpo = cuerpo_lleno(im, vertical) if modo == "lleno" else cuerpo_marco(im, base)
+        final = acabado(cuerpo, CUERPO / 2)
+        nombres = ({app, icon} | iconos_extra) if not os.path.isabs(icon) else {app} | iconos_extra
+        guardar_tamanos(final, sorted(nombres))
+        todos_nombres |= nombres
+        guardar_dock(cuerpo, cuerpo_oscuro(app, im, archivo, base, vertical), im, sorted(nombres))
+        avisos = []
+        if os.path.isabs(icon):
+            avisos.append("Icon= es una ruta fija: el tema NO puede reemplazarla (no edito el .desktop)")
+        if formato != "svg" and max(im.size) < 256:
+            avisos.append("origen chico (%d px): se vera suave" % max(im.size))
+        print("%-10s %-5s  %s [%s]%s%s" % (app, modo, archivo, formato, "  (de %s, no el original)" % origen_alt if origen_alt else "", "".join("\n           aviso: " + a for a in avisos)))
+        resultados.append((app, modo, final, im))
+
+    # carpeta de Imagenes: su SVG, si esta junto al script (o en la carpeta de trabajo)
+    for c in (os.path.dirname(os.path.realpath(__file__)), os.getcwd(), TEMA):
+        p = os.path.join(c, "folder-pictures.svg")
+        if os.path.isfile(p):
+            guardar_tamanos(abrir_svg(p), ["folder-pictures"], "places")
+            print("%-10s %-5s  %s [svg]" % ("imagenes", "tal cual", p))
+            break
+    else:
+        print("imagenes   (no hay folder-pictures.svg junto al script: se deja como esta)")
+
+    # Lista de nombres enmarcados: el dock la lee para poner el brillo (shader) solo sobre estos iconos.
+    with open(os.path.join(TEMA, "enmarcados.json"), "w") as f:
+        json.dump(sorted(todos_nombres), f)
+    escribir_index(tema_actual())
+    subprocess.run(["gtk-update-icon-cache", "-f", "-t", TEMA], check=False)
+    if args.vista and resultados:
+        hoja_vista(resultados).save(os.path.join(TEMA, "vista-previa.png"))
+        print("Vista previa:", os.path.join(TEMA, "vista-previa.png"))
+    print("\n%d de %d apps listas. Hereda de %s (no cambia ningún ajuste del sistema)." % (len(resultados), len(apps), tema_actual()))
+    if fallos:
+        print("Fallaron:", ", ".join(fallos))
+
+
+if __name__ == "__main__":
+    main()

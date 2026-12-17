@@ -33,6 +33,11 @@ Singleton {
         // clic en app abierta (enfocar | siguiente), nombre al pasar el cursor y monitor ("" = todos).
         dockIcono: 48, dockAumento: true, dockOcultar: "nunca", dockIndicador: "pildora", dockSinFijar: true,
         dockRetraso: 300, dockClic: "enfocar", dockNombre: true, dockMonitor: "",
+        // Iconos de las apps (Color y estilo): forma (squircle | circulo | redondeado | original), brillo del borde
+        // (apagado | sutil | normal | marcado) y estilo (normal | oscuro | transparente | tintado).
+        iconoForma: "squircle", iconoBrillo: "sutil", iconoEstilo: "normal",
+        // Tintado: color ("tema" = el acento del tema, o un "#rrggbb") y tono (oscuro | claro)
+        iconoTinte: "tema", iconoTono: "oscuro",
         islaForma: "clasica", islaFormaAbierta: "clasica",
         reproductorForma: "redondeada", reproductorTinte: "nada", miniDockApps: [],   // botones de arriba
         islaImagen: "",   // imagen de fondo de la pestana Acciones ("" = ninguna)
@@ -142,7 +147,8 @@ Singleton {
     // ---- Perfiles de diseño (Ajustes > Apariencia) ----
     // Guardan solo la apariencia; nunca el No molestar, el fondo ni rutas personales.
     readonly property var clavesPerfil: ["tema", "letra", "velocidad", "rebote", "marco", "esquinas", "espacio", "borde",
-        "dockMaterial", "dockForma", "dockPegado", "islaForma", "islaFormaAbierta", "islaHuecos", "botonesArriba", "reproductorForma", "reproductorTinte", "vidrio"]
+        "dockMaterial", "dockForma", "dockPegado", "islaForma", "islaFormaAbierta", "islaHuecos", "botonesArriba", "reproductorForma", "reproductorTinte", "vidrio",
+        "iconoForma", "iconoBrillo", "iconoEstilo", "iconoTinte", "iconoTono"]
     readonly property var perfiles: datos.perfiles || []
     readonly property var fotoActual: {
         const d = {};
@@ -458,6 +464,16 @@ Singleton {
     // Hokum dibuja las notificaciones: su tema (themes/menisco.kdl, que parte de "capsule") se
     // reescribe con los colores del tema elegido. Hokum lee #RRGGBBAA; Qt da #AARRGGBB.
     function rgba(c) { const s = String(c); return s.length === 9 ? "#" + s.slice(3) + s.slice(1, 3) : s; }
+    // Iconos que enmarco menisco-enmarcar: solo esos tienen formas, estilos y brillo (IconoApp.qml).
+    readonly property string carpetaIconos: Quickshell.env("HOME") + "/.local/share/icons/Menisco-Icons-Originales"
+    property var iconosEnmarcados: []
+    readonly property color colorTinte: valor("iconoTinte") === "tema" ? acento : valor("iconoTinte")
+    FileView {
+        path: estilo.carpetaIconos + "/enmarcados.json"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: { try { estilo.iconosEnmarcados = JSON.parse(text()); } catch (e) {} }
+    }
     FileView { id: temaHokum; path: Quickshell.env("HOME") + "/.config/hokum/themes/menisco.kdl"; blockWrites: false }
     function escribirHokum() {
         temaHokum.setText(`// Lo escribe Menisco (Estilo.qml) al cambiar de color; no editar a mano.

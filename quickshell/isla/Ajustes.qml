@@ -789,6 +789,166 @@ PanelWindow {
                         onPulsado: paginaApariencia.masTemas = !paginaApariencia.masTemas
                     }
 
+                    // Iconos de las apps: vista previa con los del dock y tres ajustes (forma, brillo, estilo).
+                    Item {
+                        width: parent.width; height: 52
+                        Texto { anchors { left: parent.left; bottom: parent.bottom; bottomMargin: 10 } text: "Íconos"; font { pixelSize: 17; weight: Font.DemiBold } }
+                        Texto { anchors { right: parent.right; bottom: parent.bottom; bottomMargin: 11 } text: "Así se ven en el dock"; color: Estilo.texto2 }
+                    }
+                    Rectangle {
+                        id: vistaIconos
+                        width: parent.width; height: 120; radius: 18
+                        color: Estilo.fondo; border.width: 1; border.color: Estilo.borde
+                        // Los primeros siete del dock (dock.json), con su icono del .desktop
+                        property var fijadas: []
+                        FileView {
+                            path: Estilo.carpeta + "/dock.json"
+                            watchChanges: true; onFileChanged: reload()
+                            onLoaded: { try { vistaIconos.fijadas = JSON.parse(text()).filter(a => !a.carpeta).slice(0, 7); } catch (e) {} }
+                        }
+                        readonly property var nombres: fijadas.map(a => {
+                            const e = DesktopEntries.applications.values.find(x => x.id === a.escritorio) ?? DesktopEntries.heuristicLookup(a.ventana);
+                            return e ? e.icon : a.ventana;
+                        })
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: filaVista.width + 24; height: 72; radius: 22
+                            color: Qt.alpha(Estilo.texto, 0.06); border.width: 1; border.color: Qt.alpha(Estilo.texto, 0.12)
+                            Row {
+                                id: filaVista
+                                anchors.centerIn: parent; spacing: 10
+                                Repeater {
+                                    model: vistaIconos.nombres
+                                    IconoApp {
+                                        required property string modelData
+                                        nombre: modelData
+                                        width: 52; height: 52
+                                        encima: zVista.containsMouse
+                                        puntoX: zVista.mouseX / width - 0.5; puntoY: zVista.mouseY / height - 0.5
+                                        duracion: Estilo.t(140)
+                                        MouseArea { id: zVista; anchors.fill: parent; hoverEnabled: true }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Item { width: 1; height: 6 }
+                    TablaAjustes {
+                    FilaTabla {
+                        numero: 1; titulo: "Forma de los íconos"; que: "El marco que llevan los íconos de las apps"
+                        ControlSegmentos {
+                            grande: true
+                            opciones: ["Squircle", "Círculo", "Redondeado", "Original"]; claves: ["squircle", "circulo", "redondeado", "original"]
+                            elegida: Estilo.valor("iconoForma"); onElegir: c => Estilo.poner("iconoForma", c)
+                        }
+                    }
+                    FilaTabla {
+                        numero: 2; titulo: "Brillo del borde"
+                        que: Estilo.valor("iconoForma") === "original" ? "Solo con un marco: el original no lleva" : "El canto de luz que sigue al cursor"
+                        atenuada: Estilo.valor("iconoForma") === "original"
+                        ControlSegmentos {
+                            grande: true
+                            opciones: ["Apagado", "Sutil", "Normal", "Marcado"]; claves: ["apagado", "sutil", "normal", "marcado"]
+                            elegida: Estilo.valor("iconoBrillo"); onElegir: c => Estilo.poner("iconoBrillo", c)
+                        }
+                    }
+                    FilaTabla {
+                        numero: 3; titulo: "Estilo de los íconos"; height: 104
+                        que: Estilo.valor("iconoForma") === "original" ? "Solo con un marco: el original se ve tal cual" : "Cómo se pintan en el dock"
+                        atenuada: Estilo.valor("iconoForma") === "original"
+                        Row {
+                            spacing: 14
+                            Repeater {
+                                model: [["normal", "Normal"], ["oscuro", "Oscuro"], ["transparente", "Transparente"], ["tintado", "Tintado"]]
+                                Column {
+                                    id: opEstilo
+                                    required property var modelData
+                                    readonly property bool elegida: Estilo.valor("iconoEstilo") === modelData[0]
+                                    width: 76; spacing: 6
+                                    // La seleccion es un aro de 1.5 px del acento, no un relleno.
+                                    Rectangle {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: 60; height: 60; radius: 18
+                                        color: "transparent"
+                                        border.width: opEstilo.elegida ? 1.5 : 0; border.color: Estilo.acento
+                                        scale: zEstilo.pressed ? 0.94 : 1
+                                        Behavior on scale { NumberAnimation { duration: Estilo.t(160); easing.type: Easing.OutCubic } }
+                                        IconoClima {
+                                            anchors.centerIn: parent; width: 54; height: 54
+                                            estilo: opEstilo.modelData[0]
+                                            forma: Estilo.valor("iconoForma") === "original" ? "squircle" : Estilo.valor("iconoForma")
+                                        }
+                                        MouseArea { id: zEstilo; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Estilo.poner("iconoEstilo", opEstilo.modelData[0]) }
+                                    }
+                                    Texto {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: opEstilo.modelData[1]; font { pixelSize: 12; weight: opEstilo.elegida ? Font.DemiBold : Font.Normal }
+                                        color: opEstilo.elegida ? Estilo.texto : Estilo.texto2
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    FilaTabla {
+                        numero: 4; titulo: "Color del tinte"; height: 84
+                        readonly property bool conTinte: Estilo.valor("iconoEstilo") === "tintado" && Estilo.valor("iconoForma") !== "original"
+                        que: conTinte ? "El color de los íconos tintados" : "Solo con el estilo Tintado"
+                        atenuada: !conTinte
+                        Row {
+                            spacing: 12
+                            Repeater {
+                                model: [["tema", "Del tema"], ["#0a84ff", "Azul"], ["#bf5af2", "Morado"], ["#ff375f", "Rosa"], ["#ff453a", "Rojo"],
+                                        ["#ff9f0a", "Naranja"], ["#ffd60a", "Amarillo"], ["#30d158", "Verde"], ["#8e8e93", "Gris"]]
+                                Item {
+                                    id: muestraTinte
+                                    required property var modelData
+                                    readonly property bool elegida: Estilo.valor("iconoTinte") === modelData[0]
+                                    width: 28; height: 44
+                                    // aro del acento en la elegida; el nombre debajo de la elegida y de "Del tema"
+                                    Rectangle { width: 28; height: 28; radius: 14; color: "transparent"; border.width: muestraTinte.elegida ? 1.5 : 0; border.color: Estilo.acento }
+                                    Rectangle {
+                                        visible: muestraTinte.modelData[0] !== "tema"
+                                        x: 3; y: 3; width: 22; height: 22; radius: 11; color: muestraTinte.modelData[0]
+                                        scale: zTinte.containsMouse && !muestraTinte.elegida ? 1.1 : 1
+                                        Behavior on scale { NumberAnimation { duration: Estilo.t(160); easing.type: Easing.OutCubic } }
+                                    }
+                                    Shape {
+                                        visible: muestraTinte.modelData[0] === "tema"
+                                        x: 3; y: 3; width: 22; height: 22
+                                        preferredRendererType: Shape.CurveRenderer
+                                        ShapePath {
+                                            strokeWidth: -1
+                                            fillGradient: ConicalGradient { centerX: 11; centerY: 11; angle: 90
+                                                GradientStop { position: 0; color: "#ff453a" } GradientStop { position: 0.17; color: "#ffd60a" }
+                                                GradientStop { position: 0.33; color: "#30d158" } GradientStop { position: 0.5; color: "#64d2ff" }
+                                                GradientStop { position: 0.67; color: "#0a84ff" } GradientStop { position: 0.83; color: "#bf5af2" }
+                                                GradientStop { position: 1; color: "#ff453a" } }
+                                            PathAngleArc { centerX: 11; centerY: 11; radiusX: 11; radiusY: 11; startAngle: 0; sweepAngle: 360 }
+                                        }
+                                    }
+                                    Texto {
+                                        visible: muestraTinte.elegida || muestraTinte.modelData[0] === "tema"
+                                        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 31 }
+                                        text: muestraTinte.modelData[1]; font.pixelSize: 11; color: muestraTinte.elegida ? Estilo.texto : Estilo.texto2
+                                    }
+                                    MouseArea { id: zTinte; width: 28; height: 28; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Estilo.poner("iconoTinte", muestraTinte.modelData[0]) }
+                                }
+                            }
+                        }
+                    }
+                    FilaTabla {
+                        numero: 5; titulo: "Tono del tinte"
+                        readonly property bool conTinte: Estilo.valor("iconoEstilo") === "tintado" && Estilo.valor("iconoForma") !== "original"
+                        que: conTinte ? "Grafito con dibujo de color, o fondo de color" : "Solo con el estilo Tintado"
+                        atenuada: !conTinte
+                        ControlSegmentos {
+                            grande: true
+                            opciones: ["Oscuro", "Claro"]; claves: ["oscuro", "claro"]
+                            elegida: Estilo.valor("iconoTono"); onElegir: c => Estilo.poner("iconoTono", c)
+                        }
+                    }
+                    }
+
                     // Ajuste fino, en tabla: numero, ajuste, que hace y como esta ahora.
                     Texto { text: "Ajuste fino"; topPadding: 10; bottomPadding: 10; font { pixelSize: 17; weight: Font.DemiBold } }
                     TablaAjustes {
@@ -832,9 +992,9 @@ PanelWindow {
                     Encabezado { text: "Perfiles"; topPadding: 22 }
                     Plegable {
                         icono: "bookmarks"; titulo: "Perfiles guardados"; relleno: 12
-                        resumen: Estilo.perfiles.length + (Estilo.perfiles.length === 1 ? " perfil" : " perfiles") + " · guardan color, dock, isla, botones y marco"
+                        resumen: Estilo.perfiles.length + (Estilo.perfiles.length === 1 ? " perfil" : " perfiles") + " · guardan color, dock, isla, botones, marco e íconos"
                         Texto {
-                            text: "Un perfil guarda toda la apariencia: tema, dock, isla, botones, marco, ventanas y vidrio. Haz clic para aplicarlo; clic derecho para renombrarlo, actualizarlo o borrarlo."
+                            text: "Un perfil guarda toda la apariencia: tema, dock, isla, botones, marco, ventanas, vidrio e íconos. Haz clic para aplicarlo; clic derecho para renombrarlo, actualizarlo o borrarlo."
                             color: Estilo.texto2; font.pixelSize: 12; width: parent.width; wrapMode: Text.WordWrap
                         }
                         Item { width: 1; height: 10 }

@@ -18,7 +18,8 @@ Item {
     readonly property string artista: r ? r.trackArtist || r.identity || "" : "Abre un reproductor"
     readonly property real largo: r && r.lengthSupported ? r.length : 0
     readonly property real avance: largo > 0 ? Math.min(1, r.position / largo) : 0
-    readonly property string arte: r ? r.trackArtUrl || "" : ""
+    property bool muestra: false        // galeria del modo edicion: caratula de muestra (la nota gris)
+    readonly property string arte: !muestra && r ? r.trackArtUrl || "" : ""
 
     // ---- T ----
     Item {

@@ -134,22 +134,10 @@ PanelWindow {
         if (e.estilo && !igual(e.estilo, widgetsEstilo)) Estilo.poner("widgetsEstilo", e.estilo);
     }
     function estiloDe(w) { return Catalogo.estiloDe(w, widgetsEstilo.estilo); }
-    // Estilo (Menisco · iOS · Material) y variantes (vidrio/solido, oscuro/claro, semilla) del widget
-    // elegido: campos = { estilo } | { iosMaterial } | { iosAspecto } | { materialSemilla }. Sin ninguno
-    // elegido vale para todos: se pone como valor general y se borra el propio de cada widget.
-    // Un solo paso en Deshacer.
-    function elegirEstilo(campos) {
-        if (!abierta) return;
-        const w = widgetElegido;
-        if (w) { const n = Object.assign({}, w, campos); if (!igual(n, w)) ponerWidget(n); return; }
-        const claves = Object.keys(campos), nuevo = Object.assign({}, widgetsEstilo, campos);
-        const propios = widgets.some(x => claves.some(k => k in x));
-        if (igual(nuevo, widgetsEstilo) && !propios) return;
-        pila = pila.concat([estado()]);
-        fotoWidgets();
-        if (propios) Estilo.poner("widgets", widgets.map(x => { const y = Object.assign({}, x); claves.forEach(k => delete y[k]); return y; }));
-        Estilo.poner("widgetsEstilo", nuevo);
-    }
+    // Estilo con el que llegan los widgets nuevos (botones del selector). Solo cambia la galeria: los
+    // ya puestos no se tocan. Cada widget nuevo se guarda con su estilo y variantes propios.
+    property var estiloCatalogo: Object.assign({ estilo: "menisco", iosMaterial: "vidrio", iosAspecto: "oscuro", materialSemilla: "fondo" }, widgetsEstilo)
+    function elegirEstiloCatalogo(campos) { estiloCatalogo = Object.assign({}, estiloCatalogo, campos); }
     // Lo que cada widget tiene de propio en estilo y variantes: al cambiar, el fundido de la capa.
     readonly property string firmaEstilos: JSON.stringify(widgets.filter(w => w.estilo || w.iosMaterial || w.iosAspecto || w.materialSemilla)
         .map(w => [w.id, w.estilo, w.iosMaterial, w.iosAspecto, w.materialSemilla]))
@@ -202,15 +190,20 @@ PanelWindow {
     function cabeWidget(w) { return Catalogo.cabe(w, widgets, anchoRef, altoRef); }
     function ponerWidget(w, quieto) { cambiarWidgets(widgets.filter(x => x.id !== w.id).concat([w]), quieto ? w.id : ""); }
     function quitarWidget(id) { if (seleccion === "w:" + id) seleccion = ""; cambiarWidgets(widgets.filter(x => x.id !== id)); }
-    function nuevoWidget(tipo) { return { id: "w" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), tipo: tipo, monitor: nombrePantalla, tamano: Catalogo.tamanoInicial(tipo), x: 0, y: 0 }; }
+    function nuevoWidget(tipo, tamano) {
+        const e = estiloCatalogo;
+        return { id: "w" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), tipo: tipo, monitor: nombrePantalla,
+                 tamano: tamano || Catalogo.tamanoInicial(tipo), x: 0, y: 0,
+                 estilo: e.estilo, iosMaterial: e.iosMaterial, iosAspecto: e.iosAspecto, materialSemilla: e.materialSemilla };
+    }
     // Tocar en el catalogo: al primer hueco libre.
-    function anadirWidget(tipo) {
-        const w = Catalogo.primerHueco(nuevoWidget(tipo), widgets, anchoRef, altoRef);
+    function anadirWidget(tipo, tamano) {
+        const w = Catalogo.primerHueco(nuevoWidget(tipo, tamano), widgets, anchoRef, altoRef);
         if (w) { ponerWidget(w); seleccion = "w:" + w.id; }
     }
     // Soltar del catalogo en el punto p (coordenadas de la ventana): al hueco de la rejilla mas cercano.
-    function soltarWidget(tipo, p) {
-        const w = nuevoWidget(tipo), m = Catalogo.medida(w.tamano);
+    function soltarWidget(tipo, p, tamano) {
+        const w = nuevoWidget(tipo, tamano), m = Catalogo.medida(w.tamano);
         w.x = (p.x - pantalla.x) / (s * kW) - m.ancho / 2;
         w.y = (p.y - pantalla.y) / (s * kW) - m.alto / 2;
         const e = Catalogo.encajar(w, anchoRef, altoRef);
@@ -276,7 +269,7 @@ PanelWindow {
         const a = arrastre, d = destino;
         arrastre = null; destino = -1;
         if (!a) return;
-        if (a.grupo === "widget") { soltarWidget(a.entrada.tipo, punto); return; }
+        if (a.grupo === "widget") { soltarWidget(a.entrada.tipo, punto, a.entrada.tamano); return; }
         const l = grupo(a.grupo).slice();
         if (a.origen >= 0) {
             l.splice(a.origen, 1);
@@ -877,7 +870,30 @@ PanelWindow {
                     Simbolo { anchors.centerIn: parent; text: "public"; font.pixelSize: 14; color: capsula.ciudadesAbierto ? "#000000" : Estilo.texto }
                     MouseArea { id: zCi; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: capsula.ciudadesAbierto = !capsula.ciudadesAbierto }
                 }
-                Rectangle { visible: capsula.esReloj; anchors.verticalCenter: parent.verticalCenter; width: 1; height: 14; color: Estilo.borde }
+                // Cuenta regresiva: "25/12 Navidad" (fecha dd/mm o dd/mm/aaaa, y el nombre)
+                Rectangle {
+                    visible: !!capsula.w && capsula.w.tipo === "cuenta"
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 170; height: 22; radius: 11
+                    color: campoCuenta.activeFocus ? Estilo.realce : Qt.rgba(1, 1, 1, 0.1)
+                    TextInput {
+                        id: campoCuenta
+                        x: 10; width: parent.width - 20; anchors.verticalCenter: parent.verticalCenter
+                        color: Estilo.texto; clip: true
+                        font { family: Estilo.fuenteSans; pixelSize: 11 }
+                        readonly property var w: capsula.w
+                        onWChanged: if (w && w.tipo === "cuenta") text = ((w.cuentaFecha || "25/12") + " " + (w.cuentaNombre || "Navidad")).trim()
+                        function guardar() {
+                            const m = /^\s*(\d{1,2}\/\d{1,2}(?:\/\d{4})?)\s*(.*)$/.exec(text);
+                            if (m) ed.ponerWidget(Object.assign({}, capsula.w, { cuentaFecha: m[1], cuentaNombre: m[2].trim() }));
+                            focus = false;
+                        }
+                        Keys.onReturnPressed: guardar()
+                        Keys.onEnterPressed: guardar()
+                        onActiveFocusChanged: if (!activeFocus && capsula.w && capsula.w.tipo === "cuenta") guardar()
+                    }
+                }
+                Rectangle { visible: capsula.esReloj || (!!capsula.w && capsula.w.tipo === "cuenta"); anchors.verticalCenter: parent.verticalCenter; width: 1; height: 14; color: Estilo.borde }
                 Rectangle {
                     width: 22; height: 22; radius: 11
                     color: zQuitar.containsMouse ? Estilo.realce : Qt.rgba(1, 1, 1, 0.1)
@@ -959,13 +975,25 @@ PanelWindow {
         }
 
         // ---- Lo que se arrastra, sobre todo ----
-        Rectangle {   // un widget del catalogo: su contorno, a escala
-            readonly property var med: ed.arrastre && ed.arrastre.grupo === "widget" ? Catalogo.medida(Catalogo.tamanoInicial(ed.arrastre.entrada.tipo)) : null
-            visible: !!med
-            width: med ? med.ancho * ed.kW * ed.escala : 0; height: med ? med.alto * ed.kW * ed.escala : 0
+        Item {   // un widget del catalogo: el mismo widget, a la escala de la pantalla pequeña
+            readonly property bool es: !!ed.arrastre && ed.arrastre.grupo === "widget"
+            readonly property string tam: es ? ed.arrastre.entrada.tamano || Catalogo.tamanoInicial(ed.arrastre.entrada.tipo) : "P"
+            readonly property var med: Catalogo.medida(tam)
+            visible: es
+            width: med.ancho * ed.kW * ed.escala; height: med.alto * ed.kW * ed.escala
             x: ed.punto.x - width / 2; y: ed.punto.y - height / 2
-            radius: 18; color: Qt.alpha(Estilo.tarjeta, 0.7)
-            border.width: 1.5; border.color: Estilo.acento
+            opacity: 0.85
+            Loader {
+                active: parent.es
+                anchors.centerIn: parent
+                sourceComponent: Pieza {
+                    tipo: ed.arrastre.entrada.tipo
+                    tamano: parent.parent.tam
+                    opciones: ed.estiloCatalogo
+                    muestra: true
+                    scale: parent.parent.width / width
+                }
+            }
         }
         Image {
             visible: !!ed.arrastre && ed.arrastre.grupo !== "widget"

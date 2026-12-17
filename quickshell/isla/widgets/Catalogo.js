@@ -25,7 +25,21 @@ var tipos = [
     { tipo: "almacenamiento", nombre: "Almacenamiento", tamanos: ["P"], claves: "disco espacio" },
     // Solo existen en iOS (la referencia no los trae en otro estilo): se dibujan asi con cualquier estilo.
     { tipo: "temporizador", nombre: "Temporizador", tamanos: ["P", "M", "G"], claves: "cuenta atras minutos alarma", interactivo: true, soloIos: true },
-    { tipo: "fotos", nombre: "Fotos", tamanos: ["P", "M", "G"], claves: "imagenes galeria", interactivo: true, soloIos: true }
+    { tipo: "fotos", nombre: "Fotos", tamanos: ["P", "M", "G"], claves: "imagenes galeria", interactivo: true, soloIos: true },
+    // Los nuevos (widgets/extra/): un archivo para los tres estilos.
+    { tipo: "sol", archivo: "Sol", nombre: "Amanecer y atardecer", tamanos: ["P", "M"], claves: "clima sol puesta salida" },
+    { tipo: "luna", archivo: "Luna", nombre: "Fase lunar", tamanos: ["P", "M"], claves: "clima luna llena" },
+    { tipo: "uv", archivo: "Uv", nombre: "Índice UV", tamanos: ["P", "M"], claves: "clima sol radiacion" },
+    { tipo: "viento", archivo: "Viento", nombre: "Viento", tamanos: ["P", "M"], claves: "clima brujula rafagas" },
+    { tipo: "lluvia", archivo: "Lluvia", nombre: "Lluvia", tamanos: ["P", "M"], claves: "clima precipitacion probabilidad" },
+    { tipo: "sensacion", archivo: "Sensacion", nombre: "Sensación térmica", tamanos: ["P", "M"], claves: "clima temperatura humedad" },
+    { tipo: "visualizador", archivo: "Visualizador", nombre: "Visualizador", tamanos: ["P", "M"], claves: "musica audio barras" },
+    { tipo: "uso", archivo: "Uso", nombre: "Tiempo de uso", tamanos: ["M", "G"], claves: "apps horas pantalla" },
+    { tipo: "unidades", archivo: "Unidades", nombre: "Unidades conectadas", tamanos: ["P", "M"], claves: "usb disco externo expulsar", interactivo: true },
+    { tipo: "enfoque", archivo: "Enfoque", nombre: "Enfoque", tamanos: ["P", "M"], claves: "pomodoro concentracion no molestar", interactivo: true },
+    { tipo: "cuenta", archivo: "Cuenta", nombre: "Cuenta regresiva", tamanos: ["P", "M"], claves: "dias fecha navidad" },
+    { tipo: "paleta", archivo: "Paleta", nombre: "Paleta del fondo", tamanos: ["P", "M"], claves: "colores wallpaper hex", interactivo: true },
+    { tipo: "gota", archivo: "Gota", nombre: "Gota", tamanos: ["P", "M"], claves: "asistente preguntar ia", interactivo: true }
 ];
 
 // Estilo de un widget: el suyo (clave "estilo" de su entrada) o, si no tiene, el de todos (global).

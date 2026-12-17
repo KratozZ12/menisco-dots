@@ -27,7 +27,8 @@ Item {
     readonly property string forma: tamano === "T" ? "tira" : tamano === "M" ? "ancho" : tamano === "A" ? "alto" : "cuadrado"
     readonly property string titulo: r && r.trackTitle ? r.trackTitle : "Nada sonando"
     readonly property string artista: r && r.trackArtist ? r.trackArtist : "—"
-    readonly property string arte: r ? r.trackArtUrl || "" : ""
+    property bool muestra: false        // galeria del modo edicion: caratula de muestra (la nota gris)
+    readonly property string arte: !muestra && r ? r.trackArtUrl || "" : ""
     readonly property real largo: r && r.lengthSupported ? r.length : 0
     readonly property real pos: r ? r.position : 0
     readonly property bool suena: !!r && r.isPlaying

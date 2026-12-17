@@ -147,7 +147,7 @@ Scope {
                             tipo: modelData.tipo; tamano: modelData.tamano; opciones: modelData
                             fondo: sinFondo; gx: x; gy: y
                             interactivo: true
-                            opacity: modelData.tipo === "notas" && entrada.escribiendo ? 1 : 0
+                            opacity: (modelData.tipo === "notas" || modelData.tipo === "gota") && entrada.escribiendo ? 1 : 0
                             onQuiereTeclado: si => entrada.escribiendo = si
                         }
                     }

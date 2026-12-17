@@ -26,6 +26,7 @@ Scope {
     property string clave: ""
     property string estado: "escribiendo"          // escribiendo | comprobando | error | dentro
     property bool ensayo: false
+    readonly property bool bloqueado: cerrojo.locked
     property string fondo: ""
     property int foto: 0                            // cambia con cada bloqueo: recarga las fotos
     property int fotoLista: 0                       // la foto ya escrita (antes no se puede cargar)
@@ -115,8 +116,11 @@ Scope {
         id: entrar
         PauseAnimation { duration: 380 }                  // que se vea la cara de acierto
         ScriptAction { script: bloqueo.animando = true }
-        NumberAnimation { target: bloqueo; property: "subida"; from: 0; to: 1; duration: Estilo.t(820); easing.type: Easing.InOutCubic }
-        NumberAnimation { target: bloqueo; property: "aparicion"; from: 0; to: 1; duration: Estilo.t(420); easing.type: Easing.OutCubic }
+        // A la vez, como el iPhone: mientras la hoja sube, el escritorio de debajo se asienta.
+        ParallelAnimation {
+            NumberAnimation { target: bloqueo; property: "subida"; from: 0; to: 1; duration: Estilo.t(820); easing.type: Easing.InOutCubic }
+            NumberAnimation { target: bloqueo; property: "aparicion"; from: 0; to: 1; duration: Estilo.t(940); easing.type: Easing.InOutCubic }
+        }
         ScriptAction {
             script: {
                 if (bloqueo.ensayo) bloqueo.ensayo = false; else cerrojo.locked = false;
@@ -170,21 +174,34 @@ Scope {
             visible: false
         }
 
-        // Lo de detras: el fondo desenfocado y, al final, el escritorio que aparece.
+        // Lo de detras: el escritorio (la foto de antes de bloquear), ya puesto desde que empieza a subir
+        // la hoja: algo ampliado, oscuro y desenfocado, y se asienta a la vez que la hoja se va.
+        // El fondo desenfocado queda solo por si la foto no llego a cargarse.
         Item {
             id: detras
             anchors.fill: parent
             visible: bloqueo.animando
+            clip: true
             MultiEffect {
                 anchors.fill: parent
                 source: imagen
-                blurEnabled: true; blur: 1 - bloqueo.aparicion; blurMax: 64
+                blurEnabled: true; blur: 1; blurMax: 64
+                brightness: -0.22
             }
             Image {
+                id: fotoEscritorio
                 anchors.fill: parent
                 source: pan.nombre && bloqueo.fotoLista > 0 ? "file://" + bloqueo.carpetaFotos + "/menisco-bloqueo-" + pan.nombre + "-" + bloqueo.fotoLista + ".png" : ""
                 cache: false; asynchronous: true
-                opacity: bloqueo.aparicion
+                visible: false
+            }
+            MultiEffect {
+                anchors.fill: parent
+                source: fotoEscritorio
+                visible: fotoEscritorio.status === Image.Ready
+                scale: 1.07 - 0.07 * bloqueo.aparicion
+                blurEnabled: true; blur: 0.7 * (1 - bloqueo.aparicion); blurMax: 48
+                brightness: -0.35 * (1 - bloqueo.aparicion)
             }
         }
 
@@ -192,13 +209,19 @@ Scope {
         Item {
             id: hoja
             anchors.fill: parent
-            MultiEffect {
+            Item {
+                id: fondoHoja
                 anchors.fill: parent
-                source: imagen
-                blurEnabled: true; blur: 1; blurMax: 64
-                saturation: 0.15; brightness: -0.22
+                MultiEffect {
+                    anchors.fill: parent
+                    source: imagen
+                    blurEnabled: true; blur: 1; blurMax: 64
+                    saturation: 0.15; brightness: -0.22
+                }
+                Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.25 }
             }
-            Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.25 }
+            // Lo que ve el vidrio del boton de encendido: este mismo fondo, asi la luz coincide.
+            ShaderEffectSource { id: texFondoHoja; sourceItem: fondoHoja; visible: false }
 
             // Fecha y hora
             SystemClock { id: reloj; precision: SystemClock.Seconds }
@@ -215,7 +238,7 @@ Scope {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Qt.formatTime(reloj.date, Estilo.valor("reloj12") ? "h:mm" : "H:mm")
                     color: "#ffffff"
-                    font { family: Estilo.fuenteMono; pixelSize: 128; weight: Font.Normal; letterSpacing: -5; features: { "tnum": 1 } }
+                    font { family: Estilo.fuenteSerif; pixelSize: 148; weight: Font.Normal; letterSpacing: -2 }
                 }
             }
 
@@ -253,7 +276,7 @@ Scope {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Quickshell.env("USER")
-                    color: "#ffffff"; font { family: Estilo.letra; pixelSize: 15; weight: Font.DemiBold }
+                    color: "#ffffff"; font { family: Estilo.fuenteSerif; pixelSize: 30; weight: Font.Normal }
                 }
                 Pildora { anchors.horizontalCenter: parent.horizontalCenter; foco: pan }
             }
@@ -262,6 +285,10 @@ Scope {
                 text: bloqueo.ensayo ? "Ensayo · Esc para salir" : "Escriba su contraseña y pulse Enter"
                 color: "#ffffff"; opacity: 0.5
                 font { family: Estilo.letra; pixelSize: 12 }
+            }
+            Energia {
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 30; bottomMargin: 24 }
+                fuente: texFondoHoja; foco: pan
             }
         }
 
@@ -319,45 +346,177 @@ Scope {
         // Candado: cuerpo redondeado y asa. Abierto, el asa sube y se separa del lado derecho.
         Item {
             id: candado
-            width: 18; height: 22
+            width: 13; height: 16
             x: (parent.width - width) / 2
             y: ic.ajuste[1] + (ic.alto - height) / 2 + 1
             readonly property bool abierto: bloqueo.estado === "dentro"
             Rectangle {
                 id: cuerpo
                 anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
-                width: 17; height: 12.5; radius: 3.6
+                width: 11.8; height: 9; radius: 2.4
                 color: "#ffffff"
             }
             Shape {
                 id: asa
-                width: 18; height: 14
+                width: 13; height: 8
                 x: 0; y: 0
                 preferredRendererType: Shape.CurveRenderer
-                // Cerrada: el asa llega al cuerpo por los dos lados. Abierta: sube 3 px y el lado derecho queda suelto.
-                property real subida: candado.abierto ? 3.5 : 0
+                // Cerrada: el asa llega al cuerpo por los dos lados. Abierta: sube y el lado derecho queda suelto.
+                property real subida: candado.abierto ? 2.6 : 0
                 Behavior on subida { NumberAnimation { duration: Estilo.t(380); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(1.8) } }
                 ShapePath {
-                    strokeColor: "#ffffff"; strokeWidth: 2.4; fillColor: "transparent"; capStyle: ShapePath.RoundCap
-                    startX: 3.6; startY: 14 + 0
-                    PathLine { x: 3.6; y: 6.2 - asa.subida }
-                    PathArc { x: 14.4; y: 6.2 - asa.subida; radiusX: 5.4; radiusY: 5.4; direction: PathArc.Clockwise }
-                    PathLine { x: 14.4; y: candado.abierto ? 8 - asa.subida : 14 }
+                    strokeColor: "#ffffff"; strokeWidth: 1.7; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                    startX: 3.4; startY: 8
+                    PathLine { x: 3.4; y: 4.6 - asa.subida }
+                    PathArc { x: 9.6; y: 4.6 - asa.subida; radiusX: 3.1; radiusY: 3.1; direction: PathArc.Clockwise }
+                    PathLine { x: 9.6; y: candado.abierto ? 5.6 - asa.subida : 8 }
                 }
             }
         }
     }
 
-    // ---------------- Pildora de la contrasena ----------------
+    // Vidrio del boton y del menu: el liquid glass de los widgets iOS (widgets/ios/vidrio.frag):
+    // filo fino con brillo, refraccion en una banda junto al borde y un tinte negro del 10 %.
+    // fuente: textura del fondo de la pantalla de bloqueo; gx/gy: donde cae el vidrio en ella.
+    component VidrioBloqueo: ShaderEffect {
+        id: vd
+        property Item fuente
+        property real gx: 0
+        property real gy: 0
+        property real radio: 20
+        property real redondez: 4
+        property real bandaVidrio: 24
+        property real escalaVidrio: 50
+        readonly property real anchoF: fuente && fuente.sourceItem ? Math.max(1, fuente.sourceItem.width) : 1
+        readonly property real altoF: fuente && fuente.sourceItem ? Math.max(1, fuente.sourceItem.height) : 1
+        fragmentShader: Qt.resolvedUrl("widgets/ios/vidrio.frag.qsb")
+        property variant backdrop: fuente
+        property size size: Qt.size(Math.max(1, width), Math.max(1, height))
+        property real radius: radio
+        property real roundness: redondez
+        property real refractThickness: bandaVidrio
+        property real refractIOR: 1.7
+        property real refractScale: escalaVidrio
+        property real chromaStrength: 0.3
+        property vector4d tint: Qt.vector4d(0, 0, 0, 0.10)
+        property vector4d tintBottom: Qt.vector4d(0, 0, 0, 0)
+        property vector2d uvOffset: Qt.vector2d(gx / anchoF, gy / altoF)
+        property vector2d uvScale: Qt.vector2d(width / anchoF, height / altoF)
+        property vector2d mousePos: Qt.vector2d(-1, -1)
+        property real mouseFade: 0
+        property real specStrength: 0.7
+        property vector4d overlayDarken: Qt.vector4d(0, 0, 0, 0)
+    }
+
+    // ---------------- Boton de encendido (abajo a la derecha) ----------------
+    // Un boton de liquid glass (el mismo vidrio que el dock). Al pasar el raton, o con un clic, sale
+    // encima un menu de vidrio con Suspender, Reiniciar y Apagar. No pide contrasena, como en el Mac.
+    // En el ensayo no hace nada: solo avisa de lo que habria hecho.
+    component Energia: Item {
+        id: en
+        property Item fuente            // textura del fondo del bloqueo (la dobla el vidrio)
+        property Item foco
+        property bool abierto: false
+        property string aviso: ""
+        width: 200; height: boton.height + menu.height + 10
+        function accion(id) {
+            abierto = false;
+            if (foco) foco.forceActiveFocus();
+            if (bloqueo.ensayo) {
+                aviso = ({ suspender: "Ensayo: se suspendería", reiniciar: "Ensayo: se reiniciaría", apagar: "Ensayo: se apagaría" })[id];
+                quitarAviso.restart(); return;
+            }
+            Quickshell.execDetached(["systemctl", ({ suspender: "suspend", reiniciar: "reboot", apagar: "poweroff" })[id]]);
+        }
+        Timer { id: cerrar; interval: 280; onTriggered: en.abierto = false }
+        Timer { id: quitarAviso; interval: 1800; onTriggered: en.aviso = "" }
+        function dentro(h) { if (h) cerrar.stop(); else cerrar.restart(); }
+
+        // ---- Menu ----
+        Item {
+            id: menu
+            width: 196; height: 3 * 44 + 12
+            anchors { right: parent.right; bottom: boton.top; bottomMargin: 10 }
+            opacity: en.abierto ? 1 : 0
+            visible: opacity > 0.01
+            scale: en.abierto ? 1 : 0.92
+            transformOrigin: Item.BottomRight
+            Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
+            Behavior on scale { NumberAnimation { duration: Estilo.t(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+            HoverHandler { onHoveredChanged: en.dentro(hovered) }
+            VidrioBloqueo { anchors.fill: parent; fuente: en.fuente; radio: 22; redondez: 4; bandaVidrio: 26; escalaVidrio: 55; gx: en.x + menu.x; gy: en.y + menu.y }
+            Column {
+                x: 6; y: 6; width: parent.width - 12
+                Repeater {
+                    model: [["suspender", "bedtime", "Suspender"], ["reiniciar", "restart_alt", "Reiniciar"], ["apagar", "power_settings_new", "Apagar"]]
+                    delegate: Rectangle {
+                        id: op
+                        required property var modelData
+                        readonly property bool rojo: modelData[0] === "apagar"
+                        width: parent.width; height: 44; radius: 14
+                        color: zOp.containsMouse ? (rojo ? "#4dff453a" : "#26ffffff") : "transparent"
+                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Row {
+                            x: 12; anchors.verticalCenter: parent.verticalCenter
+                            spacing: 12
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: op.modelData[1]; color: op.rojo && zOp.containsMouse ? "#ff8a80" : "#ffffff"
+                                font { family: "Material Symbols Rounded"; pixelSize: 20 }
+                                font.variableAxes: { "FILL": 1, "wght": 500, "opsz": 24 }
+                                renderType: Text.NativeRendering
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: op.modelData[2]; color: "#ffffff"
+                                font { family: Estilo.letra; pixelSize: 14; weight: Font.Medium }
+                            }
+                        }
+                        MouseArea { id: zOp; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: en.accion(op.modelData[0]) }
+                    }
+                }
+            }
+        }
+
+        // ---- Boton ----
+        Item {
+            id: boton
+            width: 50; height: 50
+            anchors { right: parent.right; bottom: parent.bottom }
+            scale: zBoton.pressed ? 0.92 : zBoton.containsMouse || en.abierto ? 1.06 : 1
+            Behavior on scale { NumberAnimation { duration: Estilo.t(240); easing.type: Easing.OutCubic } }
+            VidrioBloqueo { anchors.fill: parent; fuente: en.fuente; radio: 25; redondez: 2; bandaVidrio: 16; escalaVidrio: 40; gx: en.x + boton.x; gy: en.y + boton.y }
+            Text {
+                anchors.centerIn: parent
+                text: "power_settings_new"; color: "#ffffff"
+                font { family: "Material Symbols Rounded"; pixelSize: 22 }
+                font.variableAxes: { "FILL": 1, "wght": 500, "opsz": 24 }
+                renderType: Text.NativeRendering
+            }
+            MouseArea {
+                id: zBoton
+                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                onContainsMouseChanged: { en.dentro(containsMouse); if (containsMouse) en.abierto = true; }
+                onClicked: en.abierto = true
+            }
+        }
+        Text {
+            anchors { right: boton.left; rightMargin: 14; verticalCenter: boton.verticalCenter }
+            text: en.aviso; color: "#ffffff"
+            opacity: en.aviso ? 0.75 : 0
+            Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
+            font { family: Estilo.letra; pixelSize: 12 }
+        }
+    }
+
+    // ---------------- Contrasena (diseno "Linea") ----------------
+    // Sin caja: las formas arriba, la etiqueta en versalitas y una raya fina debajo.
     component Pildora: Rectangle {
         id: pil
         property Item foco
-        width: 280; height: 46; radius: 23
+        width: 260; height: 54
         readonly property bool mal: bloqueo.estado === "error"
-        color: mal ? "#59ff453a" : zonaPil.containsMouse ? "#3dffffff" : "#2effffff"
-        border.width: 1; border.color: mal ? "#b3ff453a" : zonaPil.containsMouse ? "#73ffffff" : "#40ffffff"
-        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
-        Behavior on border.color { ColorAnimation { duration: Estilo.t(180) } }
+        color: "transparent"
         scale: zonaPil.pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(zonaPil.pressed ? 80 : 380); easing.type: zonaPil.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2.4) } }
         transform: Translate { id: temblor }
@@ -372,19 +531,35 @@ Scope {
         MouseArea { id: zonaPil; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.IBeamCursor; onClicked: if (pil.foco) pil.foco.forceActiveFocus() }
 
         Text {
-            anchors.centerIn: parent
-            opacity: formas.count === 0 ? (pil.mal ? 0.95 : 0.55) : 0
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 30
+            opacity: pil.mal ? 1 : 0.55
             Behavior on opacity { NumberAnimation { duration: Estilo.t(160) } }
-            text: pil.mal ? "Contraseña incorrecta" : "Contraseña"
-            color: "#ffffff"; font { family: Estilo.letra; pixelSize: 14 }
+            text: pil.mal ? "CONTRASEÑA INCORRECTA" : "CONTRASEÑA"
+            color: pil.mal ? "#ff6961" : "#ffffff"
+            Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+            font { family: Estilo.letra; pixelSize: 11; weight: Font.Medium; letterSpacing: 1.8 }
         }
+        // La raya: mas clara al pasar el raton o al escribir; roja si falla.
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width; height: 1
+            color: pil.mal ? "#ff6961" : "#ffffff"
+            opacity: pil.mal ? 0.9 : formas.count || zonaPil.containsMouse ? 0.75 : 0.4
+            Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
+            Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+        }
+        // Ancho de la fila de formas, sacado de la cuenta (14 + 6 de hueco cada una) y no de contentWidth:
+        // el de ListView se calcula tarde y el cursor quedaba en medio de las formas.
+        readonly property real anchoFormas: Math.min(formas.count ? formas.count * 20 - 6 : 0, width - 36)
         // Mientras comprueba, las formas hacen una ola.
         property real fase: 0
         NumberAnimation on fase { running: bloqueo.estado === "comprobando"; from: 0; to: Math.PI * 2; duration: 900; loops: Animation.Infinite }
         ListView {
             id: lista
-            anchors.centerIn: parent
-            width: Math.min(contentWidth, pil.width - 36); height: 20
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 0
+            width: pil.anchoFormas; height: 20
             orientation: ListView.Horizontal
             interactive: false
             spacing: 6
@@ -441,9 +616,9 @@ Scope {
         }
         // Cursor que parpadea: dice que la pildora escucha.
         Rectangle {
-            width: 2; height: 20; radius: 1; color: "#ffffff"
-            anchors.verticalCenter: parent.verticalCenter
-            x: formas.count ? lista.x + lista.width + 6 : pil.width / 2 - 50
+            width: 2; height: 18; radius: 1; color: "#ffffff"
+            y: 1
+            x: formas.count ? (pil.width + pil.anchoFormas) / 2 + 6 : pil.width / 2 - 1
             Behavior on x { NumberAnimation { duration: Estilo.t(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
             visible: bloqueo.estado === "escribiendo"
             SequentialAnimation on opacity { running: parent.visible; loops: Animation.Infinite

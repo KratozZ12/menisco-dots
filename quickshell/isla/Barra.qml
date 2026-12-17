@@ -446,7 +446,7 @@ PanelWindow {
                         id: diaGrande
                         anchors.verticalCenter: parent.verticalCenter
                         text: reloj.date.getDate()
-                        font { pixelSize: 54; weight: Font.Medium; letterSpacing: -2.16 }
+                        font { family: Estilo.fuenteSerif; pixelSize: 60; weight: Font.Normal; letterSpacing: -1 }
                     }
                     Column {
                         anchors { left: diaGrande.right; leftMargin: 12; verticalCenter: parent.verticalCenter }

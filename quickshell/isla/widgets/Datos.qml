@@ -4,6 +4,7 @@ import QtCore
 import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import Quickshell.Services.Mpris
 import qs
 import "ios/ciudades.js" as Ciudades
@@ -38,7 +39,7 @@ Singleton {
 
     // ---- Clima (wttr.in, ubicacion por IP) ----
     property var clima: null    // { ciudad, temp, estado, codigo, noche, max, min, horas: [{h, t}], dias: [{nombre, min, max}], amanecer }
-    readonly property bool usaClima: usa("clima") || usa("reloj")
+    readonly property bool usaClima: ["clima", "reloj", "sol", "luna", "uv", "viento", "lluvia", "sensacion"].some(t => usa(t))
     property double climaHora: 0
     onUsaClimaChanged: if (usaClima && Date.now() - climaHora > 1800000) leerClima.running = true
     Timer { interval: 1800000; repeat: true; running: d.usaClima; onTriggered: leerClima.running = true }
@@ -78,6 +79,17 @@ Singleton {
             viento: +c.windspeedKmph,
             vientoDir: d.rumbo(c.winddir16Point),
             lluvia: d.resumenLluvia(j.weather, ahoraMin),
+            // Para los widgets del clima detallado
+            amaneceMin: amanece, anocheceMin: anochece,
+            atardecer: d.hora24(anochece), amanecer24: d.hora24(amanece),
+            uv: +c.uvIndex,
+            sensacion: +c.FeelsLikeC,
+            humedad: +c.humidity,
+            vientoGrados: +c.winddirDegree,
+            rafagas: +(d.tramoAhora(j.weather, ahoraMin).WindGustKmph || 0),
+            rocio: +(d.tramoAhora(j.weather, ahoraMin).DewPointC || 0),
+            lluviaHoras: d.horasLluvia(j.weather, ahoraMin),
+            uvHoras: j.weather[0].hourly.map(x => ({ h: +x.time / 100, uv: +x.uvIndex })),
             dias: j.weather.map((w, i) => {
                 const f = new Date(w.date + "T12:00:00");
                 return { nombre: i === 0 ? "Hoy" : d.dias[f.getDay()].slice(0, 3), min: +w.mintempC, max: +w.maxtempC, codigo: +(w.hourly[4] || w.hourly[0]).weatherCode };
@@ -85,6 +97,37 @@ Singleton {
         };
         d.climaHora = Date.now();
     }
+    function hora24(min) { return min < 0 ? "—" : Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0"); }
+    // El tramo de 3 horas de hoy en el que cae ahora (rafagas, punto de rocio).
+    function tramoAhora(w, ahoraMin) {
+        const h = w[0].hourly;
+        let t = h[0];
+        for (const x of h) if (+x.time / 100 * 60 <= ahoraMin) t = x;
+        return t;
+    }
+    // Ocho tramos de 3 horas desde el actual: probabilidad de lluvia y milimetros.
+    function horasLluvia(w, ahoraMin) {
+        const r = [];
+        for (let k = 0; k < 2; k++)
+            for (const x of w[k].hourly) {
+                const min = +x.time / 100 * 60 + k * 1440;
+                if (min > ahoraMin - 180 && r.length < 8)
+                    r.push({ h: r.length ? (+x.time / 100) + " h" : "Ahora", p: +x.chanceofrain, mm: +x.precipMM });
+            }
+        return r;
+    }
+    // Nivel del indice UV, como Apple.
+    function nivelUv(u) { return u < 3 ? "Bajo" : u < 6 ? "Moderado" : u < 8 ? "Alto" : u < 11 ? "Muy alto" : "Extremo"; }
+    // Luna, calculada (no hace falta internet): fase 0..1 desde una luna nueva conocida (6/1/2000 18:14 UTC).
+    function luna(f) {
+        const P = 29.530588853, ref = Date.UTC(2000, 0, 6, 18, 14);
+        const edad = (((f.getTime() - ref) / 86400000) % P + P) % P;
+        const fase = edad / P;
+        const nombres = ["Luna nueva", "Creciente", "Cuarto creciente", "Gibosa creciente", "Luna llena", "Gibosa menguante", "Cuarto menguante", "Menguante"];
+        return { fase: fase, iluminacion: (1 - Math.cos(2 * Math.PI * fase)) / 2, nombre: nombres[Math.floor(fase * 8 + 0.5) % 8],
+                 diasLlena: Math.round(((P / 2 - edad) % P + P) % P), diasNueva: Math.round(P - edad) % 30 };
+    }
+    readonly property var lunaHoy: luna(ahora)
     // Rumbo del viento de wttr (en ingles) a castellano: W -> O.
     function rumbo(r) { return (r || "").replace(/W/g, "O"); }
     // Como el widget de Apple: "Se esperan lluvias hoy" o "Sin lluvias en N días" (probabilidad >= 50 %).
@@ -286,7 +329,7 @@ Singleton {
     property int arteN: 0
     onArteChanged: {
         arteLocal = "";
-        if (!arte || !usa("musica")) return;
+        if (!arte || !(usa("musica") || usa("visualizador"))) return;
         if (arte.startsWith("file://")) { arteLocal = arte; return; }
         arteN++;
         bajarArte.destino = Estilo.tmp + "/menisco-widget-arte-" + (arteN % 2);
@@ -321,4 +364,132 @@ Singleton {
         onLoaded: { try { d.notas = JSON.parse(text()); } catch (e) {} }
     }
     function guardarNotas(l) { notas = l; archivoNotas.setText(JSON.stringify(l, null, 2)); }
+    // ---- Visualizador (cava con 24 barras, solo si hay un widget y algo suena) ----
+    property var audio: []
+    Process {
+        running: d.usa("visualizador") && !!d.reproductor && d.reproductor.isPlaying
+        command: ["cava", "-p", Estilo.carpeta + "/cava-widget.conf"]
+        stdout: SplitParser {
+            onRead: l => {
+                const v = l.split(";").filter(s => s !== "").map(n => Math.min(1, parseInt(n) / 100));
+                if (v.length === 24) d.audio = v;
+            }
+        }
+        onRunningChanged: if (!running) d.audio = []
+    }
+
+    // ---- Tiempo de uso: la app con el foco (niri) cada 10 s, sin contar los ratos inactivos ----
+    // uso.json: { "2026-12-16": { "app_id": segundos } }, se guardan los ultimos 7 dias.
+    property var uso: ({})
+    readonly property string hoyClave: Qt.formatDate(ahora, "yyyy-MM-dd")
+    readonly property var usoLista: {
+        const h = uso[hoyClave] || {};
+        return Object.keys(h).map(a => {
+            const e = DesktopEntries.heuristicLookup(a);
+            return { app: a, seg: h[a], nombre: e ? e.name : a, icono: e ? e.icon : "" };
+        }).sort((a, b) => b.seg - a.seg);
+    }
+    readonly property int usoTotal: usoLista.reduce((s, x) => s + x.seg, 0)
+    function duracion(seg) {
+        const h = Math.floor(seg / 3600), m = Math.floor(seg % 3600 / 60);
+        return h ? h + " h " + m + " min" : m + " min";
+    }
+    function duracionCorta(seg) { const h = Math.floor(seg / 3600), m = Math.floor(seg % 3600 / 60); return h ? h + " h " + String(m).padStart(2, "0") : m + " min"; }
+    IdleMonitor { id: inactivo; enabled: d.usa("uso"); timeout: 120; respectInhibitors: true }
+    property int usoTicks: 0
+    Timer { interval: 10000; repeat: true; running: d.usa("uso"); onTriggered: if (!inactivo.isIdle) foco.running = true }
+    Process {
+        id: foco
+        command: ["niri", "msg", "-j", "focused-window"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let v = null;
+                try { v = JSON.parse(text); } catch (e) { return; }
+                if (!v || !v.app_id) return;
+                const u = Object.assign({}, d.uso), h = Object.assign({}, u[d.hoyClave] || {});
+                h[v.app_id] = (h[v.app_id] || 0) + 10;
+                u[d.hoyClave] = h;
+                for (const k of Object.keys(u).sort().slice(0, -7)) delete u[k];
+                d.uso = u;
+                if (++d.usoTicks % 6 === 0) archivoUso.setText(JSON.stringify(u));
+            }
+        }
+    }
+    FileView {
+        id: archivoUso
+        path: Estilo.carpeta + "/uso.json"
+        printErrors: false
+        onLoaded: { try { d.uso = JSON.parse(text()); } catch (e) {} }
+    }
+
+    // ---- Unidades conectadas (lsblk cada 5 s): memorias USB, discos externos, tarjetas ----
+    property var unidades: []     // [{ nombre, ruta, disco, montaje, total, libre }]
+    Timer { interval: 5000; repeat: true; triggeredOnStart: true; running: d.usa("unidades"); onTriggered: leerUnidades.running = true }
+    Process {
+        id: leerUnidades
+        command: ["lsblk", "-J", "-b", "-o", "NAME,PATH,LABEL,SIZE,FSAVAIL,MOUNTPOINT,RM,HOTPLUG,MODEL,TYPE,FSTYPE"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let j;
+                try { j = JSON.parse(text); } catch (e) { return; }
+                const l = [];
+                for (const dk of j.blockdevices || []) {
+                    if (dk.type !== "disk" || !(dk.hotplug || dk.rm) || !+dk.size) continue;
+                    const partes = (dk.children || []).filter(p => p.fstype);
+                    for (const p of partes.length ? partes : (dk.fstype ? [dk] : []))
+                        l.push({ nombre: p.label || (dk.model || "Unidad").trim(), ruta: p.path, disco: dk.path, montaje: p.mountpoint || "",
+                                 total: +p.size, libre: p.fsavail !== null ? +p.fsavail : -1 });
+                }
+                d.unidades = l;
+            }
+        }
+    }
+    function montar(u) { Quickshell.execDetached(["udisksctl", "mount", "-b", u.ruta]); releer.restart(); }
+    // Expulsar: desmonta todas las particiones de ese disco y lo apaga, para poder sacarlo.
+    function expulsar(u) {
+        const rutas = unidades.filter(x => x.disco === u.disco && x.montaje).map(x => "udisksctl unmount -b " + x.ruta);
+        Quickshell.execDetached(["sh", "-c", rutas.concat(["udisksctl power-off -b " + u.disco]).join(" && ")]);
+        releer.restart();
+    }
+    Timer { id: releer; interval: 1200; onTriggered: leerUnidades.running = true }
+
+    // ---- Enfoque: pomodoro de 25 min. Mientras corre, shell.qml enciende No molestar y Modo cafe ----
+    property int enfoqueEstado: 0          // 0 reposo, 1 corre, 2 en pausa
+    readonly property real enfoqueTotal: 25 * 60000
+    property real enfoqueRestante: enfoqueTotal
+    property real enfoqueObjetivo: 0
+    property int enfoqueHechos: 0          // sesiones terminadas hoy
+    property string enfoqueDia: ""
+    readonly property bool enfoqueActivo: enfoqueEstado !== 0
+    function enfoqueAlternar() {
+        if (enfoqueEstado === 0) { enfoqueRestante = enfoqueTotal; enfoqueObjetivo = Date.now() + enfoqueTotal; enfoqueEstado = 1; }
+        else if (enfoqueEstado === 1) { enfoqueRestante = Math.max(0, enfoqueObjetivo - Date.now()); enfoqueEstado = 2; }
+        else { enfoqueObjetivo = Date.now() + enfoqueRestante; enfoqueEstado = 1; }
+    }
+    function enfoqueParar() { enfoqueEstado = 0; enfoqueRestante = enfoqueTotal; }
+    Timer {
+        interval: 500; repeat: true; running: d.enfoqueEstado === 1
+        onTriggered: {
+            d.enfoqueRestante = Math.max(0, d.enfoqueObjetivo - Date.now());
+            if (d.enfoqueRestante > 0) return;
+            d.enfoqueEstado = 0; d.enfoqueRestante = d.enfoqueTotal;
+            if (d.enfoqueDia !== d.hoyClave) { d.enfoqueDia = d.hoyClave; d.enfoqueHechos = 0; }
+            d.enfoqueHechos++;
+            avisoEnfoque.restart();      // despues de que shell.qml apague No molestar
+        }
+    }
+    Timer { id: avisoEnfoque; interval: 1500; onTriggered: Quickshell.execDetached(["notify-send", "-a", "Enfoque", "Enfoque terminado", "25 minutos. Toca un descanso."]) }
+
+    // ---- Paleta del fondo: los colores del wallpaper (solo si hay un widget Paleta) ----
+    ColorQuantizer { id: cuantFondo; source: d.usa("paleta") && Estilo.fondoPantalla ? "file://" + Estilo.fondoPantalla : ""; depth: 3; rescaleSize: 64 }
+    // Cinco, de oscuro a claro, repartidos entre los que salen.
+    readonly property var paleta: {
+        const l = (cuantFondo.colors || []).slice().sort((a, b) => a.hslLightness - b.hslLightness);
+        if (l.length <= 5) return l;
+        return [0, 1, 2, 3, 4].map(i => l[Math.round(i * (l.length - 1) / 4)]);
+    }
+    function hex(c) { return ("#" + [c.r, c.g, c.b].map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("")).toUpperCase(); }
+    property string copiado: ""
+    function copiar(c) { copiado = hex(c); Quickshell.execDetached(["wl-copy", copiado]); finCopiado.restart(); }
+    Timer { id: finCopiado; interval: 1600; onTriggered: d.copiado = "" }
 }

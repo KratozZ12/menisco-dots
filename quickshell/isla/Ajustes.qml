@@ -1772,6 +1772,29 @@ PanelWindow {
                             }
                         }
                     }
+
+                    // Bloqueo por inactividad (lo hace shell.qml). El modo cafe frena los dos.
+                    Texto { text: "Bloqueo y reposo"; topPadding: 22; bottomPadding: 10; font { pixelSize: 17; weight: Font.DemiBold } }
+                    TablaAjustes {
+                        FilaTabla {
+                            numero: 1; titulo: "Bloquear solo"; que: "Tras ese tiempo sin tocar el ratón ni el teclado"
+                            Desplegable {
+                                opciones: [[0, "Nunca"], [1, "1 minuto"], [2, "2 minutos"], [5, "5 minutos"], [10, "10 minutos"], [15, "15 minutos"], [30, "30 minutos"]]
+                                elegida: Estilo.valor("bloqueoMinutos")
+                                onElegir: c => Estilo.poner("bloqueoMinutos", c)
+                            }
+                        }
+                        FilaTabla {
+                            numero: 2; titulo: "Apagar pantallas"; que: "Ya bloqueado; vuelven al mover el ratón"
+                            Desplegable {
+                                opciones: [[0, "Nunca"], [1, "1 minuto después"], [2, "2 minutos después"], [5, "5 minutos después"], [10, "10 minutos después"]]
+                                elegida: Estilo.valor("apagarMinutos")
+                                onElegir: c => Estilo.poner("apagarMinutos", c)
+                            }
+                        }
+                    }
+                    Texto { width: parent.width; wrapMode: Text.Wrap; topPadding: 8; color: Estilo.texto2; font.pixelSize: 13
+                            text: "El modo café detiene los dos. Un video en reproducción también." }
                     Item { width: 1; height: 16 }
                 }
             }
@@ -3330,7 +3353,7 @@ PanelWindow {
                         Column {
                             x: 82; anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: 4
                             spacing: 2
-                            Texto { text: paginaInicio.saludo + (paginaInicio.nombre ? ", " + paginaInicio.nombre : ""); font { pixelSize: 30; weight: Font.DemiBold; letterSpacing: -0.6 } }
+                            Texto { text: paginaInicio.saludo + (paginaInicio.nombre ? ", " + paginaInicio.nombre : ""); font { family: Estilo.fuenteSerif; pixelSize: 34; weight: Font.Normal; letterSpacing: -0.3 } }
                             Texto { text: "Todo está en su sitio."; color: Estilo.texto2; font.pixelSize: 15 }
                         }
                         Column {
@@ -4091,19 +4114,21 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         property var opciones: []
         property var elegida
         property string textoOtro: ""
+        property bool chico: false      // para meterlo en una fila: mas bajo y con ancho minimo parejo
         signal elegir(var clave)
         readonly property var actual: opciones.find(o => o[0] === elegida) ?? null
-        width: filaDesp.implicitWidth + 28; height: 40; radius: 10
+        width: chico ? Math.max(128, filaDesp.implicitWidth + 22) : filaDesp.implicitWidth + 28
+        height: chico ? 32 : 40; radius: chico ? 9 : 10
         color: zDesp.containsMouse || lista.visible ? Estilo.hover : Estilo.tarjeta
         border.width: 1; border.color: Estilo.borde
         Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
         Row {
             id: filaDesp
             anchors.centerIn: parent; spacing: 8
-            Texto { anchors.verticalCenter: parent.verticalCenter; text: desp.actual ? desp.actual[1] : desp.textoOtro; font.pixelSize: 15 }
+            Texto { anchors.verticalCenter: parent.verticalCenter; text: desp.actual ? desp.actual[1] : desp.textoOtro; font.pixelSize: desp.chico ? 13 : 15 }
             Simbolo {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "expand_more"; font.pixelSize: 18; color: Estilo.texto2
+                text: "expand_more"; font.pixelSize: desp.chico ? 16 : 18; color: Estilo.texto2
                 rotation: lista.visible ? 180 : 0
                 Behavior on rotation { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
             }
@@ -4438,7 +4463,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         Texto { text: ep.grupo; color: Estilo.texto2; font.pixelSize: 13 }
         Item {
             width: parent.width; height: tituloEp.height
-            Texto { id: tituloEp; text: ep.titulo; font { pixelSize: 30; weight: Font.DemiBold; letterSpacing: -0.6 } }
+            Texto { id: tituloEp; text: ep.titulo; font { family: Estilo.fuenteSerif; pixelSize: 34; weight: Font.Normal; letterSpacing: -0.3 } }
             Rectangle {
                 visible: ep.textoBoton !== ""
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
@@ -5072,7 +5097,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                 Behavior on height { NumberAnimation { duration: Estilo.t(340); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
                 radius: 11; color: Estilo.fondo; border.width: 1; border.color: Estilo.borde
                 // Encabezado: el dia en grande, dia de la semana y mes, y los botones de Ajustes (y Energia).
-                Text { id: diaMini; x: 10; y: 6; text: reloj.date.getDate(); color: Estilo.texto; font { family: Estilo.fuenteSans; pixelSize: 27; weight: Font.Medium } }
+                Text { id: diaMini; x: 10; y: 6; text: reloj.date.getDate(); color: Estilo.texto; font { family: Estilo.fuenteSerif; pixelSize: 30; weight: Font.Normal; letterSpacing: -0.5 } }
                 Column {
                     anchors { left: diaMini.right; leftMargin: 6; verticalCenter: diaMini.verticalCenter }
                     Text { text: Qt.locale("es_MX").toString(reloj.date, "dddd"); color: Estilo.texto; font { family: Estilo.fuenteSans; pixelSize: 8; weight: Font.DemiBold } }
@@ -5747,172 +5772,148 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         }
 
         // ---- Lista de secciones ----
+        // Una fila por seccion: asa para arrastrar, icono, nombre, diseno (siempre un desplegable) e
+        // interruptor. La descripcion del diseno va una sola vez, debajo, para la ultima seccion tocada.
         Column {
+            id: colSec
             anchors.verticalCenter: parent.verticalCenter
-            width: 360
-            spacing: 12
-            Texto { width: parent.width; wrapMode: Text.Wrap; text: "Mantén pulsado un bloque y arrástralo."; color: Estilo.texto2; font.pixelSize: 13 }
+            width: 420
+            spacing: 10
+            readonly property int altoFila: 52
+            property string ultima: "rapidos"
+            readonly property var disenos: ({
+                rapidos: [["tarjetas", "Tarjetas", "Cuadro de color con el icono, nombre y estado. Encendido lleva borde de su color."],
+                          ["burbujas", "Burbujas", "Círculos con el nombre debajo, como el centro de control del iPhone. Clic derecho en Red o Bluetooth abre su página."],
+                          ["pildoras", "Píldoras", "Encendida, la píldora entera toma su color. La flecha de Red y Bluetooth abre su página."],
+                          ["lista", "Lista", "Filas en una tarjeta, como Ajustes del iPhone, con interruptores. Red y Bluetooth abren su página."],
+                          ["chips", "Chips", "Fichas con icono y nombre; caben muchas en poco espacio. Clic derecho en Red o Bluetooth abre su página."],
+                          ["partidos", "Botones partidos", "Como Windows 11: el icono enciende o apaga y la flecha abre la página."]],
+                musica: [["compacto", "Compacto", "Carátula pequeña con los controles al lado y el avance debajo."],
+                         ["grande", "Carátula grande", "La portada a todo lo ancho, con el título encima."],
+                         ["tenido", "Teñido", "La tarjeta toma el color de la carátula."],
+                         ["vinilo", "Vinilo en su funda", "La carátula es la funda y el disco sale girando por detrás mientras suena."],
+                         ["tocadiscos", "Tocadiscos", "Disco con brazo: la aguja avanza hacia el centro con la canción y se levanta en pausa."],
+                         ["disco", "Disco grande", "Un disco grande que asoma por el borde derecho, girando."],
+                         ["mini", "Mini", "Una sola línea: ocupa la mitad."]],
+                equipo: [["anillos", "Anillos", "Tres anillos que se llenan: CPU, RAM y GPU."],
+                         ["barras", "Barras", "Etiqueta, barra y número. La más fácil de leer."],
+                         ["historial", "Historial", "CPU en grande con su último minuto; RAM y GPU debajo."],
+                         ["doble", "Doble dato", "Cada columna suma un dato: temperatura, porcentaje o uso."]],
+                niveles: [["columnas", "Columnas", "Tres vasos de agua con menisco que se llenan desde abajo."],
+                          ["barras", "Barras", "Deslizadores anchos, como el centro de control. Clic en el icono silencia."],
+                          ["anillos", "Anillos", "Se giran con la rueda del ratón o arrastrando alrededor. Clic en el centro silencia."],
+                          ["diales", "Diales finos", "Tres líneas finas con perilla. Lo más compacto."],
+                          ["puntos", "Puntos", "Veinte segmentos de 5 %, al estilo Nothing."]],
+                energia: [["boton", "Un botón arriba", "Un botón junto a Ajustes que abre Bloquear, Salir, Reiniciar y Apagar."],
+                          ["fila", "Fila de botones", "Una fila de cuatro botones en la barra, que se arrastra como los demás bloques."],
+                          ["circulos", "Círculos", "Cuatro círculos de solo icono; el nombre sale al pasar el ratón."],
+                          ["segmentos", "Segmentos", "Una sola pastilla partida en cuatro."],
+                          ["deslizar", "Deslizar para apagar", "Como el iPhone: se arrastra el botón rojo hasta el final para apagar. Debajo, Bloquear, Salir y Reiniciar."]],
+                calendario: [["semana", "Semana", "Semana de hoy resaltada, números de semana y cambio de mes."],
+                             ["progreso", "Progreso", "Barra de avance del mes y días pasados atenuados."],
+                             ["tira", "Tira", "Solo la semana de hoy; se despliega para ver el mes."]] })
+            function diseno(id) { return id === "energia" ? Estilo.barra.energia.estilo : Estilo.barra[id + "Diseno"]; }
+            function ponerDiseno(id, c) {
+                if (id === "energia") Estilo.ponerBarra("energia", { estilo: c });
+                else Estilo.ponerBarra(id + "Diseno", c);
+            }
+            readonly property var opUltima: (disenos[ultima] || []).find(o => o[0] === diseno(ultima)) ?? null
+
+            Texto { width: parent.width; wrapMode: Text.Wrap; text: "Arrastra una fila desde sus puntitos para cambiar el orden."; color: Estilo.texto2; font.pixelSize: 13 }
             Rectangle {
-                width: parent.width; height: listaSecciones.height; radius: 14
+                width: parent.width; height: ed.ids.length * colSec.altoFila; radius: 14
                 color: Estilo.tarjeta; border.width: 1; border.color: Estilo.borde
-                Column {
-                    id: listaSecciones
-                    width: parent.width
-                    Repeater {
-                        model: ed.orden
-                        delegate: Item {
-                            id: filaSec
-                            required property string modelData
-                            required property int index
-                            width: listaSecciones.width
-                            height: modelData === "energia" ? 56 + energiaOpc.implicitHeight + 16
-                                  : modelData === "niveles" ? 56 + nivelesOpc.implicitHeight + 16
-                                  : modelData === "musica" ? 56 + musicaOpc.implicitHeight + 16
-                                  : modelData === "rapidos" ? 56 + rapidosOpc.implicitHeight + 16
-                                  : modelData === "equipo" ? 56 + equipoOpc.implicitHeight + 16
-                                  : modelData === "calendario" ? 56 + calendarioOpc.implicitHeight + 16 : 56
-                            Rectangle { visible: parent.index > 0; width: parent.width; height: 1; color: Estilo.linea }
-                            Simbolo { x: 14; y: 28 - height / 2; text: "drag_indicator"; color: Estilo.texto3; font.pixelSize: 16 }
-                            Rectangle {
-                                x: 40; y: 13
-                                width: 30; height: 30; radius: 8; color: Estilo.hover
-                                Simbolo { anchors.centerIn: parent; text: ed.iconos[filaSec.modelData] || ""; font.pixelSize: 16 }
+                Repeater {
+                    // Modelo fijo: las filas no se recrean al cambiar el orden (ni a mitad de un arrastre).
+                    model: ed.ids
+                    delegate: Item {
+                        id: filaSec
+                        required property string modelData
+                        readonly property int puesto: ed.orden.indexOf(modelData)
+                        readonly property bool encendida: ed.activa(modelData)
+                        property bool arrastrando: false
+                        width: parent.width; height: colSec.altoFila
+                        y: puesto * colSec.altoFila
+                        Behavior on y { enabled: !filaSec.arrastrando; NumberAnimation { duration: Estilo.t(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+                        z: arrastrando ? 5 : 1
+                        Rectangle { visible: filaSec.puesto > 0 && !filaSec.arrastrando; x: 14; width: parent.width - 28; height: 1; color: Estilo.linea }
+                        // Levantada: la fila se despega con su propio fondo y borde de acento.
+                        Rectangle {
+                            anchors { fill: parent; margins: 2 }
+                            radius: 11; color: Estilo.hover; border.width: 1.5; border.color: Estilo.acento
+                            opacity: filaSec.arrastrando ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: Estilo.t(160) } }
+                        }
+                        Rectangle {
+                            id: asa
+                            x: 8; anchors.verticalCenter: parent.verticalCenter
+                            width: 26; height: 36; radius: 8
+                            readonly property bool viva: zAsa.containsMouse || filaSec.arrastrando
+                            color: viva ? Estilo.realce : Estilo.nada
+                            Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                            Simbolo { anchors.centerIn: parent; text: "drag_indicator"; font.pixelSize: 18; color: asa.viva ? Estilo.texto : Estilo.texto3 }
+                            MouseArea {
+                                id: zAsa
+                                anchors.fill: parent; hoverEnabled: true
+                                cursorShape: filaSec.arrastrando ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                preventStealing: true          // si no, el desplazable de la pagina se queda el movimiento
+                                drag.target: filaSec; drag.axis: Drag.YAxis; drag.threshold: 0
+                                drag.minimumY: 0; drag.maximumY: (ed.ids.length - 1) * colSec.altoFila
+                                function soltar() {
+                                    if (!filaSec.arrastrando) return;
+                                    filaSec.arrastrando = false; ed.levantado = "";
+                                    filaSec.y = Qt.binding(() => filaSec.puesto * colSec.altoFila);
+                                    ed.guardar();
+                                }
+                                onPressed: { filaSec.arrastrando = true; ed.levantado = filaSec.modelData; colSec.ultima = filaSec.modelData; }
+                                // El hueco va donde cae el centro de la fila; los demas se corren solos (y la miniatura con ellos).
+                                onPositionChanged: if (filaSec.arrastrando) {
+                                    const a = Math.max(0, Math.min(ed.orden.length - 1, Math.round(filaSec.y / colSec.altoFila)));
+                                    const i = ed.orden.indexOf(filaSec.modelData);
+                                    if (a !== i) { const o = ed.orden.slice(); o.splice(i, 1); o.splice(a, 0, filaSec.modelData); ed.orden = o; }
+                                }
+                                onReleased: soltar()
+                                onCanceled: soltar()
                             }
-                            Texto { x: 84; y: 28 - height / 2; text: ed.nombres[filaSec.modelData] || ""; font.pixelSize: 15 }
-                            Llave {
-                                x: parent.width - width - 14; y: 15
-                                encendido: ed.activa(filaSec.modelData)
-                                onCambiar: v => Estilo.ponerBarra("secciones", ed.orden.map(id => ({ id: id, ver: id === filaSec.modelData ? v : ed.activa(id) })))
-                            }
-                            // Solo Botones rapidos: el diseno (seis: no caben en segmentos, va en un desplegable).
-                            Column {
-                                id: rapidosOpc
-                                visible: filaSec.modelData === "rapidos"
-                                x: 40; y: 56; width: parent.width - 54
-                                spacing: 8
-                                opacity: ed.activa("rapidos") ? 1 : 0.45
-                                Desplegable {
-                                    opciones: [["tarjetas", "Tarjetas"], ["burbujas", "Burbujas"], ["pildoras", "Píldoras"], ["lista", "Lista"],
-                                               ["chips", "Chips"], ["partidos", "Botones partidos"]]
-                                    elegida: Estilo.barra.rapidosDiseno
-                                    onElegir: c => Estilo.ponerBarra("rapidosDiseno", c)
-                                }
-                                Texto {
-                                    width: parent.width; wrapMode: Text.Wrap; color: Estilo.texto2; font.pixelSize: 13
-                                    text: ({ tarjetas: "Cuadro de color con el icono, nombre y estado. Encendido lleva borde de su color.",
-                                             burbujas: "Círculos con el nombre debajo, como el centro de control del iPhone. Clic derecho en Red o Bluetooth abre su página.",
-                                             pildoras: "Encendida, la píldora entera toma su color. La flecha de Red y Bluetooth abre su página.",
-                                             lista: "Filas en una tarjeta, como Ajustes del iPhone, con interruptores. Red y Bluetooth abren su página.",
-                                             chips: "Fichas con icono y nombre; caben muchas en poco espacio. Clic derecho en Red o Bluetooth abre su página.",
-                                             partidos: "Como Windows 11: el icono enciende o apaga y la flecha abre la página." })[Estilo.barra.rapidosDiseno] || ""
-                                }
-                            }
-                            // Solo Equipo: el diseno de la tarjeta.
-                            Column {
-                                id: equipoOpc
-                                visible: filaSec.modelData === "equipo"
-                                x: 40; y: 56; width: parent.width - 54
-                                spacing: 8
-                                opacity: ed.activa("equipo") ? 1 : 0.45
-                                ControlSegmentos {
-                                    opciones: ["Anillos", "Barras", "Historial", "Doble dato"]; claves: ["anillos", "barras", "historial", "doble"]
-                                    elegida: Estilo.barra.equipoDiseno
-                                    onElegir: c => Estilo.ponerBarra("equipoDiseno", c)
-                                }
-                                Texto {
-                                    width: parent.width; wrapMode: Text.Wrap; color: Estilo.texto2; font.pixelSize: 13
-                                    text: ({ anillos: "Tres anillos que se llenan: CPU, RAM y GPU.", barras: "Etiqueta, barra y número. La más fácil de leer.",
-                                             historial: "CPU en grande con su último minuto; RAM y GPU debajo.", doble: "Cada columna suma un dato: temperatura, porcentaje o uso." })[Estilo.barra.equipoDiseno] || ""
-                                }
-                            }
-                            // Solo Calendario: el diseno de la tarjeta.
-                            Column {
-                                id: calendarioOpc
-                                visible: filaSec.modelData === "calendario"
-                                x: 40; y: 56; width: parent.width - 54
-                                spacing: 8
-                                opacity: ed.activa("calendario") ? 1 : 0.45
-                                ControlSegmentos {
-                                    opciones: ["Semana", "Progreso", "Tira"]; claves: ["semana", "progreso", "tira"]
-                                    elegida: Estilo.barra.calendarioDiseno
-                                    onElegir: c => Estilo.ponerBarra("calendarioDiseno", c)
-                                }
-                                Texto {
-                                    width: parent.width; wrapMode: Text.Wrap; color: Estilo.texto2; font.pixelSize: 13
-                                    text: ({ semana: "Semana de hoy resaltada, números de semana y cambio de mes.", progreso: "Barra de avance del mes y días pasados atenuados.",
-                                             tira: "Solo la semana de hoy; se despliega para ver el mes." })[Estilo.barra.calendarioDiseno] || ""
-                                }
-                            }
-                            // Solo Energia: como se muestra (un boton arriba o una fila de botones).
-                            Column {
-                                id: energiaOpc
-                                visible: filaSec.modelData === "energia"
-                                x: 40; y: 56; width: parent.width - 54
-                                spacing: 8
-                                opacity: ed.activa("energia") ? 1 : 0.45
-                                Desplegable {
-                                    opciones: [["boton", "Un botón arriba"], ["fila", "Fila de botones"], ["circulos", "Círculos"],
-                                               ["segmentos", "Segmentos"], ["deslizar", "Deslizar para apagar"]]
-                                    elegida: Estilo.barra.energia.estilo
-                                    onElegir: c => Estilo.ponerBarra("energia", { estilo: c })
-                                }
-                                Texto {
-                                    width: parent.width; wrapMode: Text.Wrap; color: Estilo.texto2; font.pixelSize: 13
-                                    text: ({ fila: "Una fila de cuatro botones en la barra, que se arrastra como los demás bloques.",
-                                             circulos: "Cuatro círculos de solo icono; el nombre sale al pasar el ratón.",
-                                             segmentos: "Una sola pastilla partida en cuatro.",
-                                             deslizar: "Como el iPhone: se arrastra el botón rojo hasta el final para apagar. Debajo, Bloquear, Salir y Reiniciar." })[Estilo.barra.energia.estilo]
-                                          || "Un botón junto a Ajustes que abre Bloquear, Salir, Reiniciar y Apagar."
-                                }
-                            }
-                            // Solo Niveles: el diseno.
-                            Column {
-                                id: nivelesOpc
-                                visible: filaSec.modelData === "niveles"
-                                x: 40; y: 56; width: parent.width - 54
-                                spacing: 8
-                                opacity: ed.activa("niveles") ? 1 : 0.45
-                                Desplegable {
-                                    opciones: [["columnas", "Columnas"], ["barras", "Barras"], ["anillos", "Anillos"], ["diales", "Diales finos"], ["puntos", "Puntos"]]
-                                    elegida: Estilo.barra.nivelesDiseno
-                                    onElegir: c => Estilo.ponerBarra("nivelesDiseno", c)
-                                }
-                                Texto {
-                                    width: parent.width; wrapMode: Text.Wrap; color: Estilo.texto2; font.pixelSize: 13
-                                    text: ({ columnas: "Tres vasos de agua con menisco que se llenan desde abajo.",
-                                             barras: "Deslizadores anchos, como el centro de control. Clic en el icono silencia.",
-                                             anillos: "Se giran con la rueda del ratón o arrastrando alrededor. Clic en el centro silencia.",
-                                             diales: "Tres líneas finas con perilla. Lo más compacto.",
-                                             puntos: "Veinte segmentos de 5 %, al estilo Nothing." })[Estilo.barra.nivelesDiseno] || ""
-                                }
-                            }
-                            // Solo Reproduciendo: el diseno.
-                            Column {
-                                id: musicaOpc
-                                visible: filaSec.modelData === "musica"
-                                x: 40; y: 56; width: parent.width - 54
-                                spacing: 8
-                                opacity: ed.activa("musica") ? 1 : 0.45
-                                Desplegable {
-                                    opciones: [["compacto", "Compacto"], ["grande", "Carátula grande"], ["tenido", "Teñido"], ["vinilo", "Vinilo en su funda"],
-                                               ["tocadiscos", "Tocadiscos"], ["disco", "Disco grande"], ["mini", "Mini"]]
-                                    elegida: Estilo.barra.musicaDiseno
-                                    onElegir: c => Estilo.ponerBarra("musicaDiseno", c)
-                                }
-                                Texto {
-                                    width: parent.width; wrapMode: Text.Wrap; color: Estilo.texto2; font.pixelSize: 13
-                                    text: ({ compacto: "Carátula pequeña con los controles al lado y el avance debajo.",
-                                             grande: "La portada a todo lo ancho, con el título encima.",
-                                             tenido: "La tarjeta toma el color de la carátula.",
-                                             vinilo: "La carátula es la funda y el disco sale girando por detrás mientras suena.",
-                                             tocadiscos: "Disco con brazo: la aguja avanza hacia el centro con la canción y se levanta en pausa.",
-                                             disco: "Un disco grande que asoma por el borde derecho, girando.",
-                                             mini: "Una sola línea: ocupa la mitad." })[Estilo.barra.musicaDiseno] || ""
-                                }
+                        }
+                        Rectangle {
+                            x: 40; anchors.verticalCenter: parent.verticalCenter
+                            width: 30; height: 30; radius: 8; color: Estilo.hover
+                            opacity: filaSec.encendida ? 1 : 0.5
+                            Simbolo { anchors.centerIn: parent; text: ed.iconos[filaSec.modelData] || ""; font.pixelSize: 16 }
+                        }
+                        Texto {
+                            x: 80; anchors.verticalCenter: parent.verticalCenter
+                            width: despSec.x - x - 10; elide: Text.ElideRight
+                            text: ed.nombres[filaSec.modelData] || ""; font.pixelSize: 15
+                            opacity: filaSec.encendida ? 1 : 0.5
+                        }
+                        Desplegable {
+                            id: despSec
+                            chico: true
+                            anchors { right: llaveSec.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            opciones: colSec.disenos[filaSec.modelData] || []
+                            elegida: colSec.diseno(filaSec.modelData)
+                            opacity: filaSec.encendida ? 1 : 0.5
+                            onElegir: c => { colSec.ultima = filaSec.modelData; colSec.ponerDiseno(filaSec.modelData, c); }
+                        }
+                        Llave {
+                            id: llaveSec
+                            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                            encendido: filaSec.encendida
+                            onCambiar: v => {
+                                colSec.ultima = filaSec.modelData;
+                                Estilo.ponerBarra("secciones", ed.orden.map(id => ({ id: id, ver: id === filaSec.modelData ? v : ed.activa(id) })));
                             }
                         }
                     }
                 }
+            }
+            // Que hace el diseno elegido de la ultima seccion tocada. Alto fijo: la lista no salta al cambiar.
+            Column {
+                width: parent.width; height: 58; spacing: 2
+                Texto { width: parent.width; elide: Text.ElideRight; font.pixelSize: 13; text: (ed.nombres[colSec.ultima] || "") + (colSec.opUltima ? " · " + colSec.opUltima[1] : "") }
+                Texto { width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; color: Estilo.texto2; font.pixelSize: 13; text: colSec.opUltima ? colSec.opUltima[2] : "" }
             }
         }
     }

@@ -15,6 +15,8 @@ Item {
     readonly property real m: Material.margen
     readonly property var r: Datos.reproductor
     readonly property bool suena: !!r && r.isPlaying
+    property bool muestra: false        // galeria del modo edicion: caratula de muestra (la nota gris)
+    readonly property string arte: !muestra && r ? r.trackArtUrl || "" : ""
     readonly property string titulo: r ? r.trackTitle || "Sin título" : "Nada sonando"
     readonly property string artista: r ? r.trackArtist || r.identity || "" : "Abre un reproductor"
     readonly property real largo: r && r.lengthSupported ? r.length : 0
@@ -84,11 +86,19 @@ mat: mu.mat
         id: ca
         property real lado: 100
         width: lado; height: lado
-        Rectangle { anchors.fill: parent; radius: width / 2; color: mu.mat.r.surfaceContainerHigh; visible: !mu.r || !mu.r.trackArtUrl }
+        Rectangle {
+            anchors.fill: parent; radius: width / 2; color: mu.mat.r.surfaceContainerHigh; visible: !mu.arte
+            Text {
+                anchors.centerIn: parent
+                text: "music_note"; color: mu.mat.r.onSurfaceVariant
+                font { family: "Material Symbols Rounded"; pixelSize: parent.width * 0.4 }
+                renderType: Text.NativeRendering
+            }
+        }
         Image {
             id: img
             anchors.fill: parent; visible: false
-            source: mu.r ? mu.r.trackArtUrl || "" : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(420, 420)
+            source: mu.arte; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(420, 420)
         }
         Forma { id: mascara; anchors.fill: parent; forma: "galleta12"; color: "white"; visible: false; layer.enabled: true }
         MultiEffect {

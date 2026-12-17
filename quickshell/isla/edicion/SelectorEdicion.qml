@@ -38,10 +38,11 @@ Rectangle {
         }
     }
 
-    // ---- Estilo de los widgets (solo en la pestaña Widgets): Menisco · iOS · Material y, segun el
-    // elegido, su sub-opcion. Segmentos: el elegido relleno (es un segmento, no lleva borde de acento).
-    // Estilo del widget elegido; sin ninguno, el de todos.
-    readonly property string estiloActual: ed.widgetElegido ? ed.estiloDe(ed.widgetElegido) : (ed.widgetsEstilo.estilo || "menisco")
+    // ---- Estilo de la galeria (solo en la pestaña Widgets): Menisco · iOS · Material y, segun el
+    // elegido, su sub-opcion. Solo decide como llegan los widgets nuevos; los puestos no cambian.
+    // Segmentos: el elegido relleno (es un segmento, no lleva borde de acento).
+    readonly property var est: ed.estiloCatalogo
+    readonly property string estiloActual: est.estilo
     Row {
         visible: sel.pestana === "widgets"
         anchors { right: cajaBusca.left; rightMargin: 12 }
@@ -49,25 +50,25 @@ Rectangle {
         Segmentos {
             opciones: [["menisco", "Menisco"], ["ios", "iOS"], ["material", "Material"]]
             elegida: sel.estiloActual
-            onElegir: c => sel.ed.elegirEstilo({ estilo: c })
+            onElegir: c => sel.ed.elegirEstiloCatalogo({ estilo: c })
         }
         Segmentos {
             visible: sel.estiloActual === "ios"
             opciones: [["vidrio", "Vidrio"], ["solido", "Sólido"]]
-            elegida: (sel.ed.widgetElegido && sel.ed.widgetElegido.iosMaterial) || sel.ed.widgetsEstilo.iosMaterial || "vidrio"
-            onElegir: c => sel.ed.elegirEstilo({ iosMaterial: c })
+            elegida: sel.est.iosMaterial
+            onElegir: c => sel.ed.elegirEstiloCatalogo({ iosMaterial: c })
         }
         Segmentos {
             visible: sel.estiloActual === "ios"
             opciones: [["oscuro", "Oscuro"], ["claro", "Claro"]]
-            elegida: (sel.ed.widgetElegido && sel.ed.widgetElegido.iosAspecto) || sel.ed.widgetsEstilo.iosAspecto || "oscuro"
-            onElegir: c => sel.ed.elegirEstilo({ iosAspecto: c })
+            elegida: sel.est.iosAspecto
+            onElegir: c => sel.ed.elegirEstiloCatalogo({ iosAspecto: c })
         }
         Segmentos {
             visible: sel.estiloActual === "material"
             opciones: [["fondo", "Del fondo"], ["azul", "Azul"], ["rosa", "Rosa"]]
-            elegida: (sel.ed.widgetElegido && sel.ed.widgetElegido.materialSemilla) || sel.ed.widgetsEstilo.materialSemilla || "fondo"
-            onElegir: c => sel.ed.elegirEstilo({ materialSemilla: c })
+            elegida: sel.est.materialSemilla
+            onElegir: c => sel.ed.elegirEstiloCatalogo({ materialSemilla: c })
         }
     }
 
@@ -93,59 +94,133 @@ Rectangle {
     }
     Connections { target: sel.ed; function onAbiertaChanged() { busca.text = ""; } }
 
-    // ---- Widgets: llega en la segunda parte ----
-    // ---- Widgets: el catalogo, con vista previa real de cada uno. Tocar = al primer hueco libre;
-    // arrastrar a la pantalla pequeña = ahi.
-    Row {
-        id: catalogo
+    // ---- Widgets: mosaico de dos filas con cada widget en todos sus tamaños, mezclados al azar
+    // (orden nuevo cada vez que se abre). Vista previa real en el estilo de la galeria. Tocar = al
+    // primer hueco libre; arrastrar a la pantalla pequeña = ahi. La rueda lo desliza a los lados.
+    readonly property var nombresTam: ({ P: "Pequeño", M: "Mediano", G: "Grande", A: "Alto", T: "Tira" })
+    // Celdas que ocupa cada tamaño (ancho x alto) en la rejilla de dos filas.
+    readonly property var celdas: ({ P: [1, 1], M: [2, 1], G: [2, 2], A: [1, 2], T: [2, 1] })
+    property var azar: ({})
+    Connections { target: sel.ed; function onAbiertaChanged() { if (sel.ed.abierta) { sel.azar = ({}); mosaico.contentX = 0; } } }
+    function suerte(k) { if (!(k in azar)) azar[k] = Math.random(); return azar[k]; }
+    Flickable {
+        id: mosaico
         visible: sel.pestana === "widgets"
-        x: 18; y: 62
-        spacing: 12
+        // Margen por dentro: la pieza que crece al pasar el cursor no se recorta.
+        readonly property real pad: 8
+        x: 18 - pad; y: 62 - pad; width: sel.width - 36 + pad * 2; height: sel.height - 62 - 30 + pad * 2
+        flickableDirection: Flickable.HorizontalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        contentWidth: Math.max(width, colocadas.cols * (u + hueco) - hueco + pad * 2)
+        clip: true
+        readonly property real hueco: 10
+        readonly property real u: (height - pad * 2 - hueco) / 2
         readonly property var tipos: Catalogo.tipos.filter(t => {
             const q = busca.text.trim().toLowerCase();
             return !q || t.nombre.toLowerCase().includes(q) || t.claves.includes(q);
         })
-        readonly property real ancho: (sel.width - 36 - 8 * 12) / 9
+        // Cada hueco libre (de izquierda a derecha, arriba antes que abajo) se llena con la primera
+        // pieza de la lista barajada que quepa; si ninguna cabe, se queda vacio.
+        readonly property var colocadas: {
+            if (!sel.ed.abierta) return { cols: 0, piezas: [] };
+            const lista = [];
+            // Sin la tira (T): tan delgada, desentona junto a las demas. Se llega a ella con el asa.
+            for (const t of tipos) for (const tam of Catalogo.tamanosDe(t.tipo, sel.estiloActual)) if (tam !== "T")
+                lista.push({ tipo: t.tipo, nombre: t.nombre, tamano: tam, orden: sel.suerte(t.tipo + tam) });
+            lista.sort((a, b) => a.orden - b.orden);
+            const ocupado = [[], []], piezas = [];
+            const libre = (c, f, w, h) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) if (f + j > 1 || ocupado[f + j][c + i]) return false; return true; };
+            let c = 0, cols = 0;
+            while (lista.length) {
+                for (let f = 0; f < 2 && lista.length; f++) {
+                    if (ocupado[f][c]) continue;
+                    const i = lista.findIndex(p => libre(c, f, sel.celdas[p.tamano][0], sel.celdas[p.tamano][1]));
+                    if (i < 0) { ocupado[f][c] = true; continue; }
+                    const p = lista.splice(i, 1)[0], [w, h] = sel.celdas[p.tamano];
+                    for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) ocupado[f + b][c + a] = true;
+                    piezas.push(Object.assign(p, { c: c, f: f, w: w, h: h }));
+                    cols = Math.max(cols, c + w);
+                }
+                c++;
+            }
+            return { cols: cols, piezas: piezas };
+        }
         Repeater {
-            model: sel.ed.abierta ? catalogo.tipos : []
-            delegate: Rectangle {
+            model: mosaico.colocadas.piezas
+            // Sin tarjeta: el widget solo, del tamaño del hueco; al pasar el cursor crece un poco.
+            delegate: Item {
                 id: tarjetaW
                 required property var modelData
-                width: catalogo.ancho; height: sel.height - catalogo.y - 16
-                radius: 16
-                color: zW.containsMouse ? Estilo.realce : Estilo.tarjeta
-                border.width: 1; border.color: Estilo.borde
-                Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
-                Rectangle {
-                    id: caja
-                    x: 10; y: 10; width: parent.width - 20; height: parent.height - 62
-                    radius: 12; color: Estilo.hundido; clip: true
-                    Pieza {
-                        id: previa
-                        anchors.centerIn: parent
-                        tipo: tarjetaW.modelData.tipo
-                        tamano: Catalogo.tamanoInicial(tarjetaW.modelData.tipo)
-                        scale: Math.min((caja.width - 12) / width, (caja.height - 12) / height)
-                    }
+                readonly property bool sinFoto: modelData.tipo === "fotos"
+                x: mosaico.pad + modelData.c * (mosaico.u + mosaico.hueco); y: mosaico.pad + modelData.f * (mosaico.u + mosaico.hueco)
+                width: modelData.w * mosaico.u + (modelData.w - 1) * mosaico.hueco
+                height: modelData.h * mosaico.u + (modelData.h - 1) * mosaico.hueco
+                scale: zW.pressed ? 0.97 : zW.containsMouse ? 1.04 : 1
+                Behavior on scale { NumberAnimation { duration: Estilo.t(200); easing.type: Easing.OutCubic } }
+                Pieza {
+                    id: previa
+                    visible: !tarjetaW.sinFoto
+                    anchors.centerIn: parent
+                    tipo: tarjetaW.modelData.tipo
+                    tamano: tarjetaW.modelData.tamano
+                    opciones: sel.est
+                    muestra: true
+                    scale: Math.min(tarjetaW.width / width, tarjetaW.height / height)
                 }
-                Column {
-                    x: 12; anchors { bottom: parent.bottom; bottomMargin: 12 }
-                    spacing: 2
-                    Texto { text: tarjetaW.modelData.nombre; font.pixelSize: 13; font.weight: Font.Medium }
-                    Text { text: Catalogo.tamanosDe(tarjetaW.modelData.tipo, sel.estiloActual).join(" · "); color: Estilo.texto3; font { family: Estilo.fuenteMono; pixelSize: 11 } }
+                // Fotos: sin fotos de verdad, solo su icono en gris (Musica pone la nota en su caratula).
+                Rectangle {
+                    visible: tarjetaW.sinFoto
+                    anchors.centerIn: parent
+                    width: previa.width * previa.scale; height: previa.height * previa.scale
+                    radius: Math.min(width, height) * 0.16
+                    color: Qt.alpha(Estilo.texto, 0.07)
+                    Simbolo {
+                        anchors.centerIn: parent
+                        text: "photo"
+                        color: Estilo.texto3
+                        font.pixelSize: Math.round(Math.min(parent.width, parent.height) * 0.32)
+                    }
                 }
                 Arrastre {
                     id: zW
+                    deslizable: mosaico
                     grupo: "widget"
-                    entrada: ({ tipo: tarjetaW.modelData.tipo })
+                    entrada: ({ tipo: tarjetaW.modelData.tipo, tamano: tarjetaW.modelData.tamano })
                     icono: ""
-                    onTocar: sel.ed.anadirWidget(tarjetaW.modelData.tipo)
+                    nombre: tarjetaW.modelData.nombre + " · " + sel.nombresTam[tarjetaW.modelData.tamano]
+                    onTocar: sel.ed.anadirWidget(tarjetaW.modelData.tipo, tarjetaW.modelData.tamano)
                 }
             }
         }
     }
+    // Linea para deslizar la galeria a los lados: se arrastra o se toca donde se quiera ir.
+    Item {
+        visible: sel.pestana === "widgets" && mosaico.contentWidth > mosaico.width
+        x: 18; y: mosaico.y + mosaico.height; width: sel.width - 36; height: 14
+        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 2; radius: 1; color: Estilo.linea }
+        Rectangle {
+            readonly property real k: parent.width / mosaico.contentWidth     // px de la linea por px de galeria
+            anchors.verticalCenter: parent.verticalCenter
+            width: mosaico.width * k; height: zLinea.pressed || zLinea.containsMouse ? 6 : 4; radius: height / 2
+            x: mosaico.contentX * k
+            color: zLinea.pressed ? Estilo.texto : Estilo.texto2
+            Behavior on height { NumberAnimation { duration: Estilo.t(140) } }
+        }
+        MouseArea {
+            id: zLinea
+            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            preventStealing: true
+            function ir(mx) {
+                const k = width / mosaico.contentWidth;
+                mosaico.contentX = Math.max(0, Math.min(mosaico.contentWidth - mosaico.width, (mx - mosaico.width * k / 2) / k));
+            }
+            onPressed: m => ir(m.x)
+            onPositionChanged: m => { if (pressed) ir(m.x); }
+            onWheel: w => sel.deslizar(mosaico, w.angleDelta.y)
+        }
+    }
     Texto {
-        visible: sel.pestana === "widgets" && catalogo.tipos.length === 0
+        visible: sel.pestana === "widgets" && mosaico.tipos.length === 0
         anchors.centerIn: parent; text: "Ningún widget se llama así"; color: Estilo.texto3
     }
 
@@ -159,7 +234,10 @@ Rectangle {
     }
     readonly property real anchoApps: Math.round((width - 36 - 14) * 0.64)
     // Rueda: la mueven tanto el hueco entre iconos (el propio Flickable) como los iconos (Arrastre).
-    function deslizar(f, d) { f.contentY = Math.max(0, Math.min(Math.max(0, f.contentHeight - f.height), f.contentY - d)); }
+    function deslizar(f, d) {
+        if (f.flickableDirection === Flickable.HorizontalFlick) f.contentX = Math.max(0, Math.min(Math.max(0, f.contentWidth - f.width), f.contentX - d));
+        else f.contentY = Math.max(0, Math.min(Math.max(0, f.contentHeight - f.height), f.contentY - d));
+    }
     Rectangle {
         id: cajaApps
         visible: sel.pestana === "dock"

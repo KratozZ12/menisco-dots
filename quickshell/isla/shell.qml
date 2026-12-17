@@ -333,6 +333,11 @@ ShellRoot {
     }
 
     Ajustes { id: ajustes; raiz: raiz }
+    // Widget Enfoque: mientras corre, No molestar y modo cafe; al terminar (o pararlo), los apaga.
+    Connections {
+        target: Datos
+        function onEnfoqueActivoChanged() { Estilo.ponerNoMolestar(Datos.enfoqueActivo); ajustes.cafe = Datos.enfoqueActivo; }
+    }
 
     // Super+Shift+/ abre y cierra la tabla de atajos.
     IpcHandler {
@@ -398,6 +403,24 @@ ShellRoot {
     }
     // Pantalla de bloqueo propia (Bloqueo.qml). "ensayo" la muestra sin bloquear, para probarla.
     Bloqueo { id: bloqueo }
+    // Bloqueo automatico tras Ajustes > Pantallas > "Bloquear solo" sin tocar raton ni teclado; ya
+    // bloqueado, las pantallas se apagan tras "Apagar pantallas" (vuelven con cualquier tecla). El modo
+    // cafe frena los dos, y tambien una app que pida no apagar la pantalla (un video a pantalla completa).
+    IdleMonitor {
+        readonly property int minutos: Estilo.valor("bloqueoMinutos")
+        enabled: !ajustes.cafe && minutos > 0
+        timeout: Math.max(1, minutos) * 60
+        respectInhibitors: true
+        onIsIdleChanged: if (isIdle) raiz.bloquear()
+    }
+    IdleMonitor {
+        // Se crea al bloquear, asi que cuenta desde ese momento.
+        readonly property int minutos: Estilo.valor("apagarMinutos")
+        enabled: !ajustes.cafe && minutos > 0 && bloqueo.bloqueado
+        timeout: Math.max(1, minutos) * 60
+        respectInhibitors: true
+        onIsIdleChanged: if (isIdle) Quickshell.execDetached(["niri", "msg", "action", "power-off-monitors"])
+    }
     function abrirCaptura() { lanzadorAbierto = false; barraAbierta = false; captura.abrir("zona"); }
     function bloquear() { lanzadorAbierto = false; barraAbierta = false; bloqueo.bloquear(); }
     IpcHandler {

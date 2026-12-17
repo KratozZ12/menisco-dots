@@ -41,6 +41,7 @@ Singleton {
         islaVista: "musica", islaVistaUltima: "musica", islaLetraVisible: false, islaWidgetsEstilo: "ios",   // modo grande: vista al abrir (musica | widgets | ultima), letra a la vista, estilo de los widgets
         avisoMusica: true, avisoBt: true, avisoCaptura: true, avisoTemp: true,
         avisoGrados: 80, avisoDuracion: "normal",                          // corta | normal | larga
+        bloqueoMinutos: 5, apagarMinutos: 2,    // bloqueo por inactividad y pantallas apagadas despues (0 = nunca)
         avisoBateria: true, avisoSalida: false, avisoFallos: true,
         // Notificaciones: No molestar automatico y aviso de "ahora suena"
         dndPantallaCompleta: true, dndGrabando: true,

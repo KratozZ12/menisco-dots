@@ -1999,7 +1999,7 @@ PanelWindow {
                         }
                     }
                 }
-                TextoVivo { limite: parent.width; text: pm.r ? (pm.r.trackTitle || pm.r.identity) : ""; font.weight: Font.DemiBold; font.pixelSize: 17; }
+                TextoVivo { limite: parent.width; text: pm.r ? (pm.r.trackTitle || pm.r.identity) : ""; font.pixelSize: 17; font.weight: Font.DemiBold; }
                 Texto { width: parent.width; topPadding: 2; text: pm.r ? [pm.r.trackArtist, pm.r.identity].filter(s => s).join(" · ") : ""; color: "#b3ffffff"; font.pixelSize: 12; elide: Text.ElideRight }
             }
             // Barra, tiempos y controles pegados al borde de abajo de la caratula

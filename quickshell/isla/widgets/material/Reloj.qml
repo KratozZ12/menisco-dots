@@ -51,7 +51,14 @@ mat: r.mat
         visible: r.tamano === "M"
         anchors.fill: parent
         forma: "pildora"; fondo: r.c.primaryContainer
-        Cifra { x: 40; anchors.verticalCenter: parent.verticalCenter; text: Datos.hora(r.f); color: r.c.onPrimaryContainer; font.pixelSize: 100 }
+        // Hasta la flor de la fecha (24 + 134 a la derecha, 14 de aire): con 4 cifras (10:00-12:59 o
+        // 24 h) la hora se achica para no meterse debajo.
+        Cifra {
+            x: 40; anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - 40 - 24 - 134 - 14
+            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 60
+            text: Datos.hora(r.f); color: r.c.onPrimaryContainer; font.pixelSize: 100
+        }
         Forma {
             anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
             width: 134; height: 134

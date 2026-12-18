@@ -2,6 +2,74 @@
   "_nota": "Fuente única de las actualizaciones de Menisco. La primera entrada es la versión actual. La usan Ajustes › Menisco y la ventana de Novedades. demo: dock | temas | temas-historicos | gota | isla | juego. demoReserva: texto que se muestra mientras esa demo no exista.",
   "versiones": [
     {
+      "id": "0.8",
+      "nombre": "Monsoon",
+      "fecha": "2026-12-17",
+      "frase": "Llega la temporada de lluvias: widgets, formas y colores caen por todo el escritorio.",
+      "commits": [
+        "1c4ce1a",
+        "834e9ae"
+      ],
+      "tag": "v0.8-monsoon",
+      "puntos": [
+        {
+          "icono": "widgets",
+          "titulo": "Widgets de escritorio",
+          "texto": "Tres estilos (Menisco, iOS y Material You), uno por widget, y veintidós widgets: reloj, clima, calendario, música, rendimiento, notas, almacenamiento, temporizador, fotos y trece nuevos (amanecer, luna, UV, viento, lluvia y más)."
+        },
+        {
+          "icono": "edicion",
+          "titulo": "Modo edición",
+          "texto": "Acomoda widgets y dock a tu gusto, con carpetas, catálogo con vista previa y deshacer."
+        },
+        {
+          "icono": "isla",
+          "titulo": "Isla grande",
+          "texto": "Rediseño ancho con Música y Widgets, y letra estilo Apple Music."
+        },
+        {
+          "icono": "color",
+          "titulo": "Veinticuatro temas",
+          "texto": "Llegan doce nuevos (Óleo, Catppuccin, Everforest, Gruvbox, Nord, Tokyo Night, Dracula, Rosé Pine, Kanagawa, One Dark, Solarized y Vino) y el tema negro de siempre pasa a llamarse Manantial."
+        },
+        {
+          "icono": "barra",
+          "titulo": "Barra lateral",
+          "texto": "Niveles, energía y reproductor con diseños a elegir; subpáginas de Bluetooth, Red y Sonido; once botones rápidos nuevos y portapapeles."
+        },
+        {
+          "icono": "buscar",
+          "titulo": "Lanzador a tu medida",
+          "texto": "Inicio con contenido, vista previa o panel con el mejor resultado, y filtros por tipo."
+        },
+        {
+          "icono": "dock",
+          "titulo": "Íconos del dock",
+          "texto": "Brillo de vidrio en tiempo real y una sección Íconos con forma y estilo (normal, oscuro, transparente o tintado)."
+        },
+        {
+          "icono": "candado",
+          "titulo": "Bloqueo con letra",
+          "texto": "Letra estilo Apple Music, isla con candado, bloqueo automático y botón de energía."
+        },
+        {
+          "icono": "logo",
+          "titulo": "Página Menisco",
+          "texto": "En Ajustes, con una animación por versión."
+        }
+      ],
+      "foto": "assets/versiones/monsoon.jpg",
+      "fotoDescripcion": "bosque verde cubierto de niebla",
+      "anuncio": {
+        "antes": "Llueven",
+        "titulo": "Widgets",
+        "texto": "Veintidós widgets en tres estilos: Menisco, iOS y Material You. Acomódalos donde quieras en el modo edición.",
+        "demo": "widgets-escritorio",
+        "demoArchivo": "08-monsoon-widgets",
+        "demoDescripcion": "Widgets de los tres estilos caen sobre el fondo de Menisco, chocan entre sí y se apilan."
+      }
+    },
+    {
       "id": "0.7",
       "nombre": "Glacier",
       "fecha": "2026-11-20",

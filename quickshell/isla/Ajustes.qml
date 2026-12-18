@@ -1477,11 +1477,11 @@ PanelWindow {
                 readonly property var reservas: ({
                     "0.1": ["#0c1712", "#24402f"], "0.2": ["#111116", "#3a3a48"], "0.3": ["#170f1c", "#4a2c4f"],
                     "0.4": ["#07121a", "#1d4a5c"], "0.5": ["#0a1719", "#2a5a55"], "0.6": ["#0d1520", "#3c5568"],
-                    "0.7": ["#0b1622", "#3c6585"]
+                    "0.7": ["#0b1622", "#3c6585"], "0.8": ["#0b1510", "#2f5a3c"]
                 })
                 // Opacidad del degradado oscuro sobre la parte izquierda de la foto: las fotos claras
                 // necesitan mas para que el texto blanco pase AA.
-                readonly property var sombras: ({ "0.7": 0.86, "0.6": 0.82, "0.3": 0.82, "0.5": 0.82 })
+                readonly property var sombras: ({ "0.8": 0.86, "0.7": 0.86, "0.6": 0.82, "0.3": 0.82, "0.5": 0.82 })
                 FileView {
                     path: Qt.resolvedUrl("versiones.json")
                     watchChanges: true; onFileChanged: reload()

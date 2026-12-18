@@ -39,7 +39,8 @@ PanelWindow {
         ajustes: "tune", color: "palette", contraste: "contrast", inicio: "home", botones: "grid_view",
         isla: "pill", musica: "music_note", novedades: "new_releases", candado: "lock",
         escritorios: "view_carousel", juego: "sports_esports", captura: "screenshot_region", buscar: "search",
-        gota: "water_drop", aviso: "warning", logo: "deployed_code", rendimiento: "speed"
+        gota: "water_drop", aviso: "warning", logo: "deployed_code", rendimiento: "speed",
+        widgets: "widgets", edicion: "edit_square", barra: "view_sidebar"
     })
     function fechaCorta(iso) {
         const m = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];

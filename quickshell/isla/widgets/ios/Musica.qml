@@ -308,7 +308,7 @@ ios: mu.ios
         height: alto
         radius: height / 2
         color: mu.letra ? (mu.paleta ? mu.paleta.tinte : Qt.rgba(1, 1, 1, 0.35)) : Qt.rgba(1, 1, 1, 0.30)
-        Behavior on color { ColorAnimation { duration: 280 } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: 280 } }
         Row {
             id: filaP
             anchors.centerIn: parent

@@ -3,8 +3,10 @@
 import QtQuick
 import QtQuick.Shapes
 import QtQuick.Effects
+import QtQuick.Layouts
 import Qt.labs.folderlistmodel
 import Quickshell
+import qs
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Bluetooth
@@ -12,6 +14,7 @@ import Quickshell.Services.Mpris
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import Qt5Compat.GraphicalEffects as GE   // solo OpacityMask (su RadialGradient taparía el de QtQuick.Shapes)
+import "iconicos.js" as Iconicos
 
 // Ventana de ajustes de los dots. Capa flotante centrada (niri no la acomoda).
 // Se abre y cierra con Super+. (IPC "ajustes toggle"); Escape la cierra.
@@ -249,10 +252,85 @@ PanelWindow {
     function ponerVidrio(clave, v) {
         const d = Object.assign({}, vidrioV);
         d[clave] = v;
+        // Tocar a mano un valor del efecto hace suyos los valores: ya no hay nada que restaurar.
+        if (["refraccion", "aberracion", "desenfoque", "brillo"].includes(clave)) delete d.antes;
         Estilo.poner("vidrio", d);
         Estilo.niri(["vidrio", JSON.stringify(d)]);
     }
     function alternarVidrio(v) { ponerVidrio("encendido", v) }
+    // ---- Cursor (estela de Lniri) ----
+    readonly property var estelaV: Object.assign({}, Estilo.porDefecto.estela, Estilo.valor("estela") || {})
+    readonly property bool estelaActiva: estelaV.encendida !== false
+    function ponerEstela(clave, v) {
+        const d = Object.assign({}, estelaV);
+        d[clave] = v;
+        // Mover un deslizador de la forma descarta el preset y su "antes" (como en Liquid glass).
+        if (["opacity", "lengthMs", "minSpeed"].includes(clave)) { delete d.antes; delete d.preset; }
+        Estilo.poner("estela", d);
+        Estilo.niri(["estela", JSON.stringify(d)]);
+    }
+    // Presets de la estela: opacidad, duracion y velocidad minima de una vez.
+    // o = opacidad %, l = duracion ms, s = velocidad minima cm/s.
+    readonly property var presetsEstela: [
+        { id: "mio", nombre: "Mío", o: 50, l: 25, s: 30 },
+        { id: "suave", nombre: "Rocío", o: 35, l: 18, s: 40 },
+        { id: "normal", nombre: "Cauce", o: 50, l: 25, s: 30 },
+        { id: "intensa", nombre: "Oleaje", o: 80, l: 60, s: 15 },
+        { id: "larga", nombre: "Marea", o: 65, l: 110, s: 10 }
+    ]
+    // Igual que en Liquid glass, pero guardando siempre el "antes": elegir un preset desde valores
+    // propios guarda esos valores; volver a elegir el mismo preset lo quita y los devuelve; pasar
+    // de un preset a otro conserva el "antes" original. El preset activo va en "preset" para que
+    // coincidir en numeros con uno (los de fabrica, por ejemplo) no lo marque sin elegirlo.
+    function ponerPresetEstela(p) {
+        const v = estelaV;
+        let d;
+        if (esPresetEstela(p)) {
+            if (!v.antes) return;
+            d = Object.assign({}, v, v.antes);
+            delete d.antes;
+            delete d.preset;
+        } else {
+            d = Object.assign({}, v, { opacity: p.o, lengthMs: p.l, minSpeed: p.s, preset: p.id });
+            if (!v.preset)
+                d.antes = { opacity: v.opacity, lengthMs: v.lengthMs, minSpeed: v.minSpeed };
+        }
+        Estilo.poner("estela", d);
+        Estilo.niri(["estela", JSON.stringify(d)]);
+    }
+    function esPresetEstela(p) { return estelaV.preset === p.id }
+    // Presets: refraccion, aberracion, desenfoque y brillo de una vez, y el modelo del dock.
+    // m: "menisco" (vidrio-dock2.frag) o "ios" (el shader de la referencia iOS).
+    readonly property var presetsVidrio: [
+        { id: "ios", nombre: "iOS", m: "ios", r: 60, a: 30, d: 25, b: 50 },
+        { id: "cristal", nombre: "Cristal", m: "menisco", r: 55, a: 15, d: 15, b: 38 },
+        { id: "aire", nombre: "Aire", m: "menisco", r: 40, a: 0, d: 5, b: 30 },
+        { id: "bruma", nombre: "Bruma", m: "menisco", r: 30, a: 0, d: 30, b: 20 },
+        { id: "lente", nombre: "Lente", m: "menisco", r: 100, a: 30, d: 10, b: 50 },
+        { id: "prisma", nombre: "Prisma", m: "menisco", r: 70, a: 80, d: 20, b: 45 }
+    ]
+    // Elegir un preset guarda lo que el usuario tenia ("antes") si eran valores suyos; volver a
+    // elegir el mismo lo quita y devuelve esos valores. Pasar de un preset a otro conserva el "antes".
+    function ponerPreset(p) {
+        const v = vidrioV;
+        let d;
+        if (esPreset(p)) {
+            if (!v.antes) return;
+            d = Object.assign({}, v, v.antes);
+            delete d.antes;
+        } else {
+            d = Object.assign({}, v, { refraccion: p.r, aberracion: p.a, desenfoque: p.d, brillo: p.b, modelo: p.m });
+            if (!presetsVidrio.some(q => esPreset(q)))
+                d.antes = { refraccion: v.refraccion, aberracion: v.aberracion, desenfoque: v.desenfoque, brillo: v.brillo, modelo: v.modelo || "menisco" };
+        }
+        Estilo.poner("vidrio", d);
+        Estilo.niri(["vidrio", JSON.stringify(d)]);
+    }
+    function elegirPreset(id) { const p = presetsVidrio.find(q => q.id === id); if (p) ponerPreset(p); }
+    function esPreset(p) {
+        const v = vidrioV;
+        return v.refraccion === p.r && v.aberracion === p.a && v.desenfoque === p.d && v.brillo === p.b && (v.modelo || "menisco") === p.m;
+    }
 
     // ---- Atajos ----
     property var atajos: ({})
@@ -410,6 +488,8 @@ PanelWindow {
                 { id: "apariencia", texto: "Color y estilo", icono: "palette", tono: "#6f5a96", archivo: "color" },
                 { id: "vidrio", texto: "Liquid glass", icono: "water_drop", tono: "#3d6890", archivo: "glass" },
                 { id: "ventanas", texto: "Ventanas y marco", icono: "select_window", tono: "#525e76", archivo: "ventanas" },
+                { id: "cursor", texto: "Cursor", icono: "mouse", tono: "#55595f", archivo: "cursor",
+                  claves: "estela puntero rastro movimiento rapido ocultar velocidad opacidad duracion presets mio rocio rocío cauce oleaje marea" },
                 { cab: "Partes de Menisco" },
                 { id: "isla", texto: "Isla", icono: "pill", tono: "#3b3e45", archivo: "isla" },
                 { id: "esquinas", texto: "Barra superior", icono: "grid_view", tono: "#625890", archivo: "botones" },
@@ -553,7 +633,7 @@ PanelWindow {
                         radius: 10
                         color: !cab && !sep && !elegida && zona.containsMouse ? Qt.alpha(Estilo.realce, 0.6) : Estilo.nada
                         Rectangle { visible: fila.sep; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; x: 10; width: parent.width - 20; height: 1; color: Estilo.linea }
-                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
 
                         Text {   // titulo de grupo
                             visible: fila.cab
@@ -568,19 +648,29 @@ PanelWindow {
                             visible: !fila.cab && !fila.sep
                             anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 9 }
                             width: 24; height: 24
-                            // En Onix, la variante con los colores de sistema de iOS (assets/iconos-ajustes/ios)
-                            readonly property string base: Qt.resolvedUrl("assets/iconos-ajustes/" + (Estilo.coloresIos ? "ios/" : ""))
-                            Image {
-                                anchors.fill: parent
-                                source: fila.modelData.archivo ? cuadroIcono.base + "normal/" + fila.modelData.archivo + ".svg" : ""
-                                sourceSize: Qt.size(48, 48); smooth: true; mipmap: true
-                            }
-                            Image {
-                                anchors.fill: parent
-                                source: fila.modelData.archivo ? cuadroIcono.base + "activo/" + fila.modelData.archivo + ".svg" : ""
-                                sourceSize: Qt.size(48, 48); smooth: true; mipmap: true
-                                opacity: fila.elegida ? 1 : 0
-                                Behavior on opacity { NumberAnimation { duration: Estilo.t(180); easing.type: Easing.OutCubic } }
+                            // En Onix, encima, la variante con los colores de iOS (assets/iconos-ajustes/ios)
+                            Repeater {
+                                model: ["", "ios/"]
+                                delegate: Item {
+                                    id: variante
+                                    required property string modelData
+                                    readonly property string base: Qt.resolvedUrl("assets/iconos-ajustes/" + modelData)
+                                    anchors.fill: parent
+                                    opacity: modelData ? Estilo.mezclaIos : 1
+                                    visible: opacity > 0
+                                    Image {
+                                        anchors.fill: parent
+                                        source: variante.visible && fila.modelData.archivo ? variante.base + "normal/" + fila.modelData.archivo + ".svg" : ""
+                                        sourceSize: Qt.size(48, 48); smooth: true; mipmap: true
+                                    }
+                                    Image {
+                                        anchors.fill: parent
+                                        source: variante.visible && fila.modelData.archivo ? variante.base + "activo/" + fila.modelData.archivo + ".svg" : ""
+                                        sourceSize: Qt.size(48, 48); smooth: true; mipmap: true
+                                        opacity: fila.elegida ? 1 : 0
+                                        Behavior on opacity { NumberAnimation { duration: Estilo.t(180); easing.type: Easing.OutCubic } }
+                                    }
+                                }
                             }
                         }
                         Text {
@@ -723,42 +813,62 @@ PanelWindow {
                                 id: muestra
                                 required property string modelData
                                 readonly property var t: Estilo.temas[modelData]
+                                property color c_fondo: t.fondo
+                                Behavior on c_fondo { ColorAnimation { duration: Estilo.t(450); easing.type: Easing.InOutQuad } }
+                                property color c_tarjeta: t.tarjeta
+                                Behavior on c_tarjeta { ColorAnimation { duration: Estilo.t(450); easing.type: Easing.InOutQuad } }
+                                property color c_texto: t.texto
+                                Behavior on c_texto { ColorAnimation { duration: Estilo.t(450); easing.type: Easing.InOutQuad } }
+                                property color c_texto2: t.texto2
+                                Behavior on c_texto2 { ColorAnimation { duration: Estilo.t(450); easing.type: Easing.InOutQuad } }
+                                property color c_apagado: t.apagado
+                                Behavior on c_apagado { ColorAnimation { duration: Estilo.t(450); easing.type: Easing.InOutQuad } }
+                                property color c_activo: t.activo
+                                Behavior on c_activo { ColorAnimation { duration: Estilo.t(450); easing.type: Easing.InOutQuad } }
+                                property color c_enActivo: t.enActivo
+                                Behavior on c_enActivo { ColorAnimation { duration: Estilo.t(450); easing.type: Easing.InOutQuad } }
+                                property color c_acento: t.acento
+                                Behavior on c_acento { ColorAnimation { duration: Estilo.t(450); easing.type: Easing.InOutQuad } }
+                                property color c_acento2: t.acento2 || Qt.darker(t.acento, 1.6)
+                                Behavior on c_acento2 { ColorAnimation { duration: Estilo.t(450); easing.type: Easing.InOutQuad } }
+                                property color c_sobreAcento: t.sobreAcento
+                                Behavior on c_sobreAcento { ColorAnimation { duration: Estilo.t(450); easing.type: Easing.InOutQuad } }
                                 readonly property bool elegido: Estilo.valor("tema") === modelData
                                 // Ventanita: la tarjeta es el tema en miniatura (su fondo, una ventana con interruptor,
                                 // deslizador y boton), asi cada uno se distingue sin leer el nombre.
                                 width: rejillaTemas.ancho; height: 152; radius: 14
-                                color: muestra.t.fondo
+                                color: muestra.c_fondo
                                 border.width: elegido ? 2 : 1
-                                border.color: elegido ? muestra.t.texto : zonaTema.containsMouse ? Qt.alpha(muestra.t.texto, 0.35) : Qt.alpha(muestra.t.texto, 0.12)
-                                Behavior on border.color { ColorAnimation { duration: Estilo.t(140) } }
+                                border.color: elegido ? muestra.c_texto : zonaTema.containsMouse ? Qt.alpha(muestra.c_texto, 0.35) : Qt.alpha(muestra.c_texto, 0.12)
+                                Behavior on border.color { enabled: muestra.modelData !== "delfondo" || !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                                 Rectangle {
                                     id: ventanita
                                     x: 10; y: 10; width: parent.width - 20; height: 76; radius: 9
-                                    color: muestra.t.tarjeta
+                                    color: muestra.c_tarjeta
                                     scale: zonaTema.containsMouse && !muestra.elegido ? 1.03 : 1
                                     Behavior on scale { NumberAnimation { duration: Estilo.t(220); easing.type: Easing.OutCubic } }
                                     Column {
                                         x: 9; y: 9; width: parent.width - 18; spacing: 8
                                         Row {
                                             spacing: 4
-                                            Repeater { model: 3; Rectangle { width: 6; height: 6; radius: 3; color: muestra.t.apagado } }
+                                            Repeater { model: 3; Rectangle { width: 6; height: 6; radius: 3; color: muestra.c_apagado } }
                                         }
                                         Item {
                                             width: parent.width; height: 14
-                                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 36; height: 4; radius: 2; color: Qt.alpha(muestra.t.texto2, 0.45) }
+                                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 36; height: 4; radius: 2; color: Qt.alpha(muestra.c_texto2, 0.45) }
                                             Rectangle {
                                                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                                width: 26; height: 14; radius: 7; color: muestra.t.activo
-                                                Rectangle { x: parent.width - width - 2; y: 2; width: 10; height: 10; radius: 5; color: muestra.t.enActivo }
+                                                width: 26; height: 14; radius: 7; color: muestra.c_activo
+                                                Rectangle { x: parent.width - width - 2; y: 2; width: 10; height: 10; radius: 5; color: muestra.c_enActivo }
                                             }
                                         }
                                         Rectangle {
-                                            width: parent.width; height: 4; radius: 2; color: muestra.t.apagado
-                                            Rectangle { width: parent.width * 0.6; height: parent.height; radius: 2; color: muestra.t.acento }
+                                            width: parent.width; height: 4; radius: 2; color: muestra.c_apagado
+                                            Rectangle { width: parent.width * 0.6; height: parent.height; radius: 2; color: muestra.c_acento }
                                         }
                                         Rectangle {
-                                            width: textoBoton.implicitWidth + 14; height: 15; radius: 5; color: muestra.t.acento2
-                                            Text { id: textoBoton; anchors.centerIn: parent; text: "Aa"; color: Qt.color(muestra.t.acento2).hslLightness > 0.5 ? muestra.t.tarjeta : muestra.t.texto
+                                            width: textoBoton.implicitWidth + 14; height: 15; radius: 5; color: muestra.c_acento2
+                                            Text { id: textoBoton; anchors.centerIn: parent; text: "Aa"; color: Qt.color(muestra.c_acento2).hslLightness > 0.5 ? muestra.c_tarjeta : muestra.c_texto
                                                    font { family: Estilo.letra; pixelSize: 10; weight: Font.DemiBold } }
                                         }
                                     }
@@ -768,16 +878,16 @@ PanelWindow {
                                     visible: muestra.modelData === "delfondo"
                                     anchors { right: parent.right; top: parent.top; rightMargin: 16; topMargin: 15 }
                                     width: textoAuto.implicitWidth + 12; height: 16; radius: 5
-                                    color: muestra.t.acento
-                                    Text { id: textoAuto; anchors.centerIn: parent; text: "AUTO"; color: muestra.t.sobreAcento
+                                    color: muestra.c_acento
+                                    Text { id: textoAuto; anchors.centerIn: parent; text: "AUTO"; color: muestra.c_sobreAcento
                                            font { family: Estilo.letra; pixelSize: 9; weight: Font.DemiBold; letterSpacing: 0.8 } }
                                 }
                                 Column {
                                     x: 14; anchors { bottom: parent.bottom; bottomMargin: 13 }
                                     width: parent.width - 28; spacing: 2
-                                    Texto { text: muestra.t.nombre; color: muestra.t.texto; font { pixelSize: 15; weight: Font.DemiBold }
+                                    Texto { text: muestra.t.nombre; color: muestra.c_texto; font { pixelSize: 15; weight: Font.DemiBold }
                                             width: parent.width; elide: Text.ElideRight }
-                                    Texto { text: muestra.t.desc || ""; color: muestra.t.texto2; font.pixelSize: 12; width: parent.width; elide: Text.ElideRight }
+                                    Texto { text: muestra.t.desc || ""; color: muestra.c_texto2; font.pixelSize: 12; width: parent.width; elide: Text.ElideRight }
                                 }
                                 MouseArea { cursorShape: Qt.PointingHandCursor; id: zonaTema; anchors.fill: parent; hoverEnabled: true; onClicked: Estilo.poner("tema", muestra.modelData) }
                             }
@@ -788,6 +898,9 @@ PanelWindow {
                         linea: false; abierto: paginaApariencia.masTemas; cuantas: Estilo.ordenTemas.length - 6
                         onPulsado: paginaApariencia.masTemas = !paginaApariencia.masTemas
                     }
+
+                    // Solo con "Mi fondo": como se sacan los colores del fondo.
+                    ModoColor { width: parent.width; visible: Estilo.valor("tema") === "delfondo" }
 
                     // Iconos de las apps: vista previa con los del dock y tres ajustes (forma, brillo, estilo).
                     Item {
@@ -832,161 +945,182 @@ PanelWindow {
                             }
                         }
                     }
-                    Item { width: 1; height: 6 }
-                    TablaAjustes {
-                    FilaTabla {
-                        numero: 1; titulo: "Forma de los íconos"; que: "El marco que llevan los íconos de las apps"
-                        ControlSegmentos {
-                            grande: true
-                            opciones: ["Squircle", "Círculo", "Redondeado", "Original"]; claves: ["squircle", "circulo", "redondeado", "original"]
-                            elegida: Estilo.valor("iconoForma"); onElegir: c => Estilo.poner("iconoForma", c)
-                        }
-                    }
-                    FilaTabla {
-                        numero: 2; titulo: "Brillo del borde"
-                        que: Estilo.valor("iconoForma") === "original" ? "Solo con un marco: el original no lleva" : "El canto de luz que sigue al cursor"
-                        atenuada: Estilo.valor("iconoForma") === "original"
-                        ControlSegmentos {
-                            grande: true
-                            opciones: ["Apagado", "Sutil", "Normal", "Marcado"]; claves: ["apagado", "sutil", "normal", "marcado"]
-                            elegida: Estilo.valor("iconoBrillo"); onElegir: c => Estilo.poner("iconoBrillo", c)
-                        }
-                    }
-                    FilaTabla {
-                        numero: 3; titulo: "Estilo de los íconos"; height: 104
-                        que: Estilo.valor("iconoForma") === "original" ? "Solo con un marco: el original se ve tal cual" : "Cómo se pintan en el dock"
-                        atenuada: Estilo.valor("iconoForma") === "original"
-                        Row {
-                            spacing: 14
-                            Repeater {
-                                model: [["normal", "Normal"], ["oscuro", "Oscuro"], ["transparente", "Transparente"], ["tintado", "Tintado"]]
-                                Column {
-                                    id: opEstilo
-                                    required property var modelData
-                                    readonly property bool elegida: Estilo.valor("iconoEstilo") === modelData[0]
-                                    width: 76; spacing: 6
-                                    // La seleccion es un aro de 1.5 px del acento, no un relleno.
-                                    Rectangle {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 60; height: 60; radius: 18
-                                        color: "transparent"
-                                        border.width: opEstilo.elegida ? 1.5 : 0; border.color: Estilo.acento
-                                        scale: zEstilo.pressed ? 0.94 : 1
-                                        Behavior on scale { NumberAnimation { duration: Estilo.t(160); easing.type: Easing.OutCubic } }
-                                        IconoClima {
-                                            anchors.centerIn: parent; width: 54; height: 54
-                                            estilo: opEstilo.modelData[0]
-                                            forma: Estilo.valor("iconoForma") === "original" ? "squircle" : Estilo.valor("iconoForma")
+                    Item { width: 1; height: 12 }
+                    // Dos tarjetas: como se pintan (estilo y color) y como es el marco (forma, brillo y tono).
+                    Row {
+                        id: ajustesIconos
+                        width: parent.width; spacing: 12
+                        readonly property bool conMarco: Estilo.valor("iconoForma") !== "original"
+                        readonly property bool conTinte: conMarco && Estilo.valor("iconoEstilo") === "tintado"
+                        readonly property real alto: Math.max(ladoEstilo.alto, ladoForma.alto)
+                        TarjetaAjustes {
+                            id: ladoEstilo
+                            width: (parent.width - 12) / 2; height: ajustesIconos.alto
+                            BloqueAjuste {
+                                titulo: "Estilo de los íconos"; texto: "Estilo"; aplica: ajustesIconos.conMarco
+                                Row {
+                                    // de orilla a orilla de la tarjeta (el aro del primero toca el margen)
+                                    x: -8; spacing: (parent.width + 16 - 4 * 76) / 3
+                                    Repeater {
+                                        model: [["normal", "Normal"], ["oscuro", "Oscuro"], ["transparente", "Transparente"], ["tintado", "Tintado"]]
+                                        Column {
+                                            id: opEstilo
+                                            required property var modelData
+                                            readonly property bool elegida: Estilo.valor("iconoEstilo") === modelData[0]
+                                            width: 76; spacing: 6
+                                            // La seleccion es un aro de 1.5 px del acento, no un relleno.
+                                            Rectangle {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                width: 60; height: 60; radius: 18
+                                                color: "transparent"
+                                                border.width: opEstilo.elegida ? 1.5 : 0; border.color: Estilo.acento
+                                                scale: zEstilo.pressed ? 0.94 : 1
+                                                Behavior on scale { NumberAnimation { duration: Estilo.t(160); easing.type: Easing.OutCubic } }
+                                                IconoClima {
+                                                    anchors.centerIn: parent; width: 54; height: 54
+                                                    estilo: opEstilo.modelData[0]
+                                                    forma: Estilo.valor("iconoForma") === "original" ? "squircle" : Estilo.valor("iconoForma")
+                                                }
+                                                MouseArea { id: zEstilo; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Estilo.poner("iconoEstilo", opEstilo.modelData[0]) }
+                                            }
+                                            Texto {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                text: opEstilo.modelData[1]; font { pixelSize: 12; weight: opEstilo.elegida ? Font.DemiBold : Font.Normal }
+                                                color: opEstilo.elegida ? Estilo.texto : Estilo.texto2
+                                            }
                                         }
-                                        MouseArea { id: zEstilo; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Estilo.poner("iconoEstilo", opEstilo.modelData[0]) }
                                     }
-                                    Texto {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: opEstilo.modelData[1]; font { pixelSize: 12; weight: opEstilo.elegida ? Font.DemiBold : Font.Normal }
-                                        color: opEstilo.elegida ? Estilo.texto : Estilo.texto2
+                                }
+                            }
+                            BloqueAjuste {
+                                titulo: "Color del tinte"; texto: "Color"; margen: 36; mostrar: ajustesIconos.conTinte
+                                Row {
+                                    spacing: (parent.width - 9 * 28) / 8
+                                    Repeater {
+                                        model: [["tema", "Del tema"], ["#0a84ff", "Azul"], ["#bf5af2", "Morado"], ["#ff375f", "Rosa"], ["#ff453a", "Rojo"],
+                                                ["#ff9f0a", "Naranja"], ["#ffd60a", "Amarillo"], ["#30d158", "Verde"], ["#8e8e93", "Gris"]]
+                                        Item {
+                                            id: muestraTinte
+                                            required property var modelData
+                                            readonly property bool elegida: Estilo.valor("iconoTinte") === modelData[0]
+                                            width: 28; height: 44
+                                            // aro del acento en la elegida; el nombre debajo de la elegida y de "Del tema"
+                                            Rectangle { width: 28; height: 28; radius: 14; color: "transparent"; border.width: muestraTinte.elegida ? 1.5 : 0; border.color: Estilo.acento }
+                                            Rectangle {
+                                                visible: muestraTinte.modelData[0] !== "tema"
+                                                x: 3; y: 3; width: 22; height: 22; radius: 11; color: muestraTinte.modelData[0]
+                                                scale: zTinte.containsMouse && !muestraTinte.elegida ? 1.1 : 1
+                                                Behavior on scale { NumberAnimation { duration: Estilo.t(160); easing.type: Easing.OutCubic } }
+                                            }
+                                            Shape {
+                                                visible: muestraTinte.modelData[0] === "tema"
+                                                x: 3; y: 3; width: 22; height: 22
+                                                preferredRendererType: Shape.CurveRenderer
+                                                ShapePath {
+                                                    strokeWidth: -1
+                                                    fillGradient: ConicalGradient { centerX: 11; centerY: 11; angle: 90
+                                                        GradientStop { position: 0; color: "#ff453a" } GradientStop { position: 0.17; color: "#ffd60a" }
+                                                        GradientStop { position: 0.33; color: "#30d158" } GradientStop { position: 0.5; color: "#64d2ff" }
+                                                        GradientStop { position: 0.67; color: "#0a84ff" } GradientStop { position: 0.83; color: "#bf5af2" }
+                                                        GradientStop { position: 1; color: "#ff453a" } }
+                                                    PathAngleArc { centerX: 11; centerY: 11; radiusX: 11; radiusY: 11; startAngle: 0; sweepAngle: 360 }
+                                                }
+                                            }
+                                            Texto {
+                                                visible: muestraTinte.elegida || muestraTinte.modelData[0] === "tema"
+                                                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 31 }
+                                                text: muestraTinte.modelData[1]; font.pixelSize: 11; color: muestraTinte.elegida ? Estilo.texto : Estilo.texto2
+                                            }
+                                            MouseArea { id: zTinte; width: 28; height: 28; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Estilo.poner("iconoTinte", muestraTinte.modelData[0]) }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    FilaTabla {
-                        numero: 4; titulo: "Color del tinte"; height: 84
-                        readonly property bool conTinte: Estilo.valor("iconoEstilo") === "tintado" && Estilo.valor("iconoForma") !== "original"
-                        que: conTinte ? "El color de los íconos tintados" : "Solo con el estilo Tintado"
-                        atenuada: !conTinte
-                        Row {
-                            spacing: 12
-                            Repeater {
-                                model: [["tema", "Del tema"], ["#0a84ff", "Azul"], ["#bf5af2", "Morado"], ["#ff375f", "Rosa"], ["#ff453a", "Rojo"],
-                                        ["#ff9f0a", "Naranja"], ["#ffd60a", "Amarillo"], ["#30d158", "Verde"], ["#8e8e93", "Gris"]]
-                                Item {
-                                    id: muestraTinte
-                                    required property var modelData
-                                    readonly property bool elegida: Estilo.valor("iconoTinte") === modelData[0]
-                                    width: 28; height: 44
-                                    // aro del acento en la elegida; el nombre debajo de la elegida y de "Del tema"
-                                    Rectangle { width: 28; height: 28; radius: 14; color: "transparent"; border.width: muestraTinte.elegida ? 1.5 : 0; border.color: Estilo.acento }
-                                    Rectangle {
-                                        visible: muestraTinte.modelData[0] !== "tema"
-                                        x: 3; y: 3; width: 22; height: 22; radius: 11; color: muestraTinte.modelData[0]
-                                        scale: zTinte.containsMouse && !muestraTinte.elegida ? 1.1 : 1
-                                        Behavior on scale { NumberAnimation { duration: Estilo.t(160); easing.type: Easing.OutCubic } }
-                                    }
-                                    Shape {
-                                        visible: muestraTinte.modelData[0] === "tema"
-                                        x: 3; y: 3; width: 22; height: 22
-                                        preferredRendererType: Shape.CurveRenderer
-                                        ShapePath {
-                                            strokeWidth: -1
-                                            fillGradient: ConicalGradient { centerX: 11; centerY: 11; angle: 90
-                                                GradientStop { position: 0; color: "#ff453a" } GradientStop { position: 0.17; color: "#ffd60a" }
-                                                GradientStop { position: 0.33; color: "#30d158" } GradientStop { position: 0.5; color: "#64d2ff" }
-                                                GradientStop { position: 0.67; color: "#0a84ff" } GradientStop { position: 0.83; color: "#bf5af2" }
-                                                GradientStop { position: 1; color: "#ff453a" } }
-                                            PathAngleArc { centerX: 11; centerY: 11; radiusX: 11; radiusY: 11; startAngle: 0; sweepAngle: 360 }
-                                        }
-                                    }
-                                    Texto {
-                                        visible: muestraTinte.elegida || muestraTinte.modelData[0] === "tema"
-                                        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 31 }
-                                        text: muestraTinte.modelData[1]; font.pixelSize: 11; color: muestraTinte.elegida ? Estilo.texto : Estilo.texto2
-                                    }
-                                    MouseArea { id: zTinte; width: 28; height: 28; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Estilo.poner("iconoTinte", muestraTinte.modelData[0]) }
+                        TarjetaAjustes {
+                            id: ladoForma
+                            width: (parent.width - 12) / 2; height: ajustesIconos.alto
+                            BloqueAjuste {
+                                titulo: "Forma de los íconos"; texto: "Forma"
+                                ControlSegmentos {
+                                    grande: true; ancho: parent.width
+                                    opciones: ["Squircle", "Círculo", "Redondeado", "Original"]; claves: ["squircle", "circulo", "redondeado", "original"]
+                                    elegida: Estilo.valor("iconoForma"); onElegir: c => Estilo.poner("iconoForma", c)
+                                }
+                            }
+                            BloqueAjuste {
+                                titulo: "Brillo del borde"; texto: "Brillo"; aplica: ajustesIconos.conMarco
+                                ControlSegmentos {
+                                    grande: true; ancho: parent.width
+                                    opciones: ["Apagado", "Sutil", "Normal", "Marcado"]; claves: ["apagado", "sutil", "normal", "marcado"]
+                                    elegida: Estilo.valor("iconoBrillo"); onElegir: c => Estilo.poner("iconoBrillo", c)
+                                }
+                            }
+                            BloqueAjuste {
+                                titulo: "Tono del tinte"; texto: "Tono"; mostrar: ajustesIconos.conTinte
+                                ControlSegmentos {
+                                    grande: true; ancho: parent.width
+                                    opciones: ["Oscuro", "Claro"]; claves: ["oscuro", "claro"]
+                                    elegida: Estilo.valor("iconoTono"); onElegir: c => Estilo.poner("iconoTono", c)
                                 }
                             }
                         }
-                    }
-                    FilaTabla {
-                        numero: 5; titulo: "Tono del tinte"
-                        readonly property bool conTinte: Estilo.valor("iconoEstilo") === "tintado" && Estilo.valor("iconoForma") !== "original"
-                        que: conTinte ? "Grafito con dibujo de color, o fondo de color" : "Solo con el estilo Tintado"
-                        atenuada: !conTinte
-                        ControlSegmentos {
-                            grande: true
-                            opciones: ["Oscuro", "Claro"]; claves: ["oscuro", "claro"]
-                            elegida: Estilo.valor("iconoTono"); onElegir: c => Estilo.poner("iconoTono", c)
-                        }
-                    }
                     }
 
-                    // Ajuste fino, en tabla: numero, ajuste, que hace y como esta ahora.
-                    Texto { text: "Ajuste fino"; topPadding: 10; bottomPadding: 10; font { pixelSize: 17; weight: Font.DemiBold } }
-                    TablaAjustes {
-                    FilaTabla {
-                        numero: 1; titulo: "Superficies"; que: "Qué tanto se ve el color del tema en fondos, letras e iconos"
-                        Desplegable {
-                            readonly property bool esOnix: Estilo.valor("tema") === "onix"
-                            enabled: !esOnix; opacity: esOnix ? 0.55 : 1
-                            opciones: [["negro", "Negro puro"], ["suave", "Suave"], ["intenso", "Intenso"]]
-                            elegida: esOnix ? "negro" : Estilo.valor("superficies")
-                            onElegir: c => Estilo.poner("superficies", c)
+                    Texto { text: "Ajuste fino"; topPadding: 22; bottomPadding: 10; font { pixelSize: 17; weight: Font.DemiBold } }
+                    Row {
+                        width: parent.width; spacing: 12
+                        TarjetaAjustes {
+                            width: (parent.width - 12) / 2
+                            BloqueAjuste {
+                                titulo: "Superficies"
+                                ControlSegmentos {
+                                    readonly property bool esOnix: Estilo.valor("tema") === "onix"
+                                    grande: true; ancho: parent.width
+                                    opciones: ["Negro puro", "Suave", "Intenso"]; claves: ["negro", "suave", "intenso"]
+                                    apagadas: esOnix ? ["suave", "intenso"] : []      // Manantial es negro siempre
+                                    elegida: esOnix ? "negro" : Estilo.valor("superficies"); onElegir: c => Estilo.poner("superficies", c)
+                                }
+                            }
+                        }
+                        TarjetaAjustes {
+                            width: (parent.width - 12) / 2
+                            BloqueAjuste {
+                                id: bloqueMov
+                                titulo: "Movimiento"
+                                // Tres maneras de moverse; cada una pone la velocidad y el rebote de siempre.
+                                readonly property var modos: ({ calmado: ["normal", "nada"], normal: ["normal", "suave"], vivo: ["rapida", "mucho"] })
+                                readonly property string modo: Object.keys(modos).find(k => modos[k][0] === Estilo.valor("velocidad") && modos[k][1] === Estilo.valor("rebote")) ?? "personalizado"
+                                texto: modo === "personalizado" ? "Movimiento personalizado" : titulo
+                                ControlSegmentos {
+                                    grande: true; ancho: parent.width
+                                    opciones: ["Calmado", "Normal", "Vivo"]; claves: ["calmado", "normal", "vivo"]
+                                    elegida: bloqueMov.modo
+                                    onElegir: c => { const m = bloqueMov.modos[c]; Estilo.poner("velocidad", m[0]); Estilo.poner("rebote", m[1]); }
+                                }
+                            }
                         }
                     }
-                    FilaTabla {
-                        numero: 2; titulo: "Movimiento"
-                        // Tres maneras de moverse; cada una pone la velocidad y el rebote de siempre.
-                        readonly property var modos: ({ calmado: ["normal", "nada"], normal: ["normal", "suave"], vivo: ["rapida", "mucho"] })
-                        readonly property string modo: Object.keys(modos).find(k => modos[k][0] === Estilo.valor("velocidad") && modos[k][1] === Estilo.valor("rebote")) ?? "personalizado"
-                        que: ({ calmado: "Tranquilo: una sola cosa se mueve a la vez", normal: "Con un rebote suave al llegar", vivo: "Rápido y con más rebote" })[modo]
-                            ?? "Velocidad y rebote elegidos a mano"
-                        Desplegable {
-                            opciones: [["calmado", "Calmado"], ["normal", "Normal"], ["vivo", "Vivo"]]
-                            elegida: parent.parent.modo
-                            textoOtro: "Personalizado"
-                            onElegir: c => { const m = parent.parent.modos[c]; Estilo.poner("velocidad", m[0]); Estilo.poner("rebote", m[1]); }
-                        }
-                    }
-                    FilaTabla {
-                        numero: 3; titulo: "Seguir al fondo"
+                    // Solo con "Mi fondo"
+                    Item {
+                        id: filaSeguir
+                        property string titulo: "Seguir al fondo"
+                        function destello() { nombreSeguir.destello() }
                         readonly property bool conFondo: Estilo.valor("tema") === "delfondo"
-                        que: conFondo ? "Si cambias de fondo, el color cambia con él" : "Solo con el tema Mi fondo"
-                        Llave {
-                            enabled: parent.parent.conFondo; opacity: enabled ? 1 : 0.4
-                            encendido: Estilo.valor("seguirFondo")
-                            // Al apagarlo se guarda el color de ahora, para que no cambie mas.
-                            onCambiar: v => { if (!v) { Estilo.poner("fondoAcento", String(Estilo.acentoFondo)); Estilo.poner("fondoAcento2", String(Estilo.acento2Fondo)); } Estilo.poner("seguirFondo", v); }
+                        width: parent.width; height: conFondo ? 66 : 0; clip: height < 66
+                        opacity: conFondo ? 1 : 0; visible: height > 0
+                        Behavior on height { NumberAnimation { duration: Estilo.t(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+                        Behavior on opacity { NumberAnimation { duration: Estilo.t(220) } }
+                        Rectangle {
+                            y: 12; width: parent.width; height: 54; radius: 16; color: Estilo.tarjeta; border.width: 1; border.color: Estilo.borde
+                            NombreAjuste { id: nombreSeguir; x: 18; anchors.verticalCenter: parent.verticalCenter; text: "Cambiar el color con el fondo" }
+                            Llave {
+                                anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                                encendido: Estilo.valor("seguirFondo")
+                                // Al apagarlo se guarda el color de ahora, para que no cambie mas.
+                                onCambiar: v => { if (!v) { Estilo.poner("fondoAcento", String(Estilo.acentoFondo)); Estilo.poner("fondoAcento2", String(Estilo.acento2Fondo)); } Estilo.poner("seguirFondo", v); }
+                            }
                         }
-                    }
                     }
 
                     Encabezado { text: "Perfiles"; topPadding: 22 }
@@ -1142,7 +1276,7 @@ PanelWindow {
                     }
                     Avanzado {
                         FilaTabla {
-                            sinNumero: true; titulo: "Menú del escritorio"; que: "Cómo se ve el menú al hacer clic derecho en el fondo"
+                            sinNumero: true; titulo: "Menú del escritorio"; sinLinea: true
                             ControlSegmentos {
                                 grande: true
                                 opciones: ["Compacto", "Rejilla", "Lista"]; claves: ["compacto", "rejilla", "lista"]
@@ -1278,10 +1412,362 @@ PanelWindow {
                 }
             }
 
+            // ---------------- Cursor ----------------
+            Pagina {
+                anchors.fill: parent
+                id: paginaCursor
+                clave: "cursor"; activa: ventana.seccion === clave
+                readonly property bool enLniri: (Quickshell.env("XDG_SESSION_DESKTOP") || "").toLowerCase().includes("lniri")
+                // Vista previa en vivo: los deslizadores mueven la estela de muestra antes de soltar.
+                property real vistaOpacidad: ventana.estelaV.opacity
+                property real vistaDuracion: ventana.estelaV.lengthMs
+                property real vistaVelocidad: ventana.estelaV.minSpeed
+                onActivaChanged: if (activa) {
+                    vistaOpacidad = ventana.estelaV.opacity;
+                    vistaDuracion = ventana.estelaV.lengthMs;
+                    vistaVelocidad = ventana.estelaV.minSpeed;
+                }
+                // La pagina entera cabe en el panel: el escenario y las tarjetas se achican en la
+                // misma proporcion que la maqueta (260 y 174) segun el alto disponible, sin bajar
+                // de un minimo usable. Por debajo de ese minimo si hace falta desplazarse.
+                readonly property real altoFijo: encabezadoCursor.implicitHeight + 10 + bloquePresets.implicitHeight + 12 + 10
+                    + etiquetaEstela.implicitHeight + 8 + 10 + etiquetaRapido.implicitHeight + 8 + 8
+                readonly property real altoResto: Math.max(0, height - altoFijo + 2)
+                readonly property real altoTarjetas: Math.max(146, Math.min(174, altoResto * 174 / 608))
+                readonly property real altoEscenario: Math.max(190, Math.min(260, altoResto * 260 / 608))
+                Desplazable {
+                    EncabezadoParte {
+                        id: encabezadoCursor
+                        grupo: "Aspecto"; titulo: "Cursor"; descripcion: "La estela que deja el puntero al moverse rápido. Solo funciona en la sesión Lniri."
+                    }
+                    Item { width: 1; height: 10 }
+
+                    // Presets: forma de la estela de una vez. Atenuados si la estela esta apagada.
+                    Column {
+                        id: bloquePresets
+                        width: parent.width; spacing: 8
+                        opacity: ventana.estelaActiva ? 1 : 0.4
+                        enabled: ventana.estelaActiva
+                        Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
+                        Texto { text: "PRESETS"; color: Estilo.texto2; font { pixelSize: 11; weight: Font.DemiBold; letterSpacing: 0.8 } }
+                        // Una sola barra segmentada con los nombres, sin numeros ni tarjetas
+                        // sueltas (el mismo patron que las pestanas de Menisco); los valores se
+                        // ven en los deslizadores de abajo. El elegido va en pastilla blanca.
+                        Rectangle {
+                            id: barraPresets
+                            width: parent.width; height: 44; radius: 14
+                            color: Estilo.hundido; border.width: 1; border.color: Estilo.borde
+                            clip: true
+                            Row {
+                                anchors.fill: parent; anchors.margins: 4; spacing: 4
+                                Repeater {
+                                    model: ventana.presetsEstela
+                                    Rectangle {
+                                        required property var modelData
+                                        readonly property bool elegido: ventana.esPresetEstela(modelData)
+                                        width: (barraPresets.width - 8 - 16) / 5; height: parent.height; radius: 9
+                                        color: elegido ? Estilo.texto : (zonaSeg.containsMouse ? Estilo.realce : "transparent")
+                                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(300); easing.type: Easing.OutCubic } }
+                                        Texto {
+                                            anchors.centerIn: parent
+                                            text: parent.modelData.nombre
+                                            color: parent.elegido ? Estilo.fondo : (zonaSeg.containsMouse ? Estilo.texto : Estilo.texto2)
+                                            font { pixelSize: 14; weight: Font.DemiBold; letterSpacing: -0.1 }
+                                            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(300); easing.type: Easing.OutCubic } }
+                                        }
+                                        MouseArea {
+                                            id: zonaSeg
+                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: ventana.ponerPresetEstela(parent.modelData)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Item { width: 1; height: 12 }
+
+                    // Fila 1: muestra de la estela sobre el fondo real + tarjeta principal.
+                    Item {
+                        id: filaEstela
+                        width: parent.width; height: paginaCursor.altoEscenario
+                        readonly property real anchoPrincipal: Math.min(299, Math.max(240, width * 0.33))
+                        readonly property real anchoEscenario: width - anchoPrincipal - 10
+                        Escenario {
+                            id: escEstela
+                            x: 0; y: 0
+                            width: filaEstela.anchoEscenario; height: parent.height
+                            ClippingRectangle {
+                                id: cuadroEstela
+                                anchors.fill: parent; radius: 17; color: Estilo.lateral
+                                property real opacidadMuestra: ventana.estelaActiva ? paginaCursor.vistaOpacidad : 0
+                                Behavior on opacidadMuestra { NumberAnimation { duration: Estilo.t(220); easing.type: Easing.OutCubic } }
+                                property real factorLargo: Math.max(0.25, Math.min(1.85, paginaCursor.vistaDuracion / 25))
+                                Behavior on factorLargo { NumberAnimation { duration: Estilo.t(240); easing.type: Easing.OutCubic } }
+                                readonly property real cx: width * 462 / 608
+                                readonly property real cy: height * 126 / 260
+                                Image {
+                                    anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                    source: ventana.fondoActual ? "file://" + ventana.fondoActual : ""
+                                    sourceSize: Qt.size(Math.max(1, width), Math.max(1, height))
+                                }
+                                Rectangle { anchors.fill: parent; color: Qt.alpha(Estilo.fondo, 0.22) }
+                                Rectangle {
+                                    width: parent.width; height: 110
+                                    gradient: Gradient {
+                                        GradientStop { position: 0; color: Qt.alpha(Estilo.luz, 0.05) }
+                                        GradientStop { position: 1; color: Qt.alpha(Estilo.luz, 0) }
+                                    }
+                                }
+                                // Estela de ejemplo: 16 copias del puntero con la forma de la maqueta.
+                                // El modelo es fijo; opacidad y largo son valores normalizados que se animan una vez.
+                                Repeater {
+                                    model: [
+                                        { dx: 0, dy: 0, o: 0.458 }, { dx: -15.2, dy: -6.9, o: 0.453 },
+                                        { dx: -31.0, dy: -13.3, o: 0.444 }, { dx: -47.2, dy: -19.0, o: 0.431 },
+                                        { dx: -63.4, dy: -23.9, o: 0.415 }, { dx: -79.6, dy: -27.8, o: 0.395 },
+                                        { dx: -95.8, dy: -30.6, o: 0.372 }, { dx: -111.7, dy: -32.4, o: 0.345 },
+                                        { dx: -127.5, dy: -32.9, o: 0.314 }, { dx: -143.0, dy: -32.2, o: 0.280 },
+                                        { dx: -158.2, dy: -30.2, o: 0.243 }, { dx: -173.0, dy: -26.9, o: 0.201 },
+                                        { dx: -187.5, dy: -22.2, o: 0.156 }, { dx: -201.7, dy: -16.2, o: 0.108 },
+                                        { dx: -215.4, dy: -8.6, o: 0.056 }, { dx: -228.7, dy: 0.3, o: 0.000 }
+                                    ]
+                                    delegate: Item {
+                                        required property var modelData
+                                        x: cuadroEstela.cx - 13.2 + modelData.dx * cuadroEstela.factorLargo
+                                        y: cuadroEstela.cy - 6.5 + modelData.dy * cuadroEstela.factorLargo
+                                        width: 18; height: 28
+                                        scale: 1.12; transformOrigin: Item.TopLeft
+                                        opacity: Math.min(1, modelData.o * cuadroEstela.opacidadMuestra / 50)
+                                        Behavior on opacity { NumberAnimation { duration: Estilo.t(220); easing.type: Easing.OutCubic } }
+                                        Shape {
+                                            anchors.fill: parent
+                                            preferredRendererType: Shape.CurveRenderer
+                                            ShapePath {
+                                                fillColor: Estilo.texto; strokeColor: Qt.alpha(Estilo.fondo, 0.35); strokeWidth: 0.9
+                                                joinStyle: ShapePath.RoundJoin
+                                                PathSvg { path: "M0 0 L0 21.5 L5.2 16.6 L8.9 24.6 L12.2 23.1 L8.6 15.2 L15.8 14.7 Z" }
+                                            }
+                                        }
+                                    }
+                                }
+                                // El puntero de verdad, encima de la estela.
+                                Item {
+                                    x: cuadroEstela.cx; y: cuadroEstela.cy
+                                    width: 18; height: 28
+                                    scale: 1.12; transformOrigin: Item.TopLeft
+                                    Shape {
+                                        anchors.fill: parent
+                                        preferredRendererType: Shape.CurveRenderer
+                                        ShapePath {
+                                            fillColor: Estilo.texto; strokeColor: Estilo.fondo; strokeWidth: 1.35
+                                            joinStyle: ShapePath.RoundJoin
+                                            PathSvg { path: "M0 0 L0 21.5 L5.2 16.6 L8.9 24.6 L12.2 23.1 L8.6 15.2 L15.8 14.7 Z" }
+                                        }
+                                    }
+                                }
+                                // Píldora de sesión
+                                Rectangle {
+                                    x: 16; y: 16; height: 32; radius: 16
+                                    width: filaPildoraEstela.width + 26
+                                    color: Qt.alpha(Estilo.fondo, 0.8)
+                                    border.width: 1; border.color: Qt.alpha(Estilo.texto, 0.15)
+                                    Row {
+                                        id: filaPildoraEstela
+                                        anchors.centerIn: parent; spacing: 8
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 8; height: 8; radius: 4
+                                            color: paginaCursor.enLniri ? Estilo.ios("verde") : Estilo.ios("temporizador")
+                                        }
+                                        Text {
+                                            text: paginaCursor.enLniri ? "Sesión Lniri activa" : "Sesión Lniri inactiva"
+                                            color: Estilo.texto
+                                            font { family: Estilo.letra; pixelSize: 13; weight: Font.DemiBold }
+                                        }
+                                    }
+                                }
+                                // Lectura de los valores en vivo
+                                Rectangle {
+                                    anchors { right: parent.right; rightMargin: 16; bottom: parent.bottom; bottomMargin: 16 }
+                                    width: lecturaEstela.implicitWidth + 22; height: lecturaEstela.implicitHeight + 14
+                                    radius: 10; color: Qt.alpha(Estilo.fondo, 0.55)
+                                    border.width: 1; border.color: Qt.alpha(Estilo.texto, 0.12)
+                                    Text {
+                                        id: lecturaEstela
+                                        anchors.centerIn: parent
+                                        text: Math.round(paginaCursor.vistaOpacidad) + " % · " + Math.round(paginaCursor.vistaDuracion) + " ms · " + Math.round(paginaCursor.vistaVelocidad) + " cm/s"
+                                        color: Qt.alpha(Estilo.texto, 0.88)
+                                        font { family: Estilo.fuenteMono; pixelSize: 11; letterSpacing: 0.2 }
+                                    }
+                                }
+                            }
+                            // Filos de la muestra, por encima del contenido.
+                            Rectangle {
+                                anchors.fill: parent; radius: 18; color: "transparent"
+                                border.width: 1; border.color: Estilo.borde; z: 20
+                            }
+                        }
+
+                        // Tarjeta principal: blanca (par invertido) cuando la estela está encendida.
+                        Rectangle {
+                            id: tarjetaPrincipalEstela
+                            x: filaEstela.anchoEscenario + 10; y: 0
+                            width: filaEstela.anchoPrincipal; height: parent.height
+                            radius: 16
+                            readonly property bool encendida: ventana.estelaActiva
+                            property color tinta: encendida ? Estilo.fondo : Estilo.texto
+                            property string titulo: "Estela del cursor"
+                            property string sub: "El rastro que deja el puntero al moverse rápido. Se aplica al instante, sin reiniciar."
+                            function destello() { luzDestello.restart() }
+                            color: encendida ? Estilo.texto : Estilo.tarjeta
+                            border.width: encendida ? 0 : 1; border.color: Estilo.borde
+                            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(250); easing.type: Easing.OutCubic } }
+                            Behavior on tinta { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(250); easing.type: Easing.OutCubic } }
+                            Rectangle {
+                                id: luzDestello
+                                anchors.fill: parent; radius: parent.radius; z: 5
+                                color: tarjetaPrincipalEstela.encendida ? Estilo.fondo : Estilo.texto
+                                opacity: 0
+                                function restart() { anim.restart() }
+                                SequentialAnimation {
+                                    id: anim
+                                    PauseAnimation { duration: Estilo.t(260) }
+                                    NumberAnimation { target: luzDestello; property: "opacity"; to: 0.12; duration: Estilo.t(180) }
+                                    NumberAnimation { target: luzDestello; property: "opacity"; to: 0; duration: Estilo.t(900) }
+                                }
+                            }
+                            Column {
+                                x: 20; y: 20; width: parent.width - 40; spacing: 0
+                                Text {
+                                    text: tarjetaPrincipalEstela.encendida ? "ENCENDIDA" : "APAGADA"
+                                    color: Qt.alpha(tarjetaPrincipalEstela.tinta, 0.62)
+                                    font { family: Estilo.fuenteMono; pixelSize: 11; letterSpacing: 1 }
+                                }
+                                Item { width: 1; height: 5 }
+                                Texto {
+                                    text: "Estela del cursor"; color: tarjetaPrincipalEstela.tinta
+                                    font { pixelSize: 23; weight: Font.DemiBold; letterSpacing: -0.2 }
+                                }
+                                Item { width: 1; height: 7 }
+                                Texto {
+                                    width: parent.width; wrapMode: Text.WordWrap
+                                    text: "El rastro que deja el puntero al moverse rápido. Se aplica al instante, sin reiniciar."
+                                    color: Qt.alpha(tarjetaPrincipalEstela.tinta, 0.66)
+                                    font.pixelSize: 13; lineHeight: 1.38
+                                }
+                            }
+                            Item {
+                                x: 20; anchors { bottom: parent.bottom; bottomMargin: 20 }
+                                width: parent.width - 40; height: 28
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: textoEtiquetaEstela.implicitWidth + 16; height: 22; radius: 6
+                                    color: "transparent"
+                                    border.width: 1; border.color: Qt.alpha(tarjetaPrincipalEstela.tinta, 0.35)
+                                    Text {
+                                        id: textoEtiquetaEstela
+                                        anchors.centerIn: parent; text: "SOLO EN LNIRI"
+                                        color: Qt.alpha(tarjetaPrincipalEstela.tinta, 0.68)
+                                        font { family: Estilo.fuenteMono; pixelSize: 10; letterSpacing: 0.6 }
+                                    }
+                                }
+                                Rectangle {
+                                    id: llaveEstela
+                                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                    width: 48; height: 28; radius: 14
+                                    color: tarjetaPrincipalEstela.encendida ? Estilo.fondo : Estilo.apagado
+                                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
+                                    Rectangle {
+                                        y: 3; width: 22; height: 22; radius: 11
+                                        x: tarjetaPrincipalEstela.encendida ? 23 : 3
+                                        color: tarjetaPrincipalEstela.encendida ? Estilo.texto : Estilo.texto2
+                                        Behavior on x { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+                                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
+                                    }
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: ventana.ponerEstela("encendida", !tarjetaPrincipalEstela.encendida)
+                            }
+                        }
+                    }
+                    Item { width: 1; height: 10 }
+
+                    // Fila 2: forma de la estela.
+                    Column {
+                        width: parent.width; spacing: 8
+                        Texto { id: etiquetaEstela; text: "ESTELA"; color: Estilo.texto2; font { pixelSize: 11; weight: Font.DemiBold; letterSpacing: 0.8 } }
+                        Grid {
+                            width: parent.width; columns: 3; spacing: 10
+                            readonly property real an: (width - 2 * spacing) / 3
+                            TarjetaEstelaDeslizador {
+                                id: ctlOpacidadEstela
+                                width: parent.an; alto: paginaCursor.altoTarjetas
+                                titulo: "Opacidad"; sub: "Qué tan sólida es la estela"; glifo: "gota"; unidad: "%"
+                                desde: 1; hasta: 100; valor: ventana.estelaV.opacity; atenuada: !ventana.estelaActiva
+                                onMovido: v => paginaCursor.vistaOpacidad = v
+                                onCambiar: v => ventana.ponerEstela("opacity", v)
+                            }
+                            TarjetaEstelaDeslizador {
+                                id: ctlDuracionEstela
+                                width: parent.an; alto: paginaCursor.altoTarjetas
+                                titulo: "Duración"; sub: "Cuánto tiempo queda el rastro"; glifo: "reloj"; unidad: "ms"
+                                desde: 10; hasta: 150; valor: ventana.estelaV.lengthMs; atenuada: !ventana.estelaActiva
+                                onMovido: v => paginaCursor.vistaDuracion = v
+                                onCambiar: v => ventana.ponerEstela("lengthMs", v)
+                            }
+                            TarjetaEstelaDeslizador {
+                                id: ctlMinEstela
+                                width: parent.an; alto: paginaCursor.altoTarjetas
+                                titulo: "Velocidad mínima"; sub: "Sin estela por debajo de esta velocidad"; glifo: "brujula"; unidad: "cm/s"
+                                desde: 0; hasta: 50; valor: ventana.estelaV.minSpeed; atenuada: !ventana.estelaActiva
+                                onMovido: v => paginaCursor.vistaVelocidad = v
+                                onCambiar: v => ventana.ponerEstela("minSpeed", v)
+                            }
+                        }
+                    }
+                    Item { width: 1; height: 10 }
+
+                    // Fila 3: cursor rápido.
+                    Column {
+                        width: parent.width; spacing: 8
+                        Texto { id: etiquetaRapido; text: "CURSOR RÁPIDO"; color: Estilo.texto2; font { pixelSize: 11; weight: Font.DemiBold; letterSpacing: 0.8 } }
+                        Grid {
+                            width: parent.width; columns: 3; spacing: 10
+                            readonly property real an: (width - 2 * spacing) / 3
+                            TarjetaEstelaLlave {
+                                width: parent.an; alto: paginaCursor.altoTarjetas
+                                titulo: "Ocultar el cursor real"; sub: "Al moverlo muy rápido queda solo la estela"; glifo: "cursor"
+                                encendido: ventana.estelaV.hideCursor; atenuada: !ventana.estelaActiva
+                                onCambiar: v => ventana.ponerEstela("hideCursor", v)
+                            }
+                            TarjetaEstelaDeslizador {
+                                width: parent.an; alto: paginaCursor.altoTarjetas
+                                titulo: "Velocidad al ocultarlo"; sub: "Desde qué velocidad se esconde el cursor"; glifo: "velocidad"; unidad: "cm/s"
+                                desde: 20; hasta: 300; valor: ventana.estelaV.hideSpeed
+                                atenuada: !ventana.estelaActiva || !ventana.estelaV.hideCursor
+                                onCambiar: v => ventana.ponerEstela("hideSpeed", v)
+                            }
+                            TarjetaEstelaLlave {
+                                width: parent.an; alto: paginaCursor.altoTarjetas
+                                titulo: "Pausar en pantalla completa"; sub: "En juegos y videos, sin estela"; glifo: "pantalla"
+                                encendido: ventana.estelaV.pauseInFullscreen; atenuada: !ventana.estelaActiva
+                                onCambiar: v => ventana.ponerEstela("pauseInFullscreen", v)
+                            }
+                        }
+                    }
+                    Item { width: 1; height: 8 }
+                }
+            }
+
             // ---------------- Dock ----------------
             Pagina {
                 anchors.fill: parent
                 id: paginaDock
+                readonly property bool puedePegar: Estilo.grosorMarco > 0 && !conVidrio
+                readonly property string notaPegar: Estilo.grosorMarco > 0 ? "Pegado necesita un material sin vidrio" : "Pegado necesita el marco de pantalla"
                 clave: "dock"; activa: ventana.seccion === clave
                 readonly property string material: Estilo.valor("dockMaterial")
                 readonly property bool conVidrio: Estilo.dockConVidrio(material)
@@ -1338,69 +1824,40 @@ PanelWindow {
                             delegate: TarjetaMaterial { width: filaMateriales.ancho }
                         }
                     }
-                    Texto { text: "Ajuste fino"; topPadding: 20; bottomPadding: 6; font { pixelSize: 17; weight: Font.DemiBold } }
-                    TablaAjustes {
-                        FilaTabla {
-                            id: filaPosicion
-                            numero: 1; titulo: "Posición"
-                            que: "Flota sobre el escritorio o se pega al borde de la pantalla"
-                            readonly property bool posible: Estilo.grosorMarco > 0 && !paginaDock.conVidrio
-                            height: posible ? 62 : 82
-                            Column {
-                                spacing: 6
-                                ControlSegmentos {
-                                    anchors.right: parent.right
-                                    grande: true
-                                    opciones: ["Flotante", "Pegado al borde"]; claves: [false, true]
-                                    apagadas: filaPosicion.posible ? [] : [true]
-                                    elegida: Estilo.dockPegado
-                                    onElegir: c => Estilo.poner("dockPegado", c)
-                                }
-                                Texto {
-                                    visible: !filaPosicion.posible
-                                    anchors.right: parent.right
-                                    text: Estilo.grosorMarco > 0 ? "Pegado necesita un material sin vidrio" : "Pegado necesita el marco de pantalla"
-                                    color: Estilo.texto2; font.pixelSize: 12
+                    Texto { text: "Ajuste fino"; topPadding: 22; bottomPadding: 10; font { pixelSize: 17; weight: Font.DemiBold } }
+                    Row {
+                        id: ajustesDock
+                        width: parent.width; spacing: 12
+                        readonly property real alto: Math.max(ajustesDockIzq.alto, ajustesDockDer.alto)
+                        TarjetaAjustes {
+                            id: ajustesDockIzq; width: (parent.width - 12) / 2; height: ajustesDock.alto
+                            BloqueAjuste {
+                                titulo: "Posición"
+                                Column {
+                                    width: parent.width; spacing: 6
+                                    ControlSegmentos { apagadas: paginaDock.puedePegar ? [] : [true]; grande: true; ancho: parent.width; opciones: ["Flotante", "Pegado al borde"]; claves: [false, true]; elegida: Estilo.dockPegado; onElegir: c => Estilo.poner("dockPegado", c) }
+                                    Texto { visible: !paginaDock.puedePegar; text: paginaDock.notaPegar; color: Estilo.texto2; font.pixelSize: 12 }
                                 }
                             }
+                            BloqueAjuste { titulo: "Ocultar"; ControlSegmentos { grande: true; ancho: parent.width; opciones: ["Nunca", "Siempre", "Al estorbar"]; claves: ["nunca", "siempre", "ventana"]; elegida: Estilo.valor("dockOcultar"); onElegir: c => Estilo.poner("dockOcultar", c) } }
                         }
-                        FilaTabla {
-                            numero: 2; titulo: "Forma"
-                            atenuada: paginaDock.conVidrio
-                            que: paginaDock.conVidrio ? "Solo sin vidrio: el vidrio va redondeado" : "El contorno del dock"
-                            Desplegable {
-                                opciones: Estilo.formasDock
-                                elegida: Estilo.valor("dockForma"); onElegir: c => Estilo.poner("dockForma", c)
-                            }
-                        }
-                        FilaTabla {
-                            numero: 3; titulo: "Tamaño de íconos"; que: "De 40 a 64 px; el dock crece con ellos"
-                            ControlDeslizador { desde: 40; hasta: 64; valor: Estilo.valor("dockIcono"); unidad: " px"; onSoltado: v => Estilo.poner("dockIcono", Math.round(v)) }
-                        }
-                        FilaTabla {
-                            numero: 4; titulo: "Aumento"; que: "Agranda un poco el ícono que tiene el cursor"
-                            Llave { encendido: Estilo.valor("dockAumento"); onCambiar: v => Estilo.poner("dockAumento", v) }
-                        }
-                        FilaTabla {
-                            numero: 5; titulo: "Ocultar"; que: "Cuándo se esconde el dock"
-                            Desplegable {
-                                opciones: [["nunca", "Nunca"], ["siempre", "Siempre"], ["ventana", "Si una ventana lo toca"]]
-                                elegida: Estilo.valor("dockOcultar"); onElegir: c => Estilo.poner("dockOcultar", c)
-                            }
-                        }
-                        FilaTabla {
-                            numero: 6; titulo: "Indicadores"; que: "Cómo se marcan las apps abiertas"
-                            ControlSegmentos {
-                                grande: true
-                                opciones: ["Punto", "Píldora en la enfocada"]; claves: ["punto", "pildora"]
-                                elegida: Estilo.valor("dockIndicador"); onElegir: c => Estilo.poner("dockIndicador", c)
-                            }
-                        }
-                        FilaTabla {
-                            numero: 7; titulo: "Apps sin fijar"; que: "Muestra las apps abiertas que no están fijadas, tras un separador"
-                            Llave { encendido: Estilo.valor("dockSinFijar"); onCambiar: v => Estilo.poner("dockSinFijar", v) }
+                        TarjetaAjustes {
+                            id: ajustesDockDer; width: ajustesDock.width - 12 - ajustesDockIzq.width; height: ajustesDock.alto
+                            BloqueAjuste { titulo: "Tamaño de íconos"; ControlDeslizador { largo: parent.width - 58; desde: 40; hasta: 64; unidad: " px"; valor: Estilo.valor("dockIcono"); onSoltado: v => Estilo.poner("dockIcono", Math.round(v)) } }
+                            AjusteLlave { titulo: "Aumento"; texto: "Agrandar al pasar el cursor"; encendido: Estilo.valor("dockAumento"); onCambiar: v => Estilo.poner("dockAumento", v) }
+                            AjusteLlave { titulo: "Apps sin fijar"; texto: "Mostrar apps sin fijar"; encendido: Estilo.valor("dockSinFijar"); onCambiar: v => Estilo.poner("dockSinFijar", v) }
                         }
                     }
+                    Item { width: 1; height: 12 }
+                    Rectangle {
+                        id: filaInd
+                        property string titulo: "Indicadores"
+                        function destello() { nombreInd.destello() }
+                        width: parent.width; height: 62; radius: 16; color: Estilo.tarjeta; border.width: 1; border.color: Estilo.borde
+                        NombreAjuste { id: nombreInd; x: 18; anchors.verticalCenter: parent.verticalCenter; text: "Marca de las apps abiertas" }
+                        ControlSegmentos { anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } grande: true; ancho: 220; opciones: ["Punto", "Píldora"]; claves: ["punto", "pildora"]; elegida: Estilo.valor("dockIndicador"); onElegir: c => Estilo.poner("dockIndicador", c) }
+                    }
+                    FormasDelDock { width: parent.width }
                     Item {
                         width: parent.width; height: 56
                         Texto { anchors { left: parent.left; bottom: parent.bottom; bottomMargin: 10 } text: "Avanzado"; font { pixelSize: 17; weight: Font.DemiBold } }
@@ -1497,7 +1954,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         width: filaVolver.implicitWidth + 20; height: 34; radius: 10
                         color: zVolver.containsMouse || activeFocus ? Estilo.realce : Estilo.nada
-                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                         activeFocusOnTab: true
                         Keys.onReturnPressed: ventana.volverDeMenisco()
                         Keys.onSpacePressed: ventana.volverDeMenisco()
@@ -1559,7 +2016,7 @@ PanelWindow {
                                 anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 4 }
                                 width: textosParada.width + 20; height: parent.height - 6; radius: 12
                                 color: (zParada.containsMouse || parada.activeFocus) && !parada.activa ? Estilo.realce : Estilo.nada
-                                Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                             }
                             Rectangle {
                                 readonly property real d: parada.activa ? 16 : 10
@@ -1584,7 +2041,7 @@ PanelWindow {
                                     text: parada.datos.nombre || ""
                                     color: parada.activa || zParada.containsMouse ? Estilo.texto : Estilo.texto2
                                     font { family: Estilo.fuenteSerif; pixelSize: parada.activa ? 20 : 16 }
-                                    Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                                 }
                             }
                             MouseArea { id: zParada; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: paginaMenisco.ir(parada.version) }
@@ -2050,7 +2507,7 @@ PanelWindow {
                                         font { family: Estilo.fuenteMono; pixelSize: 24; weight: Font.DemiBold; letterSpacing: -0.4 }
                                         font.features: { "tnum": 1 }
                                     }
-                                    Behavior on border.color { ColorAnimation { duration: Estilo.t(160) } }
+                                    Behavior on border.color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(160) } }
                                     Rectangle {   // asistente: los dos ojos
                                         visible: hueco.tipo === "asistente"
                                         scale: 1.7
@@ -2099,7 +2556,7 @@ PanelWindow {
                                 color: puesto ? Qt.tint(Estilo.tarjeta, Qt.alpha(Estilo.texto, 0.05)) : zonaPieza.containsMouse && permitido ? Estilo.realce : Estilo.tarjeta
                                 border.width: puesto ? 1.5 : 1; border.color: puesto ? Estilo.acento : Estilo.borde
                                 opacity: permitido ? 1 : 0.4
-                                Behavior on color { ColorAnimation { duration: Estilo.t(160) } }
+                                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(160) } }
                                 scale: zonaPieza.pressed ? 0.96 : 1
                                 Behavior on scale { NumberAnimation { duration: Estilo.t(zonaPieza.pressed ? 80 : 340); easing.type: zonaPieza.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
                                 IconoPieza { x: 13; anchors.verticalCenter: parent.verticalCenter; nombre: pieza.modelData[0] }
@@ -2463,7 +2920,7 @@ PanelWindow {
                                             required property string modelData
                                             readonly property bool callada: Estilo.valor("musicaIgnorar").includes(modelData)
                                             width: filaFicha.width + 16; height: 26; radius: 9; color: zonaFicha.containsMouse ? Estilo.realce : Estilo.hundido
-                                            Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                                            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                                             Row {
                                                 id: filaFicha
                                                 anchors.centerIn: parent; spacing: 5
@@ -2840,6 +3297,50 @@ PanelWindow {
                             text: "Toca un botón de la lista para encontrarlo aquí."; color: Estilo.texto2; font.pixelSize: 13
                         }
                     }
+                    // Diseño de los botones: una tarjeta por diseño, con los botones de verdad en pequeño.
+                    Item {
+                        width: parent.width; height: 54
+                        Texto { anchors { left: parent.left; bottom: parent.bottom; bottomMargin: 12 } text: "Diseño de los botones"; font { pixelSize: 17; weight: Font.DemiBold } }
+                        Texto { anchors { right: parent.right; bottom: parent.bottom; bottomMargin: 13 } text: "Vale para todos, también la bandeja"; color: Estilo.texto2 }
+                    }
+                    Flow {
+                        id: disenosFlow
+                        width: parent.width; spacing: 10
+                        readonly property real ancho: (width - 3 * spacing) / 4
+                        Repeater {
+                            model: Estilo.disenosBotones
+                            delegate: MuestraDisenoBoton {
+                                required property var modelData
+                                width: disenosFlow.ancho
+                                diseno: modelData[0]; nombre: modelData[1]
+                                elegido: Estilo.botonesDiseno === modelData[0]
+                                onElegir: Estilo.poner("botonesDiseno", modelData[0])
+                            }
+                        }
+                    }
+                    // Inclinacion segun el lugar (solo Sesgado / Sesgado unido): espejo, invertido,
+                    // desactivado (todos igual).
+                    Item {
+                        width: parent.width
+                        height: (Estilo.botonesDiseno === "sesgado" || Estilo.botonesDiseno === "sesgadoUnido") ? 54 : 0
+                        visible: height > 0
+                        clip: true
+                        Texto { anchors { left: parent.left; bottom: parent.bottom; bottomMargin: 12 } text: "Inclinación según el lugar"; font { pixelSize: 17; weight: Font.DemiBold } }
+                        ControlSegmentos {
+                            anchors { right: parent.right; bottom: parent.bottom; bottomMargin: 9 }
+                            opciones: ["Espejo", "Invertido", "Parejo"]; claves: ["espejo", "invertido", "desactivado"]
+                            elegida: Estilo.sesgoModo
+                            onElegir: c => Estilo.poner("sesgoModo", c)
+                        }
+                    }
+                    Texto {
+                        width: parent.width
+                        visible: Estilo.botonesDiseno === "sesgado" || Estilo.botonesDiseno === "sesgadoUnido"
+                        text: Estilo.sesgoModo === "invertido" ? "Los de la izquierda quedan como están; los de la derecha se voltean al espejo."
+                            : Estilo.sesgoModo === "desactivado" ? "Todos inclinados igual, como antes."
+                            : "Los de la izquierda se voltean al espejo; los de la derecha quedan como están."
+                        color: Estilo.texto2; font.pixelSize: 13
+                    }
                     Item {
                         width: parent.width; height: 54
                         Texto { anchors { left: parent.left; bottom: parent.bottom; bottomMargin: 12 } text: "Botones puestos"; font { pixelSize: 17; weight: Font.DemiBold } }
@@ -2898,7 +3399,7 @@ PanelWindow {
                                             Rectangle {
                                                 width: parent.width; height: 58
                                                 color: asa.pressed || filaBoton.resaltada ? Qt.alpha(Estilo.texto, 0.05) : Estilo.nada
-                                                Behavior on color { ColorAnimation { duration: Estilo.t(160) } }
+                                                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(160) } }
                                             }
                                             Rectangle { visible: filaBoton.index > 0; width: parent.width; height: 1; color: Estilo.linea }
                                             Simbolo {
@@ -3121,6 +3622,7 @@ PanelWindow {
             // ---------------- Barra lateral ----------------
             Pagina {
                 id: paginaBarra
+                property real anchoVivo: Estilo.barra.ancho     // mientras se arrastra el deslizador
                 anchors.fill: parent
                 clave: "barra"; activa: ventana.seccion === clave
                 Desplazable {
@@ -3132,81 +3634,32 @@ PanelWindow {
                         height: editorBarra.height + 48
                         EditorSecciones { id: editorBarra; anchors.centerIn: parent }
                     }
-                    Item { width: 1; height: 8 }
-                    TablaAjustes {
-                        FilaTabla {
-                            numero: 1; titulo: "Lado"; que: "De qué lado de la pantalla sale"
-                            ControlSegmentos { grande: true; opciones: ["Izquierda", "Derecha"]; claves: ["izquierda", "derecha"]; elegida: Estilo.barra.lado; onElegir: c => Estilo.ponerBarra("lado", c) }
+                    Item { width: 1; height: 12 }
+                    Row {
+                        id: dosBarra
+                        width: parent.width; spacing: 12
+                        readonly property real alto: Math.max(izqBarra.alto, derBarra.alto)
+                        TarjetaAjustes { id: izqBarra; width: 404; height: dosBarra.alto
+                            BloqueAjuste { titulo: "Altura"; texto: "Dónde aparece"; LugarBarra { width: parent.width; ancho: paginaBarra.anchoVivo } }
                         }
-                        FilaTabla {
-                            numero: 2; titulo: "Borde de la pantalla"; que: "Ábrela llevando el cursor al borde"
-                            Llave { encendido: Estilo.barra.borde; onCambiar: v => Estilo.ponerBarra("borde", v) }
-                        }
-                        FilaTabla {
-                            numero: 3; titulo: "Cerrar al hacer clic fuera"; que: "Un clic fuera del panel lo cierra"
-                            Llave { encendido: Estilo.barra.clicFuera; onCambiar: v => Estilo.ponerBarra("clicFuera", v) }
-                        }
-                        FilaTabla {
-                            numero: 4; titulo: "Altura"; que: "Dónde se queda a lo alto"
-                            ControlSegmentos { grande: true; opciones: ["Arriba", "Centro", "Abajo"]; claves: ["arriba", "centro", "abajo"]; elegida: Estilo.barra.altura; onElegir: c => Estilo.ponerBarra("altura", c) }
-                        }
-                        FilaTabla {
-                            numero: 5; titulo: "Ancho"; que: "Qué tan ancho es el panel"
-                            ControlDeslizador { id: ctlAnchoBarra; desde: 300; hasta: 420; unidad: " px"; valor: Estilo.barra.ancho; onSoltado: v => Estilo.ponerBarra("ancho", v) }
-                        }
-                        FilaTabla {
-                            numero: 6; titulo: "La semana empieza en"; que: "Primer día del calendario"
-                            ControlSegmentos { grande: true; opciones: ["Lunes", "Domingo"]; claves: [true, false]; elegida: Estilo.barra.semanaLunes; onElegir: c => Estilo.ponerBarra("semanaLunes", c) }
+                        TarjetaAjustes { id: derBarra; width: dosBarra.width - 12 - izqBarra.width; height: dosBarra.alto
+                            BloqueAjuste { titulo: "Ancho"; ControlDeslizador { largo: parent.width - 58; desde: 300; hasta: 420; unidad: " px"; valor: Estilo.barra.ancho; onVivoChanged: paginaBarra.anchoVivo = vivo; onSoltado: v => Estilo.ponerBarra("ancho", v) } }
+                            BloqueAjuste { titulo: "La semana empieza en"; ControlSegmentos { grande: true; ancho: parent.width; opciones: ["Lunes", "Domingo"]; claves: [true, false]; elegida: Estilo.barra.semanaLunes; onElegir: c => Estilo.ponerBarra("semanaLunes", c) } }
+                            AjusteLlave { titulo: "Borde de la pantalla"; texto: "Abrir al tocar el borde"; encendido: Estilo.barra.borde; onCambiar: v => Estilo.ponerBarra("borde", v) }
+                            AjusteLlave { titulo: "Cerrar al hacer clic fuera"; encendido: Estilo.barra.clicFuera; onCambiar: v => Estilo.ponerBarra("clicFuera", v) }
                         }
                     }
+                    Item { width: 1; height: 12 }
+                    Rectangle {
+                        id: filaSubpaginas
+                        property string titulo: "Subpáginas"
+                        function destello() { nombreSubpaginas.destello() }
+                        width: parent.width; height: 62; radius: 16; color: Estilo.tarjeta; border.width: 1; border.color: Estilo.borde
+                        NombreAjuste { id: nombreSubpaginas; x: 18; anchors.verticalCenter: parent.verticalCenter; text: "Al abrir Bluetooth, Red o Sonido" }
+                        ControlSegmentos { anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } grande: true; ancho: 320; opciones: ["Toda la barra", "Ventana flotante"]; claves: ["barra", "flotante"]; elegida: Estilo.barra.subpaginas; onElegir: c => Estilo.ponerBarra("subpaginas", c) }
+                    }
                     Texto { text: "Botones rápidos"; topPadding: 22; bottomPadding: 10; font { pixelSize: 17; weight: Font.DemiBold } }
-                        Flow {
-                            width: parent.width
-                            spacing: 6
-                            Repeater {
-                                model: [["red", "lan", "Red"], ["bt", "bluetooth", "Bluetooth"], ["dnd", "dark_mode", "No molestar"], ["cafe", "coffee", "Modo café"],
-                                        ["captura", "screenshot_region", "Captura"], ["isla", "pill", "Isla"], ["vidrio", "water_drop", "Liquid glass"], ["grabar", "videocam", "Grabar pantalla"],
-                                        ["juego", "sports_esports", "Modo juego"], ["sonido", "volume_off", "Silenciar"], ["mic", "mic", "Micrófono"],
-                                        ["nocturna", "nightlight", "Luz nocturna"], ["perfil", "speed", "Perfil de energía"], ["cronometro", "timer_play", "Cronómetro"],
-                                        ["color", "colorize", "Tomar color"], ["portapapeles", "content_paste", "Portapapeles"], ["fondo", "wallpaper", "Fondo"],
-                                        ["bloquear", "lock", "Bloquear"], ["ajustes", "tune", "Ajustes"]]
-                                delegate: Rectangle {
-                                    id: chip
-                                    required property var modelData
-                                    readonly property bool elegido: Estilo.barra.rapidos.includes(modelData[0])
-                                    width: filaChip.implicitWidth + 20; height: 30; radius: 10
-                                    color: elegido ? Qt.tint(Estilo.tarjeta, Qt.alpha(Estilo.texto, 0.05)) : zonaChip.containsMouse ? Estilo.realce : Estilo.tarjeta
-                                    border.width: elegido ? 1.5 : 1; border.color: elegido ? Estilo.acento : Estilo.borde
-                                    Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
-                                    scale: zonaChip.pressed ? 0.94 : 1
-                                    Behavior on scale { NumberAnimation { duration: Estilo.t(zonaChip.pressed ? 80 : 360); easing.type: zonaChip.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
-                                    Row {
-                                        id: filaChip
-                                        anchors.centerIn: parent
-                                        spacing: 6
-                                        Text {
-                                            text: chip.modelData[1]; color: chip.elegido ? Estilo.texto : Estilo.texto2
-                                            font { family: "Material Symbols Rounded"; pixelSize: 16 }
-                                            font.variableAxes: { "FILL": 1, "wght": 500, "opsz": 20 }
-                                            renderType: Text.NativeRendering
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
-                                        Texto { text: chip.modelData[2]; color: chip.elegido ? Estilo.texto : Estilo.texto2; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
-                                    }
-                                    MouseArea { cursorShape: Qt.PointingHandCursor
-                                        id: zonaChip
-                                        anchors.fill: parent; hoverEnabled: true
-                                        // Se respeta el orden de la lista de arriba, no el del clic.
-                                        onClicked: {
-                                            const orden = ["red", "bt", "dnd", "cafe", "captura", "isla", "vidrio", "grabar", "juego", "sonido", "mic", "nocturna", "perfil", "cronometro", "color", "portapapeles", "fondo", "bloquear", "ajustes"];
-                                            const r = chip.elegido ? Estilo.barra.rapidos.filter(x => x !== chip.modelData[0])
-                                                                   : Estilo.barra.rapidos.concat([chip.modelData[0]]);
-                                            Estilo.ponerBarra("rapidos", orden.filter(x => r.includes(x)));
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    BotonesBarra {}
                     Item { width: 1; height: 16 }
                 }
             }
@@ -3240,35 +3693,24 @@ PanelWindow {
                             }
                         }
                     }
-                    Item { width: 1; height: 8 }
-                    TablaAjustes {
-                        FilaEstilos {
-                            numero: 1; titulo: "Al abrir"; que: "Lo que ves antes de escribir"
-                            clave: "lanzadorInicio"; opciones: [["barra", "Solo la barra"], ["inicio", "Inicio"]]
+                    Item { width: 1; height: 12 }
+                    Row {
+                        id: ajustesLanz
+                        width: parent.width; spacing: 12
+                        readonly property real alto: Math.max(ajustesLanzIzq.alto, ajustesLanzDer.alto)
+                        TarjetaAjustes {
+                            id: ajustesLanzIzq; width: (parent.width - 12) / 2; height: ajustesLanz.alto
+                            BloqueAjuste { titulo: "Al abrir"; ControlSegmentos { grande: true; ancho: parent.width; opciones: ["Solo la barra", "Inicio"]; claves: ["barra", "inicio"]; elegida: Estilo.valor("lanzadorInicio"); onElegir: c => Estilo.poner("lanzadorInicio", c) } }
+                            AjusteLlave { titulo: "Filtros por tipo"; encendido: Estilo.valor("lanzadorFiltros"); onCambiar: v => Estilo.poner("lanzadorFiltros", v) }
                         }
-                        FilaEstilos {
-                            numero: 2; titulo: "Resultados"; que: "Cómo salen al escribir"
-                            clave: "lanzadorResultados"; opciones: [["lista", "Lista"], ["vista", "Con vista previa"], ["panel", "Panel"]]
-                        }
-                        FilaTabla {
-                            numero: 3; titulo: "Filtros por tipo"; que: "Píldoras Todo · Ajustes · Apps · Archivos · Emojis; Ctrl+Tab cambia"
-                            Llave { encendido: Estilo.valor("lanzadorFiltros"); onCambiar: v => Estilo.poner("lanzadorFiltros", v) }
-                        }
-                        FilaTabla {
-                            numero: 4; titulo: "Succionarse al abrir el lanzador"; que: "La Gota de la isla se mete en la búsqueda"
-                            Llave { encendido: Estilo.valor("succion"); onCambiar: v => Estilo.poner("succion", v) }
-                        }
-                        FilaTabla {
-                            numero: 5; titulo: "Atajo"; que: "Lo cambias en Atajos"
-                            Rectangle {
-                                width: textoAtajoL.implicitWidth + 28; height: 32; radius: 10
-                                color: zAtajoL.containsMouse ? Estilo.realce : Estilo.tarjeta
-                                border.width: 1; border.color: Estilo.borde
-                                Texto { id: textoAtajoL; anchors.centerIn: parent; text: paginaLanzador.combo.join(" + "); font { family: Estilo.fuenteMono; pixelSize: 13 } }
-                                MouseArea { id: zAtajoL; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ventana.irA("atajos", null) }
-                            }
+                        TarjetaAjustes {
+                            id: ajustesLanzDer; width: ajustesLanz.width - 12 - ajustesLanzIzq.width; height: ajustesLanz.alto
+                            BloqueAjuste { titulo: "Resultados"; ControlSegmentos { grande: true; ancho: parent.width; opciones: ["Lista", "Vista previa", "Panel"]; claves: ["lista", "vista", "panel"]; elegida: Estilo.valor("lanzadorResultados"); onElegir: c => Estilo.poner("lanzadorResultados", c) } }
+                            AjusteLlave { titulo: "Succionarse al abrir el lanzador"; texto: "La Gota entra en la búsqueda"; encendido: Estilo.valor("succion"); onCambiar: v => Estilo.poner("succion", v) }
                         }
                     }
+                    Item { width: 1; height: 12 }
+                    TarjetaAjustes { width: parent.width; AjusteAtajo { titulo: "Atajo"; texto: "Atajo para abrirlo" } }
                     Item { width: 1; height: 18 }
                     Avanzado {
                         FilaAvanzada {
@@ -3301,6 +3743,20 @@ PanelWindow {
                 readonly property bool enLniri: (Quickshell.env("XDG_SESSION_DESKTOP") || "").toLowerCase().includes("lniri")
                 readonly property bool conVidrio: ventana.vidrio && enLniri
                 readonly property bool vidrioPuesto: ventana.vidrio
+                // Lo que lee la vista previa: los mismos valores de los deslizadores, pero que llegan
+                // con una animacion suave (al arrastrar, al soltar y al encender o apagar).
+                property real aRef: ctlRefraccion.vivo / 100
+                property real aAber: ctlAberracion.vivo / 100
+                property real aDesen: ctlDesenfoque.vivo / 100
+                property real aBrillo: ctlBrillo.vivo / 100
+                                property real fTerminal: conVidrio && ventana.vidrioV.ventanas ? 1 : 0
+                property real fDock: vidrioPuesto && ventana.vidrioV.dock ? 1 : 0
+                Behavior on aRef { NumberAnimation { duration: Estilo.t(380); easing.type: Easing.OutCubic } }
+                Behavior on aAber { NumberAnimation { duration: Estilo.t(380); easing.type: Easing.OutCubic } }
+                Behavior on aDesen { NumberAnimation { duration: Estilo.t(380); easing.type: Easing.OutCubic } }
+                Behavior on aBrillo { NumberAnimation { duration: Estilo.t(380); easing.type: Easing.OutCubic } }
+                Behavior on fTerminal { NumberAnimation { duration: Estilo.t(450); easing.type: Easing.InOutCubic } }
+                Behavior on fDock { NumberAnimation { duration: Estilo.t(450); easing.type: Easing.InOutCubic } }
                 Desplazable {
                     EncabezadoParte { grupo: "Aspecto"; titulo: "Liquid glass"; descripcion: "Vidrio que deforma lo que hay detrás. El dock lo lleva en cualquier sesión; las ventanas y los avisos, solo en Lniri." }
                     Item { width: 1; height: 18 }
@@ -3308,7 +3764,7 @@ PanelWindow {
                     // (LniriVidrio), el dock tal cual se dibuja (VidrioDock) y un aviso de Hokum, que es opaco.
                     Escenario {
                         id: escVidrio
-                        height: 300
+                        height: 212
                         Image {
                             id: fondoVidrio
                             anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true
@@ -3320,38 +3776,43 @@ PanelWindow {
                             width: fondoVidrio.width; height: fondoVidrio.height
                             source: fondoVidrio; visible: false; layer.enabled: true; autoPaddingEnabled: false
                             blurEnabled: true; blur: 1
-                            blurMax: Math.max(2, Math.round(1 + 28 * Math.pow(ctlDesenfoque.vivo / 100, 1.5)))
+                            blurMax: Math.max(2, Math.round(1 + 28 * Math.pow(paginaVidrio.aDesen, 1.5)))
                         }
                         // Terminal transparente
                         Item {
                             id: terminalVidrio
-                            x: 40; y: 66; width: 330; height: 124
+                            x: 40; y: 54; width: 330; height: 66
                             readonly property bool vidrio: paginaVidrio.conVidrio && ventana.vidrioV.ventanas
                             ShaderEffect {
                                 anchors.fill: parent
-                                visible: terminalVidrio.vidrio
+                                visible: opacity > 0
+                                opacity: paginaVidrio.fTerminal
                                 property variant fondo: fondoBorroso
                                 property vector2d tam: Qt.vector2d(width, height)
                                 property vector2d origen: Qt.vector2d(terminalVidrio.x, terminalVidrio.y)
                                 property vector2d lienzo: Qt.vector2d(fondoBorroso.width, fondoBorroso.height)
                                 property real radio: ventana.esquinas
-                                property real refraccion: ctlRefraccion.vivo / 100
-                                property real aberracion: ctlAberracion.vivo / 100
-                                property real brillo: ctlBrillo.vivo / 100
+                                property real refraccion: paginaVidrio.aRef
+                                property real aberracion: paginaVidrio.aAber
+                                property real brillo: paginaVidrio.aBrillo
                                 fragmentShader: Qt.resolvedUrl("lniri-vidrio.frag.qsb")
                             }
-                            Rectangle { anchors.fill: parent; radius: ventana.esquinas; color: terminalVidrio.vidrio ? "#40000000" : Estilo.tarjeta }
+                            Rectangle {
+                                anchors.fill: parent; radius: ventana.esquinas
+                                color: terminalVidrio.vidrio ? "#40000000" : Estilo.tarjeta
+                                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(450); easing.type: Easing.InOutCubic } }
+                            }
                             Column {
-                                x: 20; y: 28; spacing: 6
-                                Text { text: "~ $ ls"; color: "#ffffff"; font { family: Estilo.fuenteMono; pixelSize: 13 } }
-                                Text { text: "Descargas  Imágenes  Música"; color: "#d9ffffff"; font { family: Estilo.fuenteMono; pixelSize: 13 } }
-                                Text { text: "~ $ _"; color: "#ffffff"; font { family: Estilo.fuenteMono; pixelSize: 13 } }
+                                x: 20; y: 8; spacing: 3
+                                Text { text: "~ $ ls"; color: "#ffffff"; font { family: Estilo.fuenteMono; pixelSize: 12 } }
+                                Text { text: "Descargas  Imágenes  Música"; color: "#d9ffffff"; font { family: Estilo.fuenteMono; pixelSize: 12 } }
+                                Text { text: "~ $ _"; color: "#ffffff"; font { family: Estilo.fuenteMono; pixelSize: 12 } }
                             }
                         }
                         // Dock: el mismo vidrio, material y filo que el de verdad
                         Item {
                             id: dockVidrio
-                            anchors.horizontalCenter: parent.horizontalCenter; y: parent.height - height - 22
+                            anchors.horizontalCenter: parent.horizontalCenter; y: parent.height - height - 8
                             width: filaDockVidrio.width + 24; height: 66
                             readonly property var asp: Estilo.aspectoDock(Estilo.valor("dockMaterial"), Estilo.tonoDock)
                             readonly property bool refracta: paginaVidrio.vidrioPuesto && ventana.vidrioV.dock
@@ -3360,9 +3821,10 @@ PanelWindow {
                                 fondo: fondoVidrio.source
                                 escenaAncho: fondoVidrio.width; escenaAlto: fondoVidrio.height
                                 origenX: dockVidrio.x; origenY: dockVidrio.y
-                                refraccion: dockVidrio.refracta ? ctlRefraccion.vivo / 100 : 0
-                                brillo: dockVidrio.refracta ? ctlBrillo.vivo / 100 : 0
-                                aberracion: ctlAberracion.vivo / 100; desenfoque: ctlDesenfoque.vivo / 100
+                                refraccion: paginaVidrio.fDock * paginaVidrio.aRef
+                                brillo: paginaVidrio.fDock * paginaVidrio.aBrillo
+                                aberracion: paginaVidrio.aAber; desenfoque: paginaVidrio.aDesen
+                                modelo: ventana.vidrioV.modelo || "menisco"
                             }
                             Rectangle {
                                 anchors.fill: parent; radius: 20; color: dockVidrio.asp.relleno
@@ -3395,41 +3857,147 @@ PanelWindow {
                             }
                         }
                     }
-                    Item { width: 1; height: 8 }
-                    TablaAjustes {
-                        FilaTabla {
-                            numero: 1; titulo: "Liquid glass"; que: "Vidrio que deforma lo que hay detrás"
-                            Llave { encendido: ventana.vidrio; onCambiar: v => ventana.alternarVidrio(v) }
+                    Item { width: 1; height: 4 }
+                    // Dos filas de dos columnas iguales; en cada fila las dos columnas miden lo mismo:
+                    //   arriba: General (la tarjeta principal)  |  Presets
+                    //   abajo:  Donde se aplica (3 tarjetas)    |  Efecto (2x2)
+                    ColumnLayout {
+                        width: parent.width; spacing: 14
+                        RowLayout {
+                            Layout.fillWidth: true; spacing: 22
+                            ColumnLayout {
+                                Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.fillHeight: true; spacing: 8
+                                Texto { text: "GENERAL"; color: Estilo.texto2; font { pixelSize: 11; weight: Font.DemiBold; letterSpacing: 0.8 } }
+                                Rectangle {
+                                    id: tarjetaPrincipal
+                                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 98
+                                    radius: 16
+                                    color: ventana.vidrio ? Estilo.texto : Estilo.tarjeta
+                                    border.width: ventana.vidrio ? 0 : 1; border.color: Estilo.borde
+                                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(250) } }
+                                    property color tinta: ventana.vidrio ? Estilo.fondo : Estilo.texto
+                                    Behavior on tinta { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(250) } }
+                                    Column {
+                                        x: 18; anchors.verticalCenter: parent.verticalCenter; spacing: 3
+                                        Text { text: ventana.vidrio ? "ACTIVO" : "APAGADO"; color: Qt.alpha(tarjetaPrincipal.tinta, 0.65); font { family: Estilo.fuenteMono; pixelSize: 11; letterSpacing: 1 } }
+                                        Texto { text: "Liquid glass"; color: tarjetaPrincipal.tinta; font { pixelSize: 17; weight: Font.DemiBold } }
+                                        Texto { text: "Vidrio que deforma lo que hay detrás"; color: Qt.alpha(tarjetaPrincipal.tinta, 0.65); font.pixelSize: 12 }
+                                    }
+                                    Rectangle {
+                                        anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                                        width: 48; height: 28; radius: 14
+                                        color: ventana.vidrio ? Estilo.fondo : Estilo.apagado
+                                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
+                                        Rectangle {
+                                            y: 3; width: 22; height: 22; radius: 11
+                                            x: ventana.vidrio ? 23 : 3
+                                            color: ventana.vidrio ? Estilo.texto : Estilo.texto2
+                                            Behavior on x { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+                                        }
+                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ventana.alternarVidrio(!ventana.vidrio) }
+                                }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true; Layout.preferredWidth: 1; spacing: 8
+                                opacity: ventana.vidrio ? 1 : 0.4
+                                enabled: ventana.vidrio
+                                Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
+                                Texto { text: "PRESETS"; color: Estilo.texto2; font { pixelSize: 11; weight: Font.DemiBold; letterSpacing: 0.8 } }
+                                // Una sola barra segmentada con los nombres, sin numeros ni tarjetas
+                                // sueltas (el mismo patron que en Cursor); los valores se ven en los
+                                // deslizadores de Efecto. El elegido va en pastilla blanca y salta.
+                                Rectangle {
+                                    id: barraPresetsVidrio
+                                    Layout.fillWidth: true; height: 84; radius: 14
+                                    color: Estilo.hundido; border.width: 1; border.color: Estilo.borde
+                                    clip: true
+                                    Grid {
+                                        anchors.fill: parent; anchors.margins: 4; columns: 3; spacing: 4
+                                        Repeater {
+                                            model: ventana.presetsVidrio
+                                            Rectangle {
+                                                id: segV
+                                                required property var modelData
+                                                readonly property bool elegido: ventana.esPreset(modelData)
+                                                width: (barraPresetsVidrio.width - 8 - 8) / 3; height: 36; radius: 9
+                                                color: elegido ? Estilo.texto : (zonaSegV.containsMouse ? Estilo.realce : "transparent")
+                                                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(300); easing.type: Easing.OutCubic } }
+                                                onElegidoChanged: if (elegido) popV.restart()
+                                                NumberAnimation { id: popV; target: segV; property: "scale"; from: 0.9; to: 1; duration: Estilo.t(380); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(2.2) }
+                                                Texto {
+                                                    anchors.centerIn: parent
+                                                    text: parent.modelData.nombre
+                                                    color: parent.elegido ? Estilo.fondo : (zonaSegV.containsMouse ? Estilo.texto : Estilo.texto2)
+                                                    font { pixelSize: 14; weight: Font.DemiBold; letterSpacing: -0.1 }
+                                                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(300); easing.type: Easing.OutCubic } }
+                                                }
+                                                MouseArea {
+                                                    id: zonaSegV
+                                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: ventana.ponerPreset(parent.modelData)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        SubtituloTabla { texto: "Dónde se aplica"; atenuada: !ventana.vidrio }
-                        FilaTabla {
-                            numero: 2; titulo: "Dock"; que: "La pieza que brilla"; atenuada: !ventana.vidrio
-                            Llave { encendido: ventana.vidrioV.dock; onCambiar: v => ventana.ponerVidrio("dock", v) }
-                        }
-                        FilaTabla {
-                            numero: 3; titulo: "Ventanas transparentes"; que: "Terminales con transparencia"; atenuada: !paginaVidrio.conVidrio
-                            Llave { encendido: ventana.vidrioV.ventanas; onCambiar: v => ventana.ponerVidrio("ventanas", v) }
-                        }
-                        FilaTabla {
-                            numero: 4; titulo: "Notificaciones"; que: "Hokum: el vidrio cubre toda su franja"; atenuada: !paginaVidrio.conVidrio
-                            Llave { encendido: ventana.vidrioV.notificaciones; onCambiar: v => ventana.ponerVidrio("notificaciones", v) }
-                        }
-                        SubtituloTabla { texto: "Efecto"; atenuada: !ventana.vidrio }
-                        FilaTabla {
-                            numero: 5; titulo: "Refracción"; que: "Cuánto se curva lo de atrás en el borde"; atenuada: !ventana.vidrio
-                            ControlDeslizador { id: ctlRefraccion; unidad: " %"; valor: ventana.vidrioV.refraccion; onSoltado: v => ventana.ponerVidrio("refraccion", v) }
-                        }
-                        FilaTabla {
-                            numero: 6; titulo: "Desenfoque"; que: "Cuánto se difumina lo de atrás"; atenuada: !ventana.vidrio
-                            ControlDeslizador { id: ctlDesenfoque; unidad: " %"; valor: ventana.vidrioV.desenfoque; onSoltado: v => ventana.ponerVidrio("desenfoque", v) }
-                        }
-                        FilaTabla {
-                            numero: 7; titulo: "Aberración cromática"; que: "Cuánto se separan los colores en el borde"; atenuada: !ventana.vidrio
-                            ControlDeslizador { id: ctlAberracion; unidad: " %"; valor: ventana.vidrioV.aberracion; onSoltado: v => ventana.ponerVidrio("aberracion", v) }
-                        }
-                        FilaTabla {
-                            numero: 8; titulo: "Brillo del canto"; que: "Qué tan claro se ve el filo"; atenuada: !ventana.vidrio
-                            ControlDeslizador { id: ctlBrillo; unidad: " %"; valor: ventana.vidrioV.brillo; onSoltado: v => ventana.ponerVidrio("brillo", v) }
+                        RowLayout {
+                            Layout.fillWidth: true; spacing: 22
+                            ColumnLayout {
+                                Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.fillHeight: true; spacing: 8
+                                Texto { text: "DÓNDE SE APLICA"; color: Estilo.texto2; opacity: ventana.vidrio ? 1 : 0.4; font { pixelSize: 11; weight: Font.DemiBold; letterSpacing: 0.8 } }
+                                TarjetaAplica {
+                                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 70
+                                    glifo: "dock"; titulo: "Dock"; que: "La pieza que brilla"
+                                    atenuada: !ventana.vidrio
+                                    encendido: ventana.vidrioV.dock; onCambiar: v => ventana.ponerVidrio("dock", v)
+                                }
+                                TarjetaAplica {
+                                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 70
+                                    glifo: "ventana"; titulo: "Ventanas transparentes"; que: "Terminales con transparencia"; etiqueta: "SOLO LNIRI"
+                                    atenuada: !paginaVidrio.conVidrio
+                                    encendido: ventana.vidrioV.ventanas; onCambiar: v => ventana.ponerVidrio("ventanas", v)
+                                }
+                                TarjetaAplica {
+                                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 70
+                                    glifo: "aviso"; titulo: "Notificaciones"; que: "Hokum: el vidrio cubre su franja"; etiqueta: "SOLO LNIRI"
+                                    atenuada: !paginaVidrio.conVidrio
+                                    encendido: ventana.vidrioV.notificaciones; onCambiar: v => ventana.ponerVidrio("notificaciones", v)
+                                }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true; Layout.preferredWidth: 1; spacing: 8
+                                opacity: ventana.vidrio ? 1 : 0.4
+                                enabled: ventana.vidrio
+                                Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
+                                Texto { text: "EFECTO"; color: Estilo.texto2; font { pixelSize: 11; weight: Font.DemiBold; letterSpacing: 0.8 } }
+                                Grid {
+                                    Layout.fillWidth: true; columns: 2; spacing: 10
+                                    readonly property real an: (width - spacing) / 2
+                                    TarjetaEfecto {
+                                        width: parent.an
+                                        glifo: "refraccion"; titulo: "Refracción"; que: "Cuánto se curva lo de atrás"; vivo: ctlRefraccion.vivo
+                                        DeslizadorAncho { id: ctlRefraccion; valor: ventana.vidrioV.refraccion; onSoltado: v => ventana.ponerVidrio("refraccion", v) }
+                                    }
+                                    TarjetaEfecto {
+                                        width: parent.an
+                                        glifo: "desenfoque"; titulo: "Desenfoque"; que: "Cuánto se difumina lo de atrás"; vivo: ctlDesenfoque.vivo
+                                        DeslizadorAncho { id: ctlDesenfoque; valor: ventana.vidrioV.desenfoque; onSoltado: v => ventana.ponerVidrio("desenfoque", v) }
+                                    }
+                                    TarjetaEfecto {
+                                        width: parent.an
+                                        glifo: "aberracion"; titulo: "Aberración cromática"; que: "Cuánto se separan los colores"; vivo: ctlAberracion.vivo
+                                        DeslizadorAncho { id: ctlAberracion; valor: ventana.vidrioV.aberracion; onSoltado: v => ventana.ponerVidrio("aberracion", v) }
+                                    }
+                                    TarjetaEfecto {
+                                        width: parent.an
+                                        glifo: "brillo"; titulo: "Brillo del canto"; que: "Qué tan claro se ve el filo"; vivo: ctlBrillo.vivo
+                                        DeslizadorAncho { id: ctlBrillo; valor: ventana.vidrioV.brillo; onSoltado: v => ventana.ponerVidrio("brillo", v) }
+                                    }
+                                }
+                            }
                         }
                     }
                     Item { width: 1; height: 12 }
@@ -3569,7 +4137,7 @@ PanelWindow {
                                     anchors { left: parent.left; bottom: parent.bottom; leftMargin: 18; bottomMargin: 14 }
                                     spacing: 1
                                     Text { text: "Fondo actual"; color: "#ffffff"; font { family: Estilo.letra; pixelSize: 16; weight: Font.DemiBold } }
-                                    TextoCambiante {
+                                    TextoVivo {
                                         text: ventana.fondoActual ? ventana.fondoActual.split("/").pop().replace(/\.[^.]+$/, "") : "Sin fondo"
                                         color: "#e6e6e6"; font { family: Estilo.fuenteMono; pixelSize: 12 }
                                     }
@@ -3580,7 +4148,7 @@ PanelWindow {
                                     width: textoCarpeta.implicitWidth + 28; height: 32; radius: 16
                                     color: abrirZona.containsMouse ? "#e6000000" : "#b3000000"
                                     border.width: 1; border.color: "#33ffffff"
-                                    Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                                     Text {
                                         id: textoCarpeta
                                         anchors.centerIn: parent
@@ -3696,7 +4264,7 @@ PanelWindow {
                                         // Por encima del 80 %: ambar suave, la barra y el valor.
                                         readonly property bool alto: (paginaInicio.equipo[modelData[1] + "F"] || 0) > 0.8
                                         readonly property color tono: alto ? "#e5a54b" : Estilo.acento
-                                        TextoCambiante {
+                                        TextoVivo {
                                             anchors.right: parent.right; y: 6
                                             text: paginaInicio.equipo[modelData[1]]
                                             color: parent.alto ? "#e5a54b" : Estilo.texto; font { family: Estilo.fuenteMono; pixelSize: 14; weight: Font.DemiBold }
@@ -3706,7 +4274,7 @@ PanelWindow {
                                             Rectangle {
                                                 width: parent.width * Math.max(0, Math.min(1, paginaInicio.equipo[modelData[1] + "F"] || 0))
                                                 height: parent.height; radius: 2; color: parent.parent.tono
-                                                Behavior on color { ColorAnimation { duration: Estilo.t(300) } }
+                                                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(300) } }
                                                 Behavior on width { NumberAnimation { duration: Estilo.t(600); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
                                             }
                                         }
@@ -3723,8 +4291,8 @@ PanelWindow {
                                             required property var modelData
                                             width: parent.width / 2; spacing: 1
                                             Texto { text: modelData[0]; color: Estilo.texto2; font.pixelSize: 12 }
-                                            TextoCambiante {
-                                                width: parent.width - 8; elide: Text.ElideRight
+                                            TextoVivo {
+                                                limite: parent.width - 8; elide: Text.ElideRight
                                                 text: paginaInicio.equipo[modelData[1]]
                                                 color: Estilo.texto
                                                 font { family: Estilo.fuenteMono; pixelSize: 14; weight: Font.DemiBold }
@@ -3783,7 +4351,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                                 if (dTotal) { e.disco = Math.round(dUsado / 1073741824) + " / " + Math.round(dTotal / 1073741824) + " GB"; e.discoF = dUsado / dTotal; }
                                 e.red = ({ eth: "Ethernet", wifi: "Wi-Fi", nada: "Sin conexión" })[v.red] || "—";
                                 const [nombre, gtemp] = (v.gpu || "").split(",").map(x => x.trim());
-                                e.grafica = nombre ? nombre.replace(/^NVIDIA (GeForce )?/, "") + (gtemp ? " · " + gtemp + "°" : "") : "—";
+                                e.grafica = nombre ? nombre.replace(/^NVIDIA (GeForce )?/, "") + (gtemp ? " · " + Math.round(gtemp) + "°" : "") : "—";
                                 const sg = parseInt(v.up || "0"), dd = Math.floor(sg / 86400), hh = Math.floor(sg % 86400 / 3600), mm = Math.floor(sg % 3600 / 60);
                                 e.encendido = sg ? (dd ? dd + " d " + hh + " h" : hh ? hh + " h " + mm + " min" : mm + " min") : "—";
                                 e.version = /^[0-9a-f]{7,}$/.test(v.ver || "") ? v.ver : "—";
@@ -3958,11 +4526,14 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
             property string forma: "esfera"
             property string color: "#a26bff"
             property bool cambia: true
+            property bool verIconicos: false         // seccion "Iconicos" abierta (el boton +)
+            readonly property bool iconica: Iconicos.es(forma)
             readonly property var colores: ["#0b0b0c", "#94653a", "#ff3b30", "#ff6a00", "#ff9f0a", "#00c96f",
                                              "#14b8a6", "#1186ff", "#a26bff", "#ff2d92", "#8e8e93"]
             function abrir(i) {
                 const g = i >= 0 ? Estilo.gotas[i] : { nombre: "", forma: "esfera", color: "#a26bff", cambia: true };
                 indice = i; forma = g.forma; color = g.color; cambia = g.cambia;
+                verIconicos = Iconicos.es(g.forma);
                 nombreGota.text = g.nombre;
                 abierto = true;
                 nombreGota.forceActiveFocus();
@@ -4039,6 +4610,19 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                             text: "Nombre"; color: Estilo.texto3; font.pixelSize: 14
                         }
                     }
+                    Component {
+                        id: celdaForma
+                        Rectangle {
+                            required property string modelData
+                            readonly property bool elegida: dialogoGota.forma === modelData
+                            width: 46; height: 46; radius: 12
+                            color: elegida ? Estilo.hover : zonaF.containsMouse ? Estilo.realce : Estilo.nada
+                            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
+                            // Clawd es ancho y bajito: con 32 px su pixel no llega a 2 y se ve diminuto.
+                            FormaGota { anchors.centerIn: parent; width: parent.modelData === "clawd" ? 40 : 32; height: width; forma: parent.modelData; color: dialogoGota.color }
+                            MouseArea { cursorShape: Qt.PointingHandCursor; id: zonaF; anchors.fill: parent; hoverEnabled: true; onClicked: dialogoGota.forma = parent.modelData }
+                        }
+                    }
                     Item { width: 1; height: 14 }
                     Grid {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -4046,20 +4630,50 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                         Repeater {
                             model: ["esfera", "nube", "cuadro", "estrella", "flor", "corazon", "flor8",
                                     "gota", "capsula", "triangulo", "pentagono", "engrane", "hexagono", "calabaza"]
-                            delegate: Rectangle {
-                                required property string modelData
-                                readonly property bool elegida: dialogoGota.forma === modelData
-                                width: 46; height: 46; radius: 12
-                                color: elegida ? Estilo.hover : zonaF.containsMouse ? Estilo.realce : Estilo.nada
-                                Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
-                                FormaGota { anchors.centerIn: parent; width: 32; height: 32; forma: parent.modelData; color: dialogoGota.color }
-                                MouseArea { cursorShape: Qt.PointingHandCursor; id: zonaF; anchors.fill: parent; hoverEnabled: true; onClicked: dialogoGota.forma = parent.modelData }
+                            delegate: celdaForma
+                        }
+                    }
+                    // "+": abre las iconicas (Clawd, Tux, Octocat), personajes con sus propios colores.
+                    // Son marcas ajenas: en el repo publico iconicos.js va vacio y el "+" no aparece.
+                    Item { width: 1; height: 8; visible: Iconicos.LISTA.length > 0 }
+                    Rectangle {
+                        visible: Iconicos.LISTA.length > 0
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 46; height: 28; radius: 14
+                        color: zMasIconicos.containsMouse ? Estilo.realce : Estilo.hundido
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
+                        Simbolo {
+                            anchors.centerIn: parent
+                            text: "add"; font.pixelSize: 20
+                            color: dialogoGota.verIconicos ? Estilo.texto : Estilo.texto2
+                            rotation: dialogoGota.verIconicos ? 45 : 0
+                            Behavior on rotation { NumberAnimation { duration: Estilo.t(320); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(1.6) } }
+                        }
+                        MouseArea { cursorShape: Qt.PointingHandCursor; id: zMasIconicos; hoverEnabled: true; anchors.fill: parent; onClicked: dialogoGota.verIconicos = !dialogoGota.verIconicos }
+                    }
+                    Item {
+                        width: parent.width; clip: true
+                        height: dialogoGota.verIconicos ? seccionIconicos.implicitHeight : 0
+                        Behavior on height { NumberAnimation { duration: Estilo.t(320); easing.type: Easing.OutCubic } }
+                        Column {
+                            id: seccionIconicos
+                            width: parent.width; topPadding: 10; spacing: 6
+                            opacity: dialogoGota.verIconicos ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: Estilo.t(220) } }
+                            Texto { anchors.horizontalCenter: parent.horizontalCenter; text: "Icónicos"; color: Estilo.texto2; font.pixelSize: 12 }
+                            Row {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                spacing: 6
+                                Repeater { model: Iconicos.LISTA; delegate: celdaForma }
                             }
                         }
                     }
                     Item { width: 1; height: 14 }
+                    // Las iconicas traen sus colores: con una elegida, el color no aplica.
                     Row {
                         anchors.horizontalCenter: parent.horizontalCenter
+                        opacity: dialogoGota.iconica ? 0.3 : 1; enabled: !dialogoGota.iconica
+                        Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
                         spacing: 9
                         Repeater {
                             model: dialogoGota.colores
@@ -4095,7 +4709,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                             anchors { right: parent.right; rightMargin: 22; verticalCenter: parent.verticalCenter }
                             width: 34; height: 20; radius: 10
                             color: zCambia.containsMouse ? Estilo.aclarar(dialogoGota.cambia ? Estilo.acento : Estilo.apagado) : dialogoGota.cambia ? Estilo.acento : Estilo.apagado
-                            Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
+                            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
                             Rectangle {
                                 y: 2; width: 16; height: 16; radius: 8; color: Estilo.tarjeta
                                 x: dialogoGota.cambia ? 16 : 2
@@ -4174,7 +4788,8 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         id: ft
         property int numero
         property string titulo
-        property string que
+        property string que: ""
+        property bool sinLinea: false
         property string sub: ""
         // Depende de un ajuste apagado: se ve al 40 % y no responde.
         property bool atenuada: false
@@ -4216,56 +4831,207 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
             anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
             width: childrenRect.width; height: childrenRect.height
         }
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Estilo.linea }
+        Rectangle { visible: !ft.sinLinea; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Estilo.linea }
     }
-    // Fila de la tabla cuyo control son tarjetas con miniatura (estilos del lanzador). La elegida
-    // lleva el borde de acento de 1.5 px y un fondo apenas mas claro.
-    component FilaEstilos: Item {
-        id: fe
-        property int numero
-        property string titulo
-        property string que
-        property string clave
-        property var opciones: []       // [[valor, nombre], ...]
-        function destello() {}
-        width: parent ? parent.width : 0; height: 176
-        Text { x: 8; y: 22; text: String(fe.numero).padStart(2, "0"); color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 13 } }
-        Column {
-            x: 62; y: 20; width: parent.width * 0.3 - 72; spacing: 4
-            Texto { width: parent.width; wrapMode: Text.WordWrap; text: fe.titulo; font { pixelSize: 15; weight: Font.DemiBold } }
-            Texto { width: parent.width; wrapMode: Text.WordWrap; text: fe.que; color: Estilo.texto2; font.pixelSize: 14 }
+    // Nombre corto de un ajuste; destello() lo hace parpadear cuando el buscador llega a el.
+    component NombreAjuste: Texto {
+        id: na
+        font { pixelSize: 14; weight: Font.Medium }
+        function destello() { luzNa.restart() }
+        SequentialAnimation {
+            id: luzNa
+            PauseAnimation { duration: Estilo.t(260) }
+            SequentialAnimation {
+                loops: 2
+                NumberAnimation { target: na; property: "opacity"; to: 0.25; duration: Estilo.t(180) }
+                NumberAnimation { target: na; property: "opacity"; to: 1; duration: Estilo.t(320) }
+            }
         }
-        Row {
-            x: parent.width * 0.3; y: 14
-            spacing: 10
-            Repeater {
-                model: fe.opciones
-                delegate: Rectangle {
-                    id: te
-                    required property var modelData
-                    readonly property bool elegida: Estilo.valor(fe.clave) === modelData[0]
-                    width: 150; height: 148; radius: 14
-                    color: elegida ? Qt.tint(Estilo.tarjeta, Qt.alpha(Estilo.texto, 0.05)) : zTe.containsMouse ? Estilo.realce : Estilo.tarjeta
-                    border.width: elegida ? 1.5 : 1; border.color: elegida ? Estilo.acento : Estilo.borde
-                    Behavior on color { ColorAnimation { duration: Estilo.t(160) } }
-                    scale: zTe.pressed ? 0.97 : 1
-                    Behavior on scale { NumberAnimation { duration: Estilo.t(zTe.pressed ? 80 : 320); easing.type: zTe.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
-                    ClippingRectangle {
-                        x: 8; y: 8; width: parent.width - 16; height: 104; radius: 10
-                        color: Estilo.hundido
-                        LanzadorMuestra {
-                            id: mini
-                            estilo: te.modelData[0]
-                            anchors.centerIn: parent
-                            scale: Math.min((parent.width - 12) / width, (parent.height - 12) / height)
+    }
+    // Tarjeta que agrupa varios BloqueAjuste. alto: lo que piden sus bloques ya desplegados.
+    component TarjetaAjustes: Rectangle {
+        default property alias bloques: columnaTa.data
+        readonly property real alto: columnaTa.height + 32
+        height: alto; radius: 16; color: Estilo.tarjeta; border.width: 1; border.color: Estilo.borde
+        clip: true
+        Column { id: columnaTa; x: 18; y: 16; width: parent.width - 36 }
+    }
+    // Nombre arriba y control debajo. mostrar: se pliega si no viene al caso; aplica: se ve apagado.
+    component BloqueAjuste: Item {
+        id: ba
+        property string titulo
+        property string texto: titulo
+        property bool mostrar: true
+        property bool aplica: true
+        property real margen: 18        // aire hasta el bloque de arriba
+        default property alias control: controlBa.data
+        readonly property bool primero: y === 0
+        readonly property real pleno: controlBa.y + controlBa.height
+        function destello() { nombreBa.destello() }
+        property real despliegue: mostrar ? 1 : 0
+        Behavior on despliegue { NumberAnimation { duration: Estilo.t(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+        width: parent ? parent.width : 0; height: pleno * despliegue
+        opacity: despliegue; visible: despliegue > 0; clip: despliegue < 1
+        NombreAjuste { id: nombreBa; y: ba.primero ? 0 : ba.margen; text: ba.texto }
+        Item {
+            id: controlBa
+            y: nombreBa.y + nombreBa.height + 10; width: parent.width; height: childrenRect.height
+            enabled: ba.aplica; opacity: ba.aplica ? 1 : 0.4
+            Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
+        }
+    }
+    // Nombre a la izquierda e interruptor a la derecha, para meter en una TarjetaAjustes.
+    component AjusteLlave: Item {
+        id: al
+        property string titulo
+        property string texto: titulo
+        property bool encendido
+        signal cambiar(bool v)
+        function destello() { nombreAl.destello() }
+        readonly property real margen: y === 0 ? 0 : 18
+        width: parent ? parent.width : 0; height: 26 + margen
+        NombreAjuste { id: nombreAl; y: al.margen + (26 - height) / 2; text: al.texto }
+        Llave { anchors.right: parent.right; y: al.margen; encendido: al.encendido; onCambiar: v => al.cambiar(v) }
+    }
+    // Pantalla en pequeno con el fondo real: tocar un lugar pone ahi la barra (lado y altura a la vez).
+    component LugarBarra: ClippingRectangle {
+        id: lb
+        property string titulo: "Lado"      // para el buscador; "Altura" la lleva su bloque
+        function destello() { luzLb.restart() }
+        SequentialAnimation { id: luzLb; loops: 2
+            NumberAnimation { target: lb; property: "opacity"; to: 0.35; duration: Estilo.t(180) }
+            NumberAnimation { target: lb; property: "opacity"; to: 1; duration: Estilo.t(320) } }
+        property real ancho: 350
+        readonly property real k: width / 1920
+        readonly property real pw: ancho * k * 1.15
+        readonly property real ph: (height - 32) / 3
+        function px(l) { return l === "izquierda" ? 8 : width - 8 - pw }
+        function py(a) { return 8 + ["arriba", "centro", "abajo"].indexOf(a) * (ph + 8) }
+        height: Math.round(width * 9 / 16); radius: 12; color: Estilo.hundido
+        Image { anchors.fill: parent; source: ventana.fondoActual ? "file://" + ventana.fondoActual : ""; sourceSize.width: 800; fillMode: Image.PreserveAspectCrop; asynchronous: true }
+        Rectangle { anchors.fill: parent; color: Qt.alpha(Estilo.fondo, 0.35) }
+        Repeater {
+            model: [["izquierda", "arriba"], ["izquierda", "centro"], ["izquierda", "abajo"], ["derecha", "arriba"], ["derecha", "centro"], ["derecha", "abajo"]]
+            Rectangle {
+                required property var modelData
+                x: lb.px(modelData[0]); y: lb.py(modelData[1]); width: lb.pw; height: lb.ph; radius: 9
+                color: Qt.alpha(Estilo.texto, zLb.containsMouse ? 0.28 : 0.1); border.width: 1; border.color: Qt.alpha(Estilo.texto, 0.35)
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(160) } }
+                MouseArea { id: zLb; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: { Estilo.ponerBarra("lado", parent.modelData[0]); Estilo.ponerBarra("altura", parent.modelData[1]); } }
+            }
+        }
+        Rectangle {
+            x: lb.px(Estilo.barra.lado); y: lb.py(Estilo.barra.altura); width: lb.pw; height: lb.ph; radius: 9
+            color: Estilo.fondo; border.width: 2; border.color: Estilo.acento
+            Behavior on x { NumberAnimation { duration: Estilo.t(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+            Behavior on y { NumberAnimation { duration: Estilo.t(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+            Simbolo { anchors.centerIn: parent; text: "check"; font.pixelSize: 18; color: Estilo.acento }
+        }
+    }
+    // Botones rapidos de la barra lateral: circulos que se llenan al elegirlos.
+    component BotonesBarra: Flow {
+        id: bb
+        readonly property var lista: [["red", "lan", "Red"], ["bt", "bluetooth", "Bluetooth"], ["dnd", "dark_mode", "No molestar"], ["cafe", "coffee", "Modo café"],
+                                                ["captura", "screenshot_region", "Captura"], ["isla", "pill", "Isla"], ["vidrio", "water_drop", "Liquid glass"], ["grabar", "videocam", "Grabar pantalla"],
+                                                ["juego", "sports_esports", "Modo juego"], ["sonido", "volume_off", "Silenciar"], ["mic", "mic", "Micrófono"],
+                                                ["nocturna", "nightlight", "Luz nocturna"], ["perfil", "speed", "Perfil de energía"], ["cronometro", "timer_play", "Cronómetro"],
+                                                ["color", "colorize", "Tomar color"], ["portapapeles", "content_paste", "Portapapeles"], ["fondo", "wallpaper", "Fondo"],
+                                                ["bloquear", "lock", "Bloquear"], ["ajustes", "tune", "Ajustes"]]
+        // Se respeta el orden de la lista, no el del clic.
+        function tocar(c) { const a = Estilo.barra.rapidos, r = a.includes(c) ? a.filter(x => x !== c) : a.concat([c]); Estilo.ponerBarra("rapidos", lista.map(x => x[0]).filter(x => r.includes(x))); }
+        width: parent.width
+        Repeater {
+            model: bb.lista
+            Item {
+                id: bot
+                required property var modelData
+                readonly property bool elegido: Estilo.barra.rapidos.includes(modelData[0])
+                width: Math.floor(bb.width / 10); height: 92
+                scale: zBot.pressed ? 0.94 : 1
+                Behavior on scale { NumberAnimation { duration: Estilo.t(zBot.pressed ? 80 : 360); easing.type: zBot.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
+                Rectangle {
+                    id: placa
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 52; height: 52; radius: 26
+                    color: bot.elegido ? Estilo.acento : zBot.containsMouse ? Estilo.realce : Estilo.tarjeta
+                    border.width: bot.elegido ? 0 : 1; border.color: Estilo.borde
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
+                }
+                Simbolo { anchors.centerIn: placa; text: bot.modelData[1]; font.pixelSize: 23; color: bot.elegido ? Estilo.sobreAcento : Estilo.texto2 }
+                Texto { anchors.horizontalCenter: parent.horizontalCenter; y: 58; width: parent.width - 6; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: bot.modelData[2]; color: bot.elegido ? Estilo.texto : Estilo.texto2; font.pixelSize: 11 }
+                MouseArea { id: zBot; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: bb.tocar(bot.modelData[0]) }
+            }
+        }
+    }
+    // Las siete formas dibujadas con el mismo trazo que el dock. Solo sin vidrio: el vidrio va redondeado.
+    component FormasDelDock: Item {
+        id: fd
+        readonly property bool toca: !paginaDock.conVidrio
+        height: toca ? tarjetaFd.height + 12 : 0; opacity: toca ? 1 : 0; visible: height > 0; clip: height < tarjetaFd.height + 12
+        Behavior on height { NumberAnimation { duration: Estilo.t(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+        Behavior on opacity { NumberAnimation { duration: Estilo.t(220) } }
+        TarjetaAjustes {
+            id: tarjetaFd
+            y: 12; width: parent.width
+            BloqueAjuste {
+                titulo: fd.toca ? "Forma" : ""; texto: "Forma"      // sin titulo, el buscador no la ofrece
+                Row {
+                    spacing: 8
+                    Repeater {
+                        model: Estilo.formasDock
+                        Item {
+                            id: fo
+                            required property var modelData
+                            readonly property bool elegida: Estilo.valor("dockForma") === modelData[0]
+                            readonly property bool pegado: Estilo.dockPegado
+                            readonly property real margen: pegado ? 60 : 16
+                            readonly property real k: (width - 24) / (150 + 2 * margen)
+                            width: (tarjetaFd.width - 36 - 48) / 7; height: 88
+                            Rectangle {
+                                width: parent.width; height: 62; radius: 12; clip: true
+                                color: zFo.containsMouse ? Estilo.realce : Estilo.hundido
+                                border.width: fo.elegida ? 2 : 1; border.color: fo.elegida ? Estilo.acento : Estilo.borde
+                                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(160) } }
+                                ClippingRectangle {   // la ola llega a los lados: que no tape el filo
+                                    anchors { fill: parent; margins: 2 }
+                                    radius: 10; color: "transparent"
+                                    Shape {
+                                        x: 10; y: fo.pegado ? 58 - 66 * fo.k : (58 - 66 * fo.k) / 2
+                                        preferredRendererType: Shape.CurveRenderer
+                                        transform: Scale { xScale: fo.k; yScale: fo.k }
+                                        ShapePath {
+                                            strokeWidth: -1; fillColor: fo.elegida ? Estilo.acento : Estilo.texto2
+                                            PathSvg { path: Estilo.trazoDock(Estilo.mitadDock(fo.modelData[0], fo.margen, 66, fo.pegado, 14), fo.margen + 75, fo.pegado, 66) }
+                                        }
+                                    }
+                                }
+                            }
+                            Texto { y: 70; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: fo.modelData[1]; font { pixelSize: 12; weight: fo.elegida ? Font.DemiBold : Font.Normal } color: fo.elegida ? Estilo.texto : Estilo.texto2 }
+                            MouseArea { id: zFo; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Estilo.poner("dockForma", fo.modelData[0]) }
                         }
                     }
-                    Texto { x: 12; anchors { bottom: parent.bottom; bottomMargin: 11 } text: te.modelData[1]; font { pixelSize: 13; weight: te.elegida ? Font.DemiBold : Font.Normal } color: te.elegida ? Estilo.texto : Estilo.texto2 }
-                    MouseArea { id: zTe; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Estilo.poner(fe.clave, te.modelData[0]) }
                 }
             }
         }
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Estilo.linea }
+    }
+    // Nombre a la izquierda y el atajo a la derecha; un clic lleva a la seccion Atajos.
+    component AjusteAtajo: Item {
+        id: aa
+        property string titulo
+        property string texto: titulo
+        function destello() { nombreAa.destello() }
+        readonly property real margen: y === 0 ? 0 : 18
+        width: parent ? parent.width : 0; height: 32 + margen
+        NombreAjuste { id: nombreAa; y: aa.margen + (32 - height) / 2; text: aa.texto }
+        Rectangle {
+            anchors.right: parent.right; y: aa.margen
+            width: textoAa.implicitWidth + 28; height: 32; radius: 10
+            color: zAa.containsMouse ? Estilo.realce : Estilo.hundido; border.width: 1; border.color: Estilo.borde
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(160) } }
+            Texto { id: textoAa; anchors.centerIn: parent; text: paginaLanzador.combo.join(" + "); font { family: Estilo.fuenteMono; pixelSize: 13 } }
+            MouseArea { id: zAa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ventana.irA("atajos", null) }
+        }
     }
     // Boton con flecha que abre una lista pequeña debajo (ventana emergente: no la corta el desplazable).
     // opciones: [[clave, texto], ...]; si "elegida" no esta en la lista se muestra textoOtro.
@@ -4281,7 +5047,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         height: chico ? 32 : 40; radius: chico ? 9 : 10
         color: zDesp.containsMouse || lista.visible ? Estilo.hover : Estilo.tarjeta
         border.width: 1; border.color: Estilo.borde
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         Row {
             id: filaDesp
             anchors.centerIn: parent; spacing: 8
@@ -4435,6 +5201,60 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
     }
     // La barra superior tal como se ve: la franja de arriba del fondo, la isla y los botones puestos
     // en sus cuatro sitios, con las medidas y el dibujo de Esquina.qml y Bandeja.qml.
+    // Tarjeta de un diseño de los botones de arriba: el fondo de pantalla con tres botones de verdad
+    // (Menisco, escritorio flotante y la barra lateral encendida) y el nombre debajo.
+    component MuestraDisenoBoton: Rectangle {
+        id: mdb
+        property string diseno
+        property string nombre
+        property bool elegido: false
+        signal elegir()
+        readonly property bool unido: diseno === "sesgadoUnido" || diseno === "capsula"
+        readonly property real aire: unido ? (diseno === "capsula" ? 0 : 2) : 8
+        height: 112; radius: 14
+        color: zMdb.containsMouse ? Estilo.hover : Estilo.tarjeta
+        border.width: elegido ? 2 : 1; border.color: elegido ? Estilo.texto : Estilo.borde
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
+        ClippingRectangle {
+            x: 8; y: 8; width: parent.width - 16; height: 64; radius: 9
+            color: Estilo.hundido
+            Image {
+                anchors.fill: parent
+                source: ventana.fondoActual ? "file://" + ventana.fondoActual : ""; sourceSize.width: 600
+                fillMode: Image.PreserveAspectCrop; verticalAlignment: Image.AlignTop; asynchronous: true
+            }
+            Row {
+                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 15 }
+                spacing: mdb.aire
+                Repeater {
+                    model: ["menisco", "flotante", "barra"]
+                    delegate: Item {
+                        required property string modelData
+                        required property int index
+                        readonly property bool on: modelData === "barra"
+                        width: mdb.unido ? 38 : 34; height: 34
+                        FondoBoton {
+                            anchors.fill: parent
+                            diseno: mdb.diseno; encendido: parent.on
+                            volteado: Estilo.sesgoVolteado("derecha")
+                            primero: !mdb.unido || parent.index === 0; ultimo: !mdb.unido || parent.index === 2
+                            subir: 15
+                        }
+                        IconoBoton {
+                            anchors.fill: parent
+                            clave: parent.modelData; encendido: parent.on
+                            tinta: parent.on && mdb.diseno !== "solo" ? Estilo.iconoActivo : Estilo.texto
+                        }
+                    }
+                }
+            }
+        }
+        Texto {
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 12 }
+            text: mdb.nombre; font { pixelSize: 14; weight: mdb.elegido ? Font.DemiBold : Font.Normal }
+        }
+        MouseArea { id: zMdb; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: mdb.elegir() }
+    }
     component PreviaBotones: ClippingRectangle {
         id: pb
         property real separacion: 8
@@ -4446,6 +5266,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         radius: 12; color: Estilo.hundido
         readonly property var apps: Estilo.valor("miniDockApps") || []
         // Anchos a tamano real, para encoger todo por igual si no cabe.
+        function pegados(l, i) { return Estilo.botonesUnidos && !!l[i] && !!l[i + 1] }   // i e i+1 van pegados (todos los botones)
         function anchoBoton(c) { return c === "bandeja" ? Math.max(1, SystemTray.items.values.length) * 28 + 6 : c === "minidock" ? apps.length * 30 + 6 : c === "reproductor" ? 64 : 34 }
         function anchoLado(a, b) { return Estilo.botones[a].concat(Estilo.botones[b]).reduce((s, c) => s + anchoBoton(c) + 8, 0) }
         readonly property real ladoIzq: anchoLado("izquierda", "izquierdaIsla")
@@ -4487,24 +5308,37 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                 }
                 Row {
                     id: filaPB
-                    spacing: 8 * pb.k
                     Repeater {
                         model: sitio.lista
-                        delegate: Rectangle {
-                            id: bp
+                        // Celda = boton + el aire hasta el siguiente (pegados en los diseños unidos).
+                        delegate: Item {
+                            id: celda
                             required property string modelData
                             required property int index
+                            width: bp.width + (index < sitio.lista.length - 1 ? (pb.pegados(sitio.lista, index) ? (Estilo.botonesDiseno === "capsula" ? 0 : 2) : 8) * pb.k : 0)
+                            height: bp.height
+                        Rectangle {
+                            id: bp
+                            readonly property string modelData: celda.modelData
+                            readonly property int index: celda.index
                             readonly property real alza: Math.max(0, 1 - Math.abs(pb.ola * (pb.total + 3) - pb.orden(sitio.modelData, index) - 1.5) / 1.5)
                             width: contenido.width > 0 ? contenido.width : 34 * pb.k; height: 34 * pb.k
                             radius: (modelData === "bandeja" ? 17 : 12) * pb.k
-                            color: Estilo.fondo
+                            color: "transparent"
                             transform: Translate { y: -5 * bp.alza }
+                            FondoBoton {
+                                anchors.fill: parent; k: pb.k
+                                subir: pb.conIsla ? 4 * pb.k : 0
+                                primero: !(bp.index > 0 && pb.pegados(sitio.lista, bp.index - 1))
+                                ultimo: !pb.pegados(sitio.lista, bp.index)
+                                volteado: Estilo.sesgoVolteado(sitio.modelData)
+                            }
                             Item {
                                 id: contenido
                                 height: parent.height
                                 width: bp.modelData === "bandeja" && SystemTray.items.values.length ? iconosBp.width + 8 * pb.k
                                     : bp.modelData === "minidock" && pb.apps.length ? appsBp.width + 10 * pb.k
-                                    : bp.modelData === "reproductor" ? 64 * pb.k : 34 * pb.k
+                                    : bp.modelData === "reproductor" ? 64 * pb.k : Estilo.anchoBotonArriba * pb.k
                                 IconoBoton {
                                     anchors.fill: parent; k: pb.k
                                     visible: bp.modelData !== "reproductor" && !(bp.modelData === "bandeja" && SystemTray.items.values.length) && !(bp.modelData === "minidock" && pb.apps.length)
@@ -4554,6 +5388,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                             }
                             MouseArea { anchors.fill: parent; enabled: pb.interactivo; cursorShape: Qt.PointingHandCursor; onClicked: pb.tocado(bp.modelData) }
                         }
+                        }
                     }
                 }
             }
@@ -4587,7 +5422,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         height: 172; radius: 16
         color: Estilo.tarjeta
         border.width: 1; border.color: zTp.containsMouse ? Qt.alpha(Estilo.texto, 0.22) : Estilo.borde
-        Behavior on border.color { ColorAnimation { duration: Estilo.t(160) } }
+        Behavior on border.color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(160) } }
         SequentialAnimation {
             running: tp.activo; loops: Animation.Infinite
             NumberAnimation { target: tp; property: "fase"; to: 1; duration: 900; easing.type: Easing.InOutSine }
@@ -4606,7 +5441,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
             x: 18; anchors { bottom: parent.bottom; bottomMargin: 14 }
             width: parent.width - 36; spacing: 2
             Texto { text: tp.titulo; width: parent.width; elide: Text.ElideRight; font { pixelSize: 15; weight: Font.DemiBold } }
-            TextoCambiante { text: tp.valor; width: parent.width; elide: Text.ElideRight; color: Estilo.texto2; font { family: Estilo.letra; pixelSize: 13 } }
+            TextoVivo { text: tp.valor; limite: parent.width; elide: Text.ElideRight; color: Estilo.texto2; font { family: Estilo.letra; pixelSize: 13 } }
         }
         MouseArea { id: zTp; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tp.pulsado() }
     }
@@ -4690,6 +5525,226 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         Texto { x: 8; anchors { bottom: parent.bottom; bottomMargin: 9 } text: parent.texto; color: Estilo.texto2; font { pixelSize: 13; weight: Font.DemiBold } }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Estilo.linea }
     }
+    // ---- Liquid glass: tarjetas ----
+    // Deslizador de ancho completo (tarjetas de Efecto). Misma interfaz que ControlDeslizador.
+    component DeslizadorAncho: Item {
+        id: da
+        property real desde: 0
+        property real hasta: 100
+        property real valor: 0
+        property real vivo: valor
+        onValorChanged: vivo = valor
+        signal soltado(real v)
+        width: parent ? parent.width : 0; height: 22
+        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: Estilo.apagado }
+        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: perillaDa.x + 9; height: 4; radius: 2; color: Estilo.acento }
+        Rectangle {
+            id: perillaDa
+            width: 18; height: 18; radius: 9; color: Estilo.texto
+            anchors.verticalCenter: parent.verticalCenter
+            x: (da.vivo - da.desde) / (da.hasta - da.desde) * (parent.width - width)
+            scale: zonaDa.pressed ? 1.15 : 1
+            Behavior on scale { NumberAnimation { duration: Estilo.t(200); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(2) } }
+        }
+        MouseArea {
+            id: zonaDa
+            cursorShape: Qt.PointingHandCursor
+            anchors.fill: parent; anchors.margins: -6
+            function mover(m) { da.vivo = Math.round(da.desde + Math.max(0, Math.min(1, (m.x - 6 - 9) / (width - 12 - 18))) * (da.hasta - da.desde)); }
+            onPressed: m => mover(m)
+            onPositionChanged: m => mover(m)
+            onReleased: da.soltado(da.vivo)
+        }
+    }
+    // Tarjeta de Efecto: un glifo que muestra el efecto y cambia con el valor, el valor en grande,
+    // nombre, descripcion y, debajo, el deslizador (el hijo).
+    component TarjetaEfecto: Rectangle {
+        id: te
+        property string glifo: "refraccion"     // refraccion | desenfoque | aberracion | brillo
+        property string titulo
+        property string que
+        property real vivo: 0
+        readonly property real v: vivo / 100
+        default property alias control: ranuraTe.data
+        // El buscador de Ajustes baja hasta aqui y lo ilumina un momento.
+        property string sub: que
+        function destello() { luzDestello.restart() }
+        Rectangle {
+            id: luzDestello
+            anchors.fill: parent; radius: parent.radius; color: Estilo.texto; opacity: 0; z: 5
+            function restart() { anim.restart() }
+            SequentialAnimation {
+                id: anim
+                PauseAnimation { duration: Estilo.t(260) }
+                NumberAnimation { target: luzDestello; property: "opacity"; to: 0.12; duration: Estilo.t(180) }
+                NumberAnimation { target: luzDestello; property: "opacity"; to: 0; duration: Estilo.t(900) }
+            }
+        }
+        width: parent ? parent.width : 0
+        height: columnaTe.implicitHeight + 22
+        radius: 14; color: Estilo.tarjeta
+        border.width: 1; border.color: Estilo.borde
+        Column {
+            id: columnaTe
+            x: 14; y: 10; width: parent.width - 28; spacing: 0
+            Item {
+                width: parent.width; height: 34
+                Rectangle {
+                    width: 34; height: 34; radius: 10; color: Estilo.hundido
+                    border.width: 1; border.color: Estilo.borde
+                    Item {
+                        anchors.centerIn: parent; width: 22; height: 22
+                        // refraccion: un cuadrado dentro de otro que crece
+                        Item {
+                            anchors.fill: parent; visible: te.glifo === "refraccion"
+                            Rectangle { anchors.fill: parent; radius: 7; color: "transparent"; border.width: 1.5; border.color: Estilo.texto }
+                            Rectangle { anchors.centerIn: parent; width: 8 + 8 * te.v; height: width; radius: 3; color: "transparent"; border.width: 1.5; border.color: Estilo.texto; opacity: 0.5 }
+                        }
+                        // desenfoque: cuatro puntos que se difuminan
+                        Item {
+                            anchors.fill: parent; visible: te.glifo === "desenfoque"
+                            layer.enabled: visible
+                            layer.effect: MultiEffect { blurEnabled: true; blurMax: 16; blur: te.v * 0.9 }
+                            Repeater {
+                                model: [[3, 4], [13, 3], [7, 13], [15, 14]]
+                                Rectangle { required property var modelData; x: modelData[0]; y: modelData[1]; width: 5; height: 5; radius: 2.5; color: Estilo.texto }
+                            }
+                        }
+                        // aberracion: dos aros que se separan
+                        Item {
+                            anchors.fill: parent; visible: te.glifo === "aberracion"
+                            Rectangle { x: 3 - 3 * te.v; y: 3; width: 16; height: 16; radius: 8; color: "transparent"; border.width: 1.5; border.color: Estilo.texto }
+                            Rectangle { x: 3 + 3 * te.v; y: 3; width: 16; height: 16; radius: 8; color: "transparent"; border.width: 1.5; border.color: Estilo.texto2 }
+                        }
+                        // brillo: el canto de arriba a la izquierda se enciende
+                        Item {
+                            anchors.fill: parent; visible: te.glifo === "brillo"
+                            Rectangle { anchors.fill: parent; radius: 7; color: "transparent"; border.width: 1.5; border.color: Estilo.apagado }
+                            Rectangle { x: 6; y: 0; width: 8; height: 2.4; radius: 1.2; color: Estilo.texto; opacity: 0.25 + 0.75 * te.v }
+                            Rectangle { x: 0; y: 6; width: 2.4; height: 8; radius: 1.2; color: Estilo.texto; opacity: 0.25 + 0.75 * te.v }
+                        }
+                    }
+                }
+                Row {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    spacing: 2
+                    TextoVivo { text: String(Math.round(te.vivo)); color: Estilo.texto; font { family: Estilo.fuenteMono; pixelSize: 22; letterSpacing: -0.4 } }
+                    Text { y: 8; text: "%"; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 12 } }
+                }
+            }
+            Item { width: 1; height: 8 }
+            Texto { text: te.titulo; font { pixelSize: 14; weight: Font.DemiBold } }
+            Item { width: 1; height: 2 }
+            Texto { width: parent.width; text: te.que; color: Estilo.texto2; elide: Text.ElideRight; font.pixelSize: 12 }
+            Item { id: ranuraTe; width: parent.width; height: 22 }
+        }
+    }
+    // Preset de Liquid glass: nombre y sus cuatro numeros. El elegido va en blanco (par invertido).
+    component TarjetaPreset: Rectangle {
+        id: tp
+        property string nombre
+        property string numeros
+        property bool elegido: false
+        signal elegir()
+        width: parent ? parent.width : 0; height: 44; radius: 12
+        color: elegido ? Estilo.texto : zonaTp.containsMouse ? Estilo.aclarar(Estilo.tarjeta) : Estilo.tarjeta
+        border.width: elegido ? 0 : 1; border.color: Estilo.borde
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(300); easing.type: Easing.OutCubic } }
+        Behavior on border.width { NumberAnimation { duration: Estilo.t(300) } }
+        // Al elegirlo, un pequeno salto con rebote.
+        onElegidoChanged: if (elegido) pop.restart()
+        NumberAnimation { id: pop; target: tp; property: "scale"; from: 0.9; to: 1; duration: Estilo.t(380); easing.type: Easing.OutBack; easing.overshoot: Estilo.o(2.2) }
+        Column {
+            anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+            spacing: 3
+            Texto { text: tp.nombre; color: tp.elegido ? Estilo.fondo : Estilo.texto; font { pixelSize: 14; weight: Font.DemiBold }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(300); easing.type: Easing.OutCubic } } }
+            Text { text: tp.numeros; color: tp.elegido ? Qt.alpha(Estilo.fondo, 0.6) : Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(300); easing.type: Easing.OutCubic } } }
+        }
+        MouseArea { id: zonaTp; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tp.elegir() }
+    }
+    // Tarjeta de "Donde se aplica": dibujo de lo que afecta, titulo, descripcion, etiqueta y llave.
+    component TarjetaAplica: Rectangle {
+        id: ta
+        property string glifo: "dock"           // dock | ventana | aviso
+        property string titulo
+        property string que
+        property string etiqueta: ""
+        property bool encendido: false
+        property bool atenuada: false
+        signal cambiar(bool v)
+        // El buscador de Ajustes baja hasta aqui y lo ilumina un momento.
+        property string sub: que
+        function destello() { luzDestello.restart() }
+        Rectangle {
+            id: luzDestello
+            anchors.fill: parent; radius: parent.radius; color: Estilo.texto; opacity: 0; z: 5
+            function restart() { anim.restart() }
+            SequentialAnimation {
+                id: anim
+                PauseAnimation { duration: Estilo.t(260) }
+                NumberAnimation { target: luzDestello; property: "opacity"; to: 0.12; duration: Estilo.t(180) }
+                NumberAnimation { target: luzDestello; property: "opacity"; to: 0; duration: Estilo.t(900) }
+            }
+        }
+        readonly property color tinta: encendido && !atenuada ? Estilo.texto : Estilo.texto3
+        width: parent ? parent.width : 0
+        height: Math.max(72, textosTa.implicitHeight + 28)
+        radius: 14; color: Estilo.tarjeta
+        border.width: 1; border.color: encendido && !atenuada ? Qt.alpha(Estilo.texto, 0.3) : Estilo.borde
+        Behavior on border.color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
+        opacity: atenuada ? 0.4 : 1
+        enabled: !atenuada
+        Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
+        Rectangle {
+            id: marcoTa
+            x: 14; anchors.verticalCenter: parent.verticalCenter
+            width: 56; height: 44; radius: 10; color: Estilo.hundido
+            border.width: 1; border.color: Estilo.borde
+            Item {
+                anchors.centerIn: parent; width: 36; height: 24
+                Item {
+                    anchors.fill: parent; visible: ta.glifo === "dock"
+                    Rectangle { x: 0; y: 8; width: 36; height: 14; radius: 6; color: "transparent"; border.width: 1.5; border.color: ta.tinta; Behavior on border.color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } } }
+                    Repeater {
+                        model: [6, 15, 24]
+                        Rectangle { required property int modelData; x: modelData; y: 12; width: 6; height: 6; radius: 2; color: ta.tinta; Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } } }
+                    }
+                }
+                Item {
+                    anchors.fill: parent; visible: ta.glifo === "ventana"
+                    Rectangle { x: 4; y: 1; width: 28; height: 22; radius: 5; color: "transparent"; border.width: 1.5; border.color: ta.tinta; Behavior on border.color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } } }
+                    Rectangle { x: 9; y: 6; width: 3; height: 3; radius: 1.5; color: ta.tinta }
+                    Rectangle { x: 14; y: 6; width: 3; height: 3; radius: 1.5; color: ta.tinta }
+                    Rectangle { x: 9; y: 13; width: 12; height: 1.5; radius: 0.75; color: ta.tinta }
+                    Rectangle { x: 9; y: 17; width: 8; height: 1.5; radius: 0.75; color: ta.tinta }
+                }
+                Item {
+                    anchors.fill: parent; visible: ta.glifo === "aviso"
+                    Rectangle { x: 0; y: 4; width: 36; height: 16; radius: 6; color: "transparent"; border.width: 1.5; border.color: ta.tinta; Behavior on border.color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } } }
+                    Rectangle { x: 5; y: 9; width: 6; height: 6; radius: 3; color: ta.tinta }
+                    Rectangle { x: 15; y: 9; width: 15; height: 1.5; radius: 0.75; color: ta.tinta }
+                    Rectangle { x: 15; y: 13; width: 10; height: 1.5; radius: 0.75; color: ta.tinta }
+                }
+            }
+        }
+        Column {
+            id: textosTa
+            x: 14 + 56 + 14; anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - x - 46 - 14 - 12
+            spacing: 2
+            Texto { width: parent.width; text: ta.titulo; elide: Text.ElideRight; font { pixelSize: 14; weight: Font.DemiBold } }
+            Texto { width: parent.width; text: ta.que; color: Estilo.texto2; wrapMode: Text.WordWrap; font.pixelSize: 12 }
+            Rectangle {
+                visible: ta.etiqueta !== ""
+                width: etiquetaTa.implicitWidth + 12; height: 17; radius: 6; color: "transparent"
+                border.width: 1; border.color: Estilo.borde
+                Text { id: etiquetaTa; anchors.centerIn: parent; text: ta.etiqueta; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 10; letterSpacing: 0.6 } }
+            }
+        }
+        Llave { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } encendido: ta.encendido; onCambiar: v => ta.cambiar(v) }
+    }
     // Interruptor suelto (para la columna "Ahora" de las tablas).
     component Llave: Rectangle {
         id: llave
@@ -4697,7 +5752,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         signal cambiar(bool v)
         width: 46; height: 26; radius: 13
         color: zLlave.containsMouse ? Estilo.aclarar(encendido ? Estilo.acento : Estilo.apagado) : encendido ? Estilo.acento : Estilo.apagado
-        Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
         Rectangle {
             y: 3; width: 20; height: 20; radius: 10
             color: llave.encendido ? Estilo.sobreAcento : Estilo.texto2
@@ -4705,6 +5760,218 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
             Behavior on x { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
         }
         MouseArea { id: zLlave; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: llave.cambiar(!llave.encendido) }
+    }
+    // ---- Cursor: glifos y tarjetas de la pagina de la estela ----
+    // Glifos de 24x24, los mismos trazos de la maqueta aprobada.
+    component GlifoEstela: Item {
+        id: ge
+        property string nombre: "gota"      // gota | reloj | brujula | cursor | velocidad | pantalla
+        width: 24; height: 24
+        Shape {
+            anchors.fill: parent; visible: ge.nombre === "gota"
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"; strokeColor: Estilo.texto; strokeWidth: 1.7; joinStyle: ShapePath.RoundJoin
+                PathSvg { path: "M12 3.2C12 3.2 5.6 10.3 5.6 14.6a6.4 6.4 0 0 0 12.8 0C18.4 10.3 12 3.2 12 3.2Z" }
+            }
+            ShapePath {
+                strokeWidth: -1; fillColor: Estilo.texto
+                PathSvg { path: "M6.2 15A5.8 5.8 0 0 0 17.8 15Z" }
+            }
+        }
+        Shape {
+            anchors.fill: parent; visible: ge.nombre === "reloj"
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"; strokeColor: Estilo.texto; strokeWidth: 1.7
+                PathSvg { path: "M20.4 12A8.4 8.4 0 1 1 3.6 12A8.4 8.4 0 1 1 20.4 12Z" }
+            }
+            ShapePath {
+                fillColor: "transparent"; strokeColor: Estilo.texto; strokeWidth: 1.7; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                PathSvg { path: "M12 7.2V12l3.4 2" }
+            }
+        }
+        Shape {
+            anchors.fill: parent; visible: ge.nombre === "brujula"
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"; strokeColor: Estilo.texto; strokeWidth: 1.7
+                PathSvg { path: "M20.2 12.6A8.2 8.2 0 1 1 3.8 12.6A8.2 8.2 0 1 1 20.2 12.6Z" }
+            }
+            ShapePath {
+                fillColor: "transparent"; strokeColor: Estilo.texto; strokeWidth: 1.7; capStyle: ShapePath.RoundCap
+                PathSvg { path: "M12 12.6l4.1-4.5" }
+            }
+            ShapePath {
+                strokeWidth: -1; fillColor: Estilo.texto
+                PathSvg { path: "M13.7 12.6A1.7 1.7 0 1 1 10.3 12.6A1.7 1.7 0 1 1 13.7 12.6Z" }
+            }
+        }
+        Shape {
+            anchors.fill: parent; visible: ge.nombre === "cursor"
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeWidth: -1; fillColor: Qt.alpha(Estilo.texto, 0.35)
+                PathSvg { path: "M5.7 12A1.1 1.1 0 1 1 3.5 12A1.1 1.1 0 1 1 5.7 12Z" }
+            }
+            ShapePath {
+                strokeWidth: -1; fillColor: Qt.alpha(Estilo.texto, 0.65)
+                PathSvg { path: "M8.8 12A1.2 1.2 0 1 1 6.4 12A1.2 1.2 0 1 1 8.8 12Z" }
+            }
+            ShapePath {
+                fillColor: Estilo.texto; strokeColor: Estilo.texto; strokeWidth: 0.8; joinStyle: ShapePath.RoundJoin
+                PathSvg { path: "M11 4.5L11 19.3L14.1 16.3L16.7 21.9L19.1 20.8L16.6 15.4L20.8 15Z" }
+            }
+        }
+        Shape {
+            anchors.fill: parent; visible: ge.nombre === "velocidad"
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"; strokeColor: Estilo.texto; strokeWidth: 1.7; capStyle: ShapePath.RoundCap
+                PathSvg { path: "M2.8 7.5h4.4M2.2 12h4.8M3 16.5h3.6" }
+            }
+            ShapePath {
+                fillColor: Estilo.texto; strokeColor: Estilo.texto; strokeWidth: 0.8; joinStyle: ShapePath.RoundJoin
+                PathSvg { path: "M10.6 3.4L10.6 18.6L13.8 15.5L16.5 21.4L19 20.2L16.4 14.7L20.8 14.2Z" }
+            }
+        }
+        Shape {
+            anchors.fill: parent; visible: ge.nombre === "pantalla"
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"; strokeColor: Estilo.texto; strokeWidth: 1.7
+                PathSvg { path: "M6.1 5.5H17.9A2.6 2.6 0 0 1 20.5 8.1V15.4A2.6 2.6 0 0 1 17.9 18H6.1A2.6 2.6 0 0 1 3.5 15.4V8.1A2.6 2.6 0 0 1 6.1 5.5Z" }
+            }
+            ShapePath {
+                strokeWidth: -1; fillColor: Estilo.texto
+                PathSvg { path: "M10.3 9.2A0.9 0.9 0 0 1 11.2 10.1V13.5A0.9 0.9 0 0 1 9.4 13.5V10.1A0.9 0.9 0 0 1 10.3 9.2Z" }
+            }
+            ShapePath {
+                strokeWidth: -1; fillColor: Estilo.texto
+                PathSvg { path: "M13.7 9.2A0.9 0.9 0 0 1 14.6 10.1V13.5A0.9 0.9 0 0 1 12.8 13.5V10.1A0.9 0.9 0 0 1 13.7 9.2Z" }
+            }
+        }
+    }
+    // Tarjeta de la estela con deslizador al pie: valor grande, glifo, nombre y explicacion.
+    component TarjetaEstelaDeslizador: Rectangle {
+        id: td
+        property string titulo
+        property string sub
+        property string glifo
+        property string unidad
+        property real desde: 0
+        property real hasta: 100
+        property real valor: 0
+        property bool atenuada: false
+        property real alto: 174
+        readonly property real vivo: desl.vivo
+        signal movido(real v)
+        signal cambiar(real v)
+        function destello() { luzDestello.restart() }
+        width: parent ? parent.width : 0; height: alto; radius: 14
+        color: Estilo.tarjeta; border.width: 1; border.color: Estilo.borde
+        opacity: atenuada ? 0.4 : 1
+        enabled: !atenuada
+        Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
+        Rectangle {
+            id: luzDestello
+            anchors.fill: parent; radius: parent.radius; color: Estilo.texto; opacity: 0; z: 5
+            function restart() { anim.restart() }
+            SequentialAnimation {
+                id: anim
+                PauseAnimation { duration: Estilo.t(260) }
+                NumberAnimation { target: luzDestello; property: "opacity"; to: 0.12; duration: Estilo.t(180) }
+                NumberAnimation { target: luzDestello; property: "opacity"; to: 0; duration: Estilo.t(900) }
+            }
+        }
+        Rectangle {
+            x: 16; y: 16; width: 38; height: 38; radius: 11
+            color: Estilo.hundido; border.width: 1; border.color: Estilo.borde
+            GlifoEstela { anchors.centerIn: parent; nombre: td.glifo }
+        }
+        Row {
+            anchors { right: parent.right; rightMargin: 16; top: parent.top; topMargin: 21 }
+            spacing: 4
+            TextoVivo {
+                id: valorTd
+                text: String(Math.round(td.vivo)); color: Estilo.texto
+                font { family: Estilo.fuenteMono; pixelSize: 26; letterSpacing: -0.4 }
+            }
+            Text {
+                text: td.unidad; y: valorTd.height - implicitHeight - 3; color: Estilo.texto2
+                font { family: Estilo.fuenteMono; pixelSize: 12 }
+            }
+        }
+        Texto {
+            x: 16; y: 66; width: parent.width - 32; elide: Text.ElideRight; text: td.titulo
+            font { pixelSize: 15; weight: Font.DemiBold; letterSpacing: -0.1 }
+        }
+        Texto {
+            x: 16; y: 87; width: parent.width - 32; elide: Text.ElideRight; text: td.sub
+            color: Estilo.texto2; font.pixelSize: 12
+        }
+        Item {
+            x: 16; y: td.height - 16 - height; width: td.width - 32; height: 22
+            DeslizadorAncho {
+                id: desl
+                desde: td.desde; hasta: td.hasta; valor: td.valor
+                onVivoChanged: td.movido(vivo)
+                onSoltado: v => td.cambiar(v)
+            }
+        }
+    }
+    // Tarjeta de la estela con interruptor: glifo, nombre, explicacion y pie ENCENDIDO/APAGADO.
+    component TarjetaEstelaLlave: Rectangle {
+        id: tl
+        property string titulo
+        property string sub
+        property string glifo
+        property bool encendido: false
+        property bool atenuada: false
+        property real alto: 174
+        signal cambiar(bool v)
+        function destello() { luzDestello.restart() }
+        width: parent ? parent.width : 0; height: alto; radius: 14
+        color: Estilo.tarjeta; border.width: 1
+        border.color: encendido && !atenuada ? Qt.alpha(Estilo.texto, 0.30) : Estilo.borde
+        Behavior on border.color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
+        opacity: atenuada ? 0.4 : 1
+        enabled: !atenuada
+        Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
+        Rectangle {
+            id: luzDestello
+            anchors.fill: parent; radius: parent.radius; color: Estilo.texto; opacity: 0; z: 5
+            function restart() { anim.restart() }
+            SequentialAnimation {
+                id: anim
+                PauseAnimation { duration: Estilo.t(260) }
+                NumberAnimation { target: luzDestello; property: "opacity"; to: 0.12; duration: Estilo.t(180) }
+                NumberAnimation { target: luzDestello; property: "opacity"; to: 0; duration: Estilo.t(900) }
+            }
+        }
+        Rectangle {
+            x: 16; y: 16; width: 38; height: 38; radius: 11
+            color: Estilo.hundido; border.width: 1; border.color: Estilo.borde
+            GlifoEstela { anchors.centerIn: parent; nombre: tl.glifo }
+        }
+        Llave {
+            anchors { right: parent.right; rightMargin: 16; top: parent.top; topMargin: 22 }
+            encendido: tl.encendido; onCambiar: v => tl.cambiar(v)
+        }
+        Texto {
+            x: 16; y: 66; width: parent.width - 32; elide: Text.ElideRight; text: tl.titulo
+            font { pixelSize: 15; weight: Font.DemiBold; letterSpacing: -0.1 }
+        }
+        Texto {
+            x: 16; y: 87; width: parent.width - 32; elide: Text.ElideRight; text: tl.sub
+            color: Estilo.texto2; font.pixelSize: 12
+        }
+        Text {
+            anchors { left: parent.left; leftMargin: 16; bottom: parent.bottom; bottomMargin: 16 }
+            height: 22; verticalAlignment: Text.AlignVCenter
+            text: tl.encendido ? "ENCENDIDO" : "APAGADO"; color: Estilo.texto2
+            font { family: Estilo.fuenteMono; pixelSize: 11; letterSpacing: 0.8 }
+        }
     }
     // Pieza en miniatura sobre el fondo real, con vidrio (el fondo de detras desenfocado, un poco
     // agrandado por la refraccion, con canto brillante y filo de color) o solida.
@@ -4748,7 +6015,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Estilo.linea; visible: fav.parent && fav.parent.children[0] !== fav }
         Item {
             width: parent.width; height: 62
-            Rectangle { anchors { fill: parent; margins: 3 } radius: 10; color: zFav.containsMouse ? Estilo.realce : Estilo.nada; Behavior on color { ColorAnimation { duration: Estilo.t(140) } } }
+            Rectangle { anchors { fill: parent; margins: 3 } radius: 10; color: zFav.containsMouse ? Estilo.realce : Estilo.nada; Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } } }
             Column {
                 x: 18; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 70; spacing: 2
                 Texto { text: fav.titulo; font { pixelSize: 15; weight: Font.DemiBold } }
@@ -4795,7 +6062,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                         width: 26; height: 20; radius: 6
                         color: casilla.elegida ? Estilo.acento : zCasilla.containsMouse ? Estilo.realce : Estilo.nada
                         border.width: casilla.elegida ? 0 : 1; border.color: zCasilla.containsMouse ? Estilo.texto2 : Estilo.borde
-                        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                         MouseArea {
                             id: zCasilla
                             anchors.fill: parent; anchors.margins: -2
@@ -4927,7 +6194,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         Rectangle {
             anchors { fill: parent; margins: 3 }
             radius: 9; color: zMm.containsMouse ? Estilo.realce : Estilo.nada
-            Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         }
         Row {
             anchors.centerIn: parent; spacing: 4
@@ -4973,7 +6240,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                 Rectangle {
                     anchors { fill: parent; margins: 3 }
                     radius: 9; color: zPleg.containsMouse ? Estilo.realce : Estilo.nada
-                    Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                 }
                 Rectangle {
                     x: 12; anchors.verticalCenter: parent.verticalCenter
@@ -5028,7 +6295,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         Rectangle {
             anchors { fill: parent; margins: 3 }
             radius: 9; color: zonaFila.containsMouse ? Estilo.realce : Estilo.nada
-            Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         }
         function destello() { brillo.restart() }
         Rectangle {
@@ -5069,7 +6336,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         Rectangle {
             width: 34; height: 20; radius: 10
             color: zInter.containsMouse ? Estilo.aclarar(inter.encendido ? Estilo.acento : Estilo.apagado) : inter.encendido ? Estilo.acento : Estilo.apagado
-            Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
             Rectangle {
                 y: 2; width: 16; height: 16; radius: 8; color: inter.encendido ? Estilo.sobreAcento : Estilo.texto2
                 x: inter.encendido ? 16 : 2
@@ -5095,8 +6362,9 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         property var elegida
         property var apagadas: []
         property bool grande: false
+        property real ancho: 0          // > 0: reparte las opciones por igual en ese ancho
         signal elegir(var clave)
-        width: filaSeg.width + 6; height: grande ? 38 : 26; radius: grande ? 11 : 9; color: Estilo.hundido
+        width: ancho > 0 ? ancho : filaSeg.width + 6; height: grande ? 38 : 26; radius: grande ? 11 : 9; color: Estilo.hundido
         border.width: grande ? 1 : 0; border.color: Estilo.borde
         // pastilla que se desliza a la opcion elegida
         Rectangle {
@@ -5119,12 +6387,13 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                     required property int index
                     readonly property bool apagada: cs.apagadas.some(a => a === cs.claves[index])
                     text: modelData
+                    width: cs.ancho > 0 ? (cs.ancho - 6) / cs.opciones.length : implicitWidth; horizontalAlignment: Text.AlignHCenter
                     leftPadding: cs.grande ? 14 : 10; rightPadding: cs.grande ? 14 : 10; topPadding: 4; bottomPadding: 4
                     font.pixelSize: cs.grande ? 14 : 12
                     font.weight: cs.claves[index] === cs.elegida ? Font.DemiBold : Font.Normal
                     opacity: apagada ? 0.4 : 1
                     color: cs.claves[index] === cs.elegida ? Estilo.enActivo : zSeg.containsMouse && !apagada ? Estilo.texto : Estilo.texto2
-                    Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
                     MouseArea { cursorShape: apagada ? Qt.ArrowCursor : Qt.PointingHandCursor; id: zSeg; hoverEnabled: true; anchors.fill: parent; onClicked: if (!parent.apagada) cs.elegir(cs.claves[index]) }
                 }
             }
@@ -5176,7 +6445,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                 onReleased: cd.soltado(cd.vivo)
             }
         }
-        Texto { width: 48; horizontalAlignment: Text.AlignRight; text: Math.round(cd.vivo) + cd.unidad; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 13 } anchors.verticalCenter: parent.verticalCenter }
+        TextoVivo { width: 48; horizontalAlignment: Text.AlignRight; text: Math.round(cd.vivo) + cd.unidad; color: Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 13 } anchors.verticalCenter: parent.verticalCenter }
     }
     // Editor de secciones de la barra lateral: a la izquierda una miniatura de la barra con
     // un bloque por seccion, que se reordenan arrastrandolos (los demas le hacen hueco); a la
@@ -5228,7 +6497,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         readonly property var musica: Mpris.players.values.find(pl => pl.isPlaying) ?? Mpris.players.values[0] ?? null
         readonly property string arteMusica: musica ? musica.trackArtUrl || "" : ""
         // Colores de los niveles en la miniatura: los de la barra (ambar en Onix, el acento en los demas).
-        function tinteNivel(i) { return Estilo.coloresIos ? ["#fff1d6", "#ff9f1a", "#ffc94d"][i] : Estilo.ios(["", "mic", "brillo"][i]); }
+        function tinteNivel(i) { return Estilo.mezclar(Estilo.acento, ["#fff1d6", "#ff9f1a", "#ffc94d"][i], Estilo.mezclaIos); }
         readonly property var muestraNiveles: [0.8, 0.5, 0.7]
 
         // ---- Pantalla en miniatura ----
@@ -5246,7 +6515,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
 
             Rectangle {
                 id: mini
-                readonly property real anchoVivo: typeof ctlAnchoBarra !== "undefined" ? ctlAnchoBarra.vivo : Estilo.barra.ancho
+                readonly property real anchoVivo: paginaBarra.anchoVivo
                 width: anchoVivo * 0.5
                 height: Math.min(ed.altoMini, pantallaMini.height - 36)
                 x: Estilo.barra.lado === "izquierda" ? 12 : pantallaMini.width - width - 12
@@ -6010,7 +7279,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                             width: 26; height: 36; radius: 8
                             readonly property bool viva: zAsa.containsMouse || filaSec.arrastrando
                             color: viva ? Estilo.realce : Estilo.nada
-                            Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                             Simbolo { anchors.centerIn: parent; text: "drag_indicator"; font.pixelSize: 18; color: asa.viva ? Estilo.texto : Estilo.texto3 }
                             MouseArea {
                                 id: zAsa
@@ -6092,7 +7361,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         signal pulsado()
         width: tb.implicitWidth + 32; height: 34; radius: 17
         color: zb.containsMouse ? Estilo.aclarar(fondo) : fondo
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         scale: zb.pressed ? 0.95 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(zb.pressed ? 90 : 300); easing.type: zb.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(1.8) } }
         Texto { id: tb; anchors.centerIn: parent; text: bot.texto; color: bot.colorTexto; font.weight: Font.DemiBold }
@@ -6272,7 +7541,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
                             text: modelData; font.pixelSize: 13
                             font.weight: pagina.parte === index ? Font.DemiBold : Font.Normal
                             color: pagina.parte === index ? Estilo.enActivo : zPestana.containsMouse ? Estilo.texto : Estilo.texto2
-                            Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
+                            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
                         }
                         MouseArea { id: zPestana; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pagina.parte = index }
                     }
@@ -6315,21 +7584,6 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
     }
 
     // Texto que, al cambiar, se desvanece y vuelve a aparecer subiendo 4 px.
-    component TextoCambiante: Text {
-        id: tc
-        transform: Translate { id: tcY }
-        onTextChanged: cambioTexto.restart()
-        SequentialAnimation {
-            id: cambioTexto
-            PropertyAction { target: tc; property: "opacity"; value: 0 }
-            PropertyAction { target: tcY; property: "y"; value: 4 }
-            ParallelAnimation {
-                NumberAnimation { target: tc; property: "opacity"; to: 1; duration: Estilo.t(260); easing.type: Easing.OutCubic }
-                NumberAnimation { target: tcY; property: "y"; to: 0; duration: Estilo.t(380); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaRebote }
-            }
-        }
-    }
-
     // Imagen con esquinas redondeadas.
     component Redondeada: ClippingRectangle {
         id: red
@@ -6408,7 +7662,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
             Rectangle {
                 anchors.fill: parent; radius: dk.radio
                 color: dk.asp.relleno
-                Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                 gradient: dk.asp.reflejo > 0 ? reflejoMd : null
                 Gradient {
                     id: reflejoMd
@@ -6551,7 +7805,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         signal pulsado()
         width: colPaso.implicitWidth + 24; height: colPaso.implicitHeight + 16; radius: 12
         color: zPaso.containsMouse || activeFocus ? Estilo.realce : Estilo.nada
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         activeFocusOnTab: true
         Keys.onReturnPressed: pulsado()
         Keys.onSpacePressed: pulsado()
@@ -6580,7 +7834,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         width: textoBg.implicitWidth + 30; height: 36; radius: 10
         color: principal ? (zBg.containsMouse ? Estilo.aclarar(Estilo.activo) : Estilo.activo) : (zBg.containsMouse ? Estilo.realce : Estilo.nada)
         border.width: principal ? 0 : 1; border.color: Estilo.borde
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         Text {
             id: textoBg
             anchors.centerIn: parent
@@ -6622,7 +7876,7 @@ echo "ver $(git -C "$HOME/menisco-dots" log -1 --format=%h 2>/dev/null)"`]
         // Elegida: solo el borde del acento (1.5 px), sin relleno.
         color: zonaTm.containsMouse && !elegido ? Estilo.realce : Estilo.tarjeta
         border.width: elegido ? 1.5 : 1; border.color: elegido ? Estilo.acento : Estilo.borde
-        Behavior on color { ColorAnimation { duration: Estilo.t(160) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(160) } }
         scale: zonaTm.pressed ? 0.96 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(120); easing.type: Easing.OutCubic } }
         MuestraDock { x: 6; y: 6; width: parent.width - 12; height: 72; radius: 10; material: tm.modelData[0]; icono: 14; manchas: true }

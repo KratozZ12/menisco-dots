@@ -102,7 +102,7 @@ PanelWindow {
         width: (columna.width - 10) / 2; height: 40; radius: 12
         color: principal ? Estilo.acento : zona.containsMouse ? Estilo.realce : Estilo.tarjeta
         border.width: principal ? 0 : 1; border.color: Estilo.borde
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         scale: zona.pressed ? 0.95 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(zona.pressed ? 80 : 340); easing.type: zona.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2.2) } }
         Row {

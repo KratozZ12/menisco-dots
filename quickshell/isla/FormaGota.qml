@@ -1,7 +1,9 @@
 import QtQuick
 import "formas.js" as Formas
+import "iconicos.js" as Iconicos
 
-// Dibujo quieto de una gota (forma, color y dos ojos), para elegirla en Ajustes.
+// Dibujo quieto de una gota (forma, color y dos ojos), para elegirla en Ajustes. Las iconicas
+// (iconicos.js) traen sus propios colores: ahi el color no se usa.
 Canvas {
     id: dibujo
     property string forma: "esfera"
@@ -11,6 +13,7 @@ Canvas {
     onPaint: {
         const ctx = getContext("2d");
         ctx.reset();
+        if (Iconicos.es(forma)) { Iconicos.dibujar(ctx, forma, width / 2, height / 2, Math.min(width, height) * 0.4); return; }
         const r = Formas.radios(forma), n = r.length, R = Math.min(width, height) * 0.45, cx = width / 2, cy = height / 2;
         ctx.fillStyle = color;
         ctx.beginPath();

@@ -30,7 +30,7 @@ PanelWindow {
     // La oreja del marco (BotonBarra) se ensancha para guardarla.
     Binding { target: Estilo; property: "anchoBandeja"; value: bandeja.visible ? bandeja.implicitWidth : 0 }
     implicitWidth: fila.implicitWidth + 8
-    implicitHeight: 34 + 4 + Estilo.grosorMarco
+    implicitHeight: 34 + 4 + Estilo.anchoMarco
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
     WlrLayershell.namespace: "bandeja"
@@ -39,10 +39,15 @@ PanelWindow {
     Rectangle {
         id: pastilla
         x: bandeja.junto ? Estilo.xBandeja : bandeja.izquierda ? bandeja.separacion : bandeja.width - bandeja.separacion - width
-        y: 4 + Estilo.grosorMarco
+        y: 4 + Estilo.grosorVisto
         width: fila.implicitWidth + 8; height: 34
-        radius: height / 2
-        color: Estilo.fondo
+        color: "transparent"
+        FondoBoton {
+            anchors.fill: parent
+            primero: Estilo.bandejaPrimero; ultimo: Estilo.bandejaUltimo
+            volteado: Estilo.sesgoVolteado(bandeja.zona)
+            subir: 4 + Estilo.anchoMarco
+        }
 
         Row {
             id: fila
@@ -56,7 +61,7 @@ PanelWindow {
                     required property var modelData
                     width: 26; height: 26; radius: 13
                     color: zona.containsMouse || (menu.visible && menu.item === modelData) ? Estilo.realce : Estilo.nada
-                    Behavior on color { ColorAnimation { duration: Estilo.t(120) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(120) } }
                     scale: zona.pressed ? 0.86 : 1
                     Behavior on scale { NumberAnimation { duration: Estilo.t(zona.pressed ? 80 : 420); easing.type: zona.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2.6) } }
 
@@ -169,7 +174,7 @@ PanelWindow {
                         height: separador ? 9 : 32
                         radius: 9
                         color: !separador && opcion.containsMouse && modelData.enabled ? Estilo.realce : Estilo.nada
-                        Behavior on color { ColorAnimation { duration: Estilo.t(120) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(120) } }
                         scale: opcion.pressed ? 0.96 : 1
                         Behavior on scale { NumberAnimation { duration: Estilo.t(140); easing.type: Easing.OutCubic } }
 

@@ -308,7 +308,7 @@ PanelWindow {
                     required property int index
                     width: listaV.width; height: 40; radius: 10
                     color: zonaV.containsMouse ? Estilo.realce : Estilo.nada
-                    Behavior on color { ColorAnimation { duration: Estilo.t(120) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(120) } }
                     // cada fila llega un poco despues que la anterior
                     opacity: Math.max(0, Math.min(1, cajaVentanas.entra * 3 - index * 0.35))
                     scale: zonaV.pressed ? 0.97 : 1
@@ -364,7 +364,7 @@ PanelWindow {
                             Rectangle {
                                 anchors.fill: parent; radius: 15
                                 color: !on && zonaModo.containsMouse ? Estilo.realce : Estilo.nada
-                                Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                             }
                             Row {
                                 id: filaModo
@@ -372,9 +372,9 @@ PanelWindow {
                                 scale: zonaModo.pressed ? 0.88 : 1
                                 Behavior on scale { NumberAnimation { duration: Estilo.t(zonaModo.pressed ? 80 : 380); easing.type: zonaModo.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2.6) } }
                                 Simbolo { text: modelData[1]; color: on ? Estilo.iconoActivo : Estilo.texto; anchors.verticalCenter: parent.verticalCenter
-                                    Behavior on color { ColorAnimation { duration: Estilo.t(200) } } }
+                                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } } }
                                 Texto { text: modelData[2]; color: on ? Estilo.enActivo : Estilo.texto; anchors.verticalCenter: parent.verticalCenter
-                                    Behavior on color { ColorAnimation { duration: Estilo.t(200) } } }
+                                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } } }
                             }
                             MouseArea { cursorShape: Qt.PointingHandCursor; id: zonaModo; anchors.fill: parent; hoverEnabled: true; onClicked: cap.ponerModo(modelData[0]) }
                         }
@@ -448,7 +448,7 @@ PanelWindow {
                     width: 70; height: 52; radius: 11
                     color: on ? Estilo.activo : zonaF.containsMouse ? Estilo.realce : Estilo.nada
                     border.width: 1; border.color: on ? Estilo.activoBorde : "transparent"
-                    Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                     // en cascada: cada forma aparece un poco despues que la anterior
                     opacity: Math.max(0, Math.min(1, menu.entra * 2.2 - index * 0.25))
                     scale: zonaF.pressed ? 0.88 : 1
@@ -475,7 +475,7 @@ PanelWindow {
         width: filaOp.implicitWidth + 18; height: 34; radius: 11
         color: encendida ? Estilo.activo : zonaOp.containsMouse ? Estilo.realce : Estilo.nada
         border.width: 1; border.color: encendida ? Estilo.activoBorde : "transparent"
-        Behavior on color { ColorAnimation { duration: Estilo.t(160) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(160) } }
         scale: zonaOp.pressed ? 0.88 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(zonaOp.pressed ? 80 : 380); easing.type: zonaOp.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2.6) } }
         Row {

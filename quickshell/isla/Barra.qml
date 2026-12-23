@@ -20,6 +20,10 @@ PanelWindow {
 
     readonly property bool abierta: raiz.barraAbierta
     property string pagina: "inicio"
+    // Subpaginas en ventana flotante (Ajustes > Barra lateral): la barra se queda y la subpagina sale
+    // en una tarjeta encima. ventanaPag recuerda cual fue, para no encoger la tarjeta mientras se va.
+    readonly property bool flotante: cfg.subpaginas === "flotante"
+    property string ventanaPag: "bt"
     property string confirmar: ""        // "reiniciar" o "apagar" esperan un segundo clic
     property bool menuEnergia: false     // el menu pequeno de Energia (estilo "boton")
 
@@ -66,6 +70,7 @@ PanelWindow {
     function cerrar() { raiz.barraAbierta = false }
     function ejecutar(cmd) { Quickshell.execDetached(cmd) }
     function ir(p) {
+        if (p !== "inicio") { ventanaPag = p; desplazaF.contentY = 0; }
         pagina = p; menuEnergia = false; btInfo = "";
         if (Bluetooth.defaultAdapter && Bluetooth.defaultAdapter.discovering !== (p === "bt")) Bluetooth.defaultAdapter.discovering = p === "bt";
         if (p === "red") leerRed.running = true;
@@ -375,7 +380,7 @@ PanelWindow {
         id: panel
         // Alto = pagina visible; se anima al cambiar de pagina. Si no cabe en la pantalla, la pagina se desplaza.
         readonly property real altoPagina: [pInicio, pBt, pRed, pSonido, pClip].find(p => p.activa)?.implicitHeight ?? 0
-        property real alto: 28 + altoPagina
+        property real alto: 28 + (barra.flotante && barra.pagina !== "inicio" ? Math.max(altoPagina, Math.min(360, ventanaSub.pedido)) : altoPagina)
         // Solo al cambiar de pagina: al abrir, el alto ya debe ser el final (si no, se ve crecer).
         Behavior on alto { enabled: panel.mostrar > 0.99; NumberAnimation { duration: Estilo.t(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
         // Margenes de arriba y abajo segun la altura elegida (abajo deja sitio al dock).
@@ -435,7 +440,7 @@ PanelWindow {
 
             Pagina {
                 id: pInicio
-                activa: barra.pagina === "inicio"
+                activa: barra.pagina === "inicio" || barra.flotante
                 lado: -1
                 spacing: 10
 
@@ -497,6 +502,7 @@ PanelWindow {
 
             Pagina {
                 id: pBt
+                parent: barra.flotante ? cuerpoF : cuerpo
                 activa: barra.pagina === "bt"
                 Volver { text: "Bluetooth" }
                 Interruptor {
@@ -542,6 +548,7 @@ PanelWindow {
 
             Pagina {
                 id: pRed
+                parent: barra.flotante ? cuerpoF : cuerpo
                 activa: barra.pagina === "red"
                 Volver { text: "Red" }
                 Grupo {
@@ -592,6 +599,7 @@ PanelWindow {
 
             Pagina {
                 id: pClip
+                parent: barra.flotante ? cuerpoF : cuerpo
                 activa: barra.pagina === "portapapeles"
                 spacing: 8
                 Volver { text: "Portapapeles" }
@@ -608,6 +616,7 @@ PanelWindow {
 
             Pagina {
                 id: pSonido
+                parent: barra.flotante ? cuerpoF : cuerpo
                 activa: barra.pagina === "sonido"
                 Volver { text: "Salida de sonido" }
                 Grupo {
@@ -641,6 +650,42 @@ PanelWindow {
             }
         }
 
+        // Ventana flotante de una subpagina: el resto de la barra se oscurece; clic fuera, la X o Escape la cierran.
+        Item {
+            id: capaSub
+            readonly property bool abierta: barra.flotante && barra.pagina !== "inicio"
+            property real salir: abierta ? 1 : 0
+            Behavior on salir { NumberAnimation { duration: Estilo.t(capaSub.abierta ? 380 : 200); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+            anchors { fill: parent; rightMargin: barra.derecha ? barra.tapa : 0; leftMargin: barra.derecha ? 0 : barra.tapa }
+            z: 19; visible: salir > 0.01
+            Rectangle { anchors.fill: parent; radius: panel.radius; color: "#000000"; opacity: 0.6 * capaSub.salir }
+            MouseArea { anchors.fill: parent; enabled: capaSub.abierta; hoverEnabled: true; onClicked: barra.ir("inicio"); onWheel: w => w.accepted = true }
+            Rectangle {
+                id: ventanaSub
+                readonly property real pedido: 28 + (({ bt: pBt, red: pRed, sonido: pSonido, portapapeles: pClip })[barra.ventanaPag]?.implicitHeight ?? 0)
+                property real alto: pedido
+                Behavior on alto { enabled: capaSub.salir > 0.99; NumberAnimation { duration: Estilo.t(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+                x: 10; width: parent.width - 20
+                height: Math.min(alto, Math.max(parent.height * 0.75, Math.min(340, parent.height - 20)))      // siempre asoma la barra detras
+                y: (parent.height - height) / 2      // siempre al medio de la barra
+                radius: 18; color: Estilo.fondo; border.width: 1; border.color: Qt.alpha(Estilo.texto, 0.24)
+                opacity: Math.min(1, capaSub.salir * 1.6)
+                transform: Scale {
+                    origin.x: ventanaSub.width / 2; origin.y: ventanaSub.height / 2
+                    xScale: 0.88 + 0.12 * capaSub.salir; yScale: xScale
+                }
+                MouseArea { anchors.fill: parent }
+                Flickable {
+                    id: desplazaF
+                    anchors { fill: parent; margins: 14 }
+                    contentWidth: width; contentHeight: ventanaSub.pedido - 28
+                    clip: true; boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick; interactive: contentHeight > height + 1
+                    Item { id: cuerpoF; width: desplazaF.width; height: desplazaF.contentHeight }
+                }
+            }
+        }
+
         // Menu de Energia (estilo "boton"): el resto de la barra se oscurece; clic fuera o Escape lo cierra.
         Item {
             id: capaEnergia
@@ -666,7 +711,7 @@ PanelWindow {
                             readonly property bool peligro: modelData.id === "apagar" || barra.confirmar === modelData.id
                             width: colMenu.width; height: 40; radius: 10
                             color: zonaMenu.containsMouse ? Estilo.realce : Estilo.nada
-                            Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                             Simbolo { id: icMenu; x: 10; anchors.verticalCenter: parent.verticalCenter; text: filaMenu.modelData.icono; font.pixelSize: 18; color: filaMenu.peligro ? Estilo.peligro : Estilo.texto }
                             Texto {
                                 anchors { left: icMenu.right; leftMargin: 12; verticalCenter: parent.verticalCenter }
@@ -841,7 +886,7 @@ PanelWindow {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: 54; height: 54; radius: 27
                         color: bu.info.activa ? (zonaBu.containsMouse ? Estilo.aclarar(bu.tono) : bu.tono) : zonaBu.containsMouse ? Estilo.realce : Estilo.hover
-                        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                         scale: zonaBu.pressed ? 0.9 : 1
                         Behavior on scale { NumberAnimation { duration: Estilo.t(zonaBu.pressed ? 80 : 360); easing.type: zonaBu.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
                         Simbolo { anchors.centerIn: parent; text: bu.info.icono || ""; relleno: bu.info.activa ? 1 : 0; font.pixelSize: 22; color: bu.info.activa ? Estilo.sobreIos(bu.modelData) : Estilo.texto }
@@ -882,7 +927,7 @@ PanelWindow {
                     readonly property color tinta: info.activa ? Estilo.sobreIos(modelData) : Estilo.texto
                     width: gPi.ancho; height: 54; radius: 27
                     color: info.activa ? (zonaPi.containsMouse ? Estilo.aclarar(tono) : tono) : zonaPi.containsMouse ? Estilo.realce : Estilo.hover
-                    Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                     Simbolo { id: iconoPi; x: 15; anchors.verticalCenter: parent.verticalCenter; text: pi.info.icono || ""; relleno: pi.info.activa ? 1 : 0; font.pixelSize: 20; color: pi.tinta }
                     Column {
                         anchors { left: iconoPi.right; leftMargin: 10; right: tramoPi.visible ? tramoPi.left : parent.right; rightMargin: tramoPi.visible ? 4 : 12; verticalCenter: parent.verticalCenter }
@@ -923,7 +968,7 @@ PanelWindow {
                         readonly property var info: barra.rapido(modelData) || ({})
                         readonly property bool interruptor: !info.flecha && !info.accion
                         width: colLista.width; height: 48
-                        Rectangle { anchors.fill: parent; color: zonaFl.containsMouse ? Estilo.realce : "transparent"; Behavior on color { ColorAnimation { duration: Estilo.t(140) } } }
+                        Rectangle { anchors.fill: parent; color: zonaFl.containsMouse ? Estilo.realce : "transparent"; Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } } }
                         Rectangle { visible: fl.index > 0; width: parent.width; height: 1; color: Estilo.linea }
                         Rectangle {
                             id: cuadroFl
@@ -946,7 +991,7 @@ PanelWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 40; height: 24; radius: 12
                                 color: fl.info.activa ? Estilo.ios("verde") : Estilo.apagado
-                                Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                                 Rectangle {
                                     y: 2; x: fl.info.activa ? 18 : 2
                                     width: 20; height: 20; radius: 10
@@ -986,7 +1031,7 @@ PanelWindow {
                     width: ancho > 0 ? ancho : natural; height: 38; radius: 19
                     color: info.activa ? (zonaCh.containsMouse ? Estilo.aclarar(tono) : tono) : zonaCh.containsMouse ? Estilo.realce : Estilo.tarjeta
                     border.width: 1; border.color: info.activa ? tono : Estilo.borde
-                    Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                     scale: zonaCh.pressed ? 0.94 : 1
                     Behavior on scale { NumberAnimation { duration: Estilo.t(zonaCh.pressed ? 80 : 360); easing.type: zonaCh.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
                     Row {
@@ -1029,7 +1074,7 @@ PanelWindow {
                         color: pa.info.activa ? ((zonaPa.containsMouse || zonaFPa.containsMouse) ? Estilo.aclarar(pa.tono) : pa.tono)
                              : (zonaPa.containsMouse || zonaFPa.containsMouse) ? Estilo.realce : Estilo.hover
                         border.width: 1; border.color: pa.info.activa ? pa.tono : Estilo.linea
-                        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                         Item {
                             anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: tramoPa.visible ? tramoPa.left : parent.right }
                             Simbolo { anchors.centerIn: parent; text: pa.info.icono || ""; relleno: pa.info.activa ? 1 : 0; font.pixelSize: 20; color: pa.tinta }
@@ -1074,7 +1119,7 @@ PanelWindow {
                 if (i === 1) return barra.entrada && barra.entrada.audio && barra.entrada.audio.muted ? "mic_off" : "mic";
                 return "light_mode";
             }
-            function tinte(i) { return Estilo.coloresIos ? ["#fff1d6", "#ff9f1a", "#ffc94d"][i] : Estilo.ios(["", "mic", "brillo"][i]); }
+            function tinte(i) { return Estilo.mezclar(Estilo.acento, ["#fff1d6", "#ff9f1a", "#ffc94d"][i], Estilo.mezclaIos); }
             function nivel(i) {
                 if (i === 0) return barra.salida && barra.salida.audio ? Math.min(1, barra.salida.audio.volume) : 0;
                 if (i === 1) return barra.entrada && barra.entrada.audio ? Math.min(1, barra.entrada.audio.volume) : 0;
@@ -1110,7 +1155,7 @@ PanelWindow {
                     ColumnaNivel {
                         width: filaNiveles.ancho
                         icono: barra.salida && barra.salida.audio && barra.salida.audio.muted ? "volume_off" : "volume_up"
-                        relleno: Estilo.coloresIos ? "#fff1d6" : Estilo.ios(clave)
+                        relleno: Estilo.mezclar(Estilo.acento, "#fff1d6", Estilo.mezclaIos)
                         valor: barra.salida && barra.salida.audio ? Math.min(1, barra.salida.audio.volume) : 0
                         pulsable: true
                         onCambiar: v => { if (barra.salida && barra.salida.audio) { barra.salida.audio.muted = false; barra.salida.audio.volume = v; } }
@@ -1119,7 +1164,7 @@ PanelWindow {
                     ColumnaNivel {
                         width: filaNiveles.ancho
                         icono: barra.entrada && barra.entrada.audio && barra.entrada.audio.muted ? "mic_off" : "mic"; clave: "mic"
-                        relleno: Estilo.coloresIos ? "#ff9f1a" : Estilo.ios(clave)
+                        relleno: Estilo.mezclar(Estilo.acento, "#ff9f1a", Estilo.mezclaIos)
                         valor: barra.entrada && barra.entrada.audio ? Math.min(1, barra.entrada.audio.volume) : 0
                         pulsable: true
                         onCambiar: v => { if (barra.entrada && barra.entrada.audio) { barra.entrada.audio.muted = false; barra.entrada.audio.volume = v; } }
@@ -1129,7 +1174,7 @@ PanelWindow {
                         visible: niveles.columnas === 3
                         width: filaNiveles.ancho
                         icono: "light_mode"; clave: "brillo"
-                        relleno: Estilo.coloresIos ? "#ffc94d" : Estilo.ios(clave)
+                        relleno: Estilo.mezclar(Estilo.acento, "#ffc94d", Estilo.mezclaIos)
                         valor: Math.max(0, barra.brillo)
                         onCambiar: v => barra.ponerBrillo(v)
                     }
@@ -1304,7 +1349,7 @@ PanelWindow {
                                 required property int index
                                 width: (segs.width - 57) / 20; height: 14; radius: 7
                                 color: index < np.llenos ? niv.tinte(np.index) : Estilo.realce
-                                Behavior on color { ColorAnimation { duration: Estilo.t(120) } }
+                                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(120) } }
                             }
                         }
                         MouseArea {
@@ -1503,7 +1548,7 @@ PanelWindow {
             width: parent ? parent.width : 0; height: 112; radius: 16
             readonly property color base: barra.colorCaratula
             color: Qt.rgba(base.r * 0.32, base.g * 0.32, base.b * 0.32, 1)
-            Behavior on color { ColorAnimation { duration: Estilo.t(450) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(450) } }
             Caratula { id: portadaT; x: 12; y: 12; width: 52; height: 52; radius: 11 }
             Column {
                 anchors { left: portadaT.right; leftMargin: 12; right: parent.right; rightMargin: 12; verticalCenter: portadaT.verticalCenter }
@@ -1610,7 +1655,7 @@ PanelWindow {
                 width: 3; radius: 1.5
                 height: [6, 12, 16, 9, 14, 7, 11, 17, 8, 13, 6, 15, 10, 5, 12, 8, 16, 9, 14, 6, 11, 7, 13, 9, 15, 6, 10, 14][index % 28]
                 color: index < Math.round(barra.musAvance * onda.barras) ? barra.colorCaratula : Estilo.realce
-                Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
             }
         }
     }
@@ -1800,7 +1845,7 @@ PanelWindow {
                         color: ci.lleno ? Estilo.ios("apagar", Estilo.peligro) : zonaCi.containsMouse ? Estilo.realce : Estilo.tarjeta
                         scale: zonaCi.pressed ? 0.92 : 1
                         Behavior on scale { NumberAnimation { duration: Estilo.t(120) } }
-                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                         Simbolo { anchors.centerIn: parent; text: ci.modelData.icono; font.pixelSize: 22; color: ci.lleno ? "#ffffff" : barra.tintaEnergia(ci.modelData.id) }
                         MouseArea { id: zonaCi; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: barra.accionEnergia(ci.modelData.id) }
                     }
@@ -1832,7 +1877,7 @@ PanelWindow {
                         required property int index
                         width: parent.width / 4; height: parent.height
                         color: zonaSg.containsMouse ? Estilo.realce : "transparent"
-                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                         Rectangle { visible: sg.index > 0; width: 1; height: 24; anchors.verticalCenter: parent.verticalCenter; color: Estilo.linea }
                         Simbolo { anchors.centerIn: parent; visible: barra.confirmar !== sg.modelData.id; text: sg.modelData.icono; font.pixelSize: 19; color: barra.tintaEnergia(sg.modelData.id) }
                         Texto { anchors.centerIn: parent; visible: barra.confirmar === sg.modelData.id; text: "¿Seguro?"; font.pixelSize: 12; color: Estilo.ios("apagar", Estilo.peligro) }
@@ -1881,7 +1926,7 @@ PanelWindow {
                         required property var modelData
                         width: (parent.width - 12) / 3; height: 34; radius: 12
                         color: zonaDzb.containsMouse ? Estilo.realce : Estilo.hundido
-                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                         Row {
                             anchors.centerIn: parent; spacing: 5
                             Simbolo { anchors.verticalCenter: parent.verticalCenter; text: dzb.modelData.icono; font.pixelSize: 15; color: barra.tintaEnergia(dzb.modelData.id) }
@@ -1910,7 +1955,7 @@ PanelWindow {
                     readonly property bool peligro: modelData.id === "apagar" || barra.confirmar === modelData.id
                     width: filaEnergia.ancho; height: 64; radius: 16
                     color: zonaE.containsMouse ? Estilo.realce : Estilo.tarjeta
-                    Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                     Column {
                         anchors.centerIn: parent; spacing: 5
                         Simbolo { anchors.horizontalCenter: parent.horizontalCenter; text: tarjetaE.modelData.icono; font.pixelSize: 18
@@ -1955,7 +2000,7 @@ PanelWindow {
         // La que sale se va rapido (120 ms); la que entra se desliza 18 px en 320 ms, sin rebote largo.
         Behavior on opacity { NumberAnimation { duration: Estilo.t(pag.activa ? 240 : 120); easing.type: Easing.OutCubic } }
         transform: Translate { id: corrimiento }
-        onActivaChanged: if (activa) { entrar.from = 18 * pag.lado; entrar.restart(); }
+        onActivaChanged: if (activa) { entrar.from = barra.flotante ? 0 : 18 * pag.lado; entrar.restart(); }
         NumberAnimation { id: entrar; target: corrimiento; property: "x"; to: 0; duration: Estilo.t(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos }
     }
     // Un elemento del portapapeles: texto (hasta 4 lineas; si es mas largo, "+N caracteres") o imagen
@@ -1971,7 +2016,7 @@ PanelWindow {
         radius: 14
         color: zonaClip.containsMouse ? Estilo.hover : Estilo.tarjeta
         border.width: copiado ? 1.5 : 0; border.color: Estilo.acento
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         scale: zonaClip.pressed ? 0.98 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(zonaClip.pressed ? 80 : 300); easing.type: zonaClip.pressed ? Easing.OutQuad : Easing.OutBack } }
         Column {
@@ -2039,8 +2084,9 @@ PanelWindow {
     component Volver: Item {
         property alias text: tituloVolver.text
         width: parent.width; height: 46
-        Redondo { id: atras; icono: "chevron_left"; chico: true; anchors.verticalCenter: parent.verticalCenter; onPulsado: barra.ir("inicio") }
-        Texto { id: tituloVolver; anchors { left: atras.right; leftMargin: 8; verticalCenter: parent.verticalCenter } font.pixelSize: 17; font.weight: Font.DemiBold }
+        // En ventana flotante no se vuelve, se cierra: titulo a la izquierda y la X a la derecha.
+        Redondo { id: atras; icono: barra.flotante ? "close" : "chevron_left"; chico: true; x: barra.flotante ? parent.width - width : 0; anchors.verticalCenter: parent.verticalCenter; onPulsado: barra.ir("inicio") }
+        Texto { id: tituloVolver; x: barra.flotante ? 4 : atras.width + 8; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 17; font.weight: Font.DemiBold }
     }
     component Redondo: Rectangle {
         id: red
@@ -2052,7 +2098,7 @@ PanelWindow {
         width: chico ? 32 : 40; height: width; radius: width / 2
         color: blanco ? Estilo.activo : (zonaR.containsMouse ? Estilo.realce : Estilo.tarjeta)
         border.width: 1; border.color: blanco ? Estilo.activoBorde : Estilo.linea
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         Simbolo { anchors.centerIn: parent; text: red.icono; color: red.blanco ? Estilo.iconoActivo : red.rojo ? Estilo.peligro : Estilo.texto; font.pixelSize: red.chico ? 20 : 19 }
         MouseArea { cursorShape: Qt.PointingHandCursor; id: zonaR; anchors.fill: parent; hoverEnabled: true; onClicked: red.pulsado() }
     }
@@ -2063,7 +2109,7 @@ PanelWindow {
         signal pulsado()
         width: 40; height: 40; radius: 12
         color: zonaBc.containsMouse ? Estilo.realce : Estilo.tarjeta
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         Simbolo { anchors.centerIn: parent; text: bc.icono; font.pixelSize: 19; color: Estilo.texto }
         MouseArea { id: zonaBc; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: bc.pulsado() }
     }
@@ -2075,7 +2121,7 @@ PanelWindow {
         signal pulsado()
         width: principal ? 36 : 32; height: width; radius: width / 2
         color: principal ? Estilo.acento : zonaBr.containsMouse ? Estilo.realce : Estilo.nada
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         Simbolo { anchors.centerIn: parent; text: br.icono; font.pixelSize: br.principal ? 20 : 19; color: br.principal ? Estilo.sobreAcento : Estilo.texto2 }
         MouseArea { id: zonaBr; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: br.pulsado() }
     }
@@ -2095,15 +2141,15 @@ PanelWindow {
         height: 62; radius: 16
         color: zonaQ.containsMouse ? Estilo.realce : Estilo.tarjeta
         border.width: activa ? 1.5 : 0; border.color: rap.tono
-        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
         Rectangle {
             id: cuadro
             x: 14; anchors.verticalCenter: parent.verticalCenter
             width: 32; height: 32; radius: 10
             color: rap.activa ? rap.tono : Estilo.hundido
-            Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
             Simbolo { anchors.centerIn: parent; text: rap.icono; relleno: rap.activa ? 1 : 0; font.pixelSize: 19; color: rap.activa ? Estilo.sobreIos(rap.clave) : Estilo.texto2
-                Behavior on color { ColorAnimation { duration: Estilo.t(180) } } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } } }
         }
         Column {
             anchors { left: cuadro.right; leftMargin: 11; right: parent.right; rightMargin: rap.flecha ? 30 : 10; verticalCenter: parent.verticalCenter }
@@ -2215,13 +2261,13 @@ PanelWindow {
             text: String(Math.round(cn.vivo * 100))
             color: cn.cima < 26 ? Estilo.sobreIos(cn.clave) : Estilo.texto
             font { family: Estilo.fuenteMono; pixelSize: 15 }
-            Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
         }
         Simbolo {
             x: 12; y: cn.alto - height - 10
             text: cn.icono; font.pixelSize: 17
             color: cn.cima < cn.alto - 36 ? Estilo.sobreIos(cn.clave) : Estilo.texto2
-            Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
         }
         Rectangle { anchors.fill: parent; radius: 14; color: "transparent"; border.width: 1.5; border.color: Estilo.acento; visible: cn.activeFocus }
         MouseArea {
@@ -2334,7 +2380,7 @@ PanelWindow {
             Rectangle {
                 height: (f.caja || f.detalle !== "") ? 52 : 44; radius: 14
                 color: (f.marcada || f.fallo || (f.ocupado && !f.tenue)) ? Estilo.tarjeta : (zT.containsMouse ? Estilo.realce : Estilo.nada)
-                Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                 border.width: f.marcada || f.fallo ? 1.5 : 0; border.color: f.fallo ? Estilo.peligro : f.tono
                 Item {
                     id: icT
@@ -2343,7 +2389,7 @@ PanelWindow {
                     Simbolo {
                         anchors.centerIn: parent; text: f.icono; font.pixelSize: 19
                         color: f.fallo ? Estilo.peligro : f.marcada ? f.tono : Estilo.texto2
-                        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                     }
                 }
                 Column {
@@ -2388,7 +2434,7 @@ PanelWindow {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: parent.lado; height: width; radius: width / 2
                     color: f.marcada ? (zB.containsMouse ? Estilo.aclarar(f.tono) : f.tono) : f.tenue ? (zB.containsMouse ? Estilo.realce : "transparent") : zB.containsMouse ? Estilo.realce : Estilo.hover
-                    Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                     border.width: f.fallo ? 1.5 : f.abierto ? 2 : 0; border.color: f.fallo ? Estilo.peligro : f.marcada ? Estilo.texto : f.tono
                     scale: zB.pressed ? 0.9 : 1
                     Behavior on scale { NumberAnimation { duration: Estilo.t(zB.pressed ? 80 : 360); easing.type: zB.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
@@ -2434,7 +2480,7 @@ PanelWindow {
                 height: f.tenue ? 40 : 46; radius: height / 2
                 color: f.marcada ? ((zP.containsMouse || zExP.containsMouse) ? Estilo.aclarar(f.tono) : f.tono)
                      : (zP.containsMouse || zExP.containsMouse) ? Estilo.realce : f.tenue ? "transparent" : Estilo.hover
-                Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                 border.width: f.fallo ? 1.5 : f.tenue ? 1 : 0; border.color: f.fallo ? Estilo.peligro : Estilo.linea
                 Simbolo {
                     id: icP; x: 15; anchors.verticalCenter: parent.verticalCenter; visible: !f.ocupado
@@ -2479,7 +2525,7 @@ PanelWindow {
             id: cFLista
             Item {
                 height: 46
-                Rectangle { anchors.fill: parent; color: zL.containsMouse ? Estilo.realce : "transparent"; Behavior on color { ColorAnimation { duration: Estilo.t(140) } } }
+                Rectangle { anchors.fill: parent; color: zL.containsMouse ? Estilo.realce : "transparent"; Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } } }
                 Rectangle { visible: !f.primera; x: 14; width: parent.width - 14; height: 1; color: Estilo.linea }
                 Texto {
                     anchors { left: parent.left; leftMargin: 14; right: ladoL.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
@@ -2497,7 +2543,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         width: textoEstL.implicitWidth + (f.marcada ? 18 : 0); height: f.marcada ? 24 : textoEstL.implicitHeight; radius: 12
                         color: f.marcada ? Qt.alpha(f.tono, 0.2) : "transparent"
-                        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                         TextoVivo {
                             id: textoEstL
                             anchors.centerIn: parent
@@ -2522,7 +2568,7 @@ PanelWindow {
                 implicitWidth: filaC.implicitWidth + 26
                 height: 36; radius: 18
                 color: f.marcada ? (zC.containsMouse ? Estilo.aclarar(f.tono) : f.tono) : zC.containsMouse ? Estilo.realce : f.tenue ? "transparent" : Estilo.tarjeta
-                Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                 border.width: f.tenue && !f.fallo && !f.abierto ? 0 : f.abierto ? 2 : 1
                 border.color: f.fallo ? Estilo.peligro : f.abierto ? (f.marcada ? Estilo.texto : f.tono) : f.marcada ? f.tono : Estilo.borde
                 scale: zC.pressed ? 0.94 : 1
@@ -2570,7 +2616,7 @@ PanelWindow {
                 height: f.tenue ? 40 : 46; radius: 10
                 color: f.marcada ? ((zW.containsMouse || zExW.containsMouse) ? Estilo.aclarar(f.tono) : f.tono)
                      : (zW.containsMouse || zExW.containsMouse) ? Estilo.realce : f.tenue ? "transparent" : Estilo.hover
-                Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                 border.width: 1; border.color: f.fallo ? Estilo.peligro : f.marcada ? f.tono : Estilo.linea
                 Simbolo {
                     id: icW; x: 12; anchors.verticalCenter: parent.verticalCenter; visible: !f.ocupado
@@ -2604,7 +2650,7 @@ PanelWindow {
                     Rectangle {
                         anchors.centerIn: parent; width: 26; height: 26; radius: 6
                         color: f.abierto ? (f.marcada ? Qt.alpha(pW.tinta, 0.22) : Estilo.realce) : "transparent"
-                        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                         Simbolo { anchors.centerIn: parent; text: "more_horiz"; font.pixelSize: 17; color: f.marcada ? pW.tinta : f.abierto ? Estilo.texto : Estilo.texto2 }
                     }
                     MouseArea { id: zExW; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: f.extraPulsado() }
@@ -2625,7 +2671,7 @@ PanelWindow {
             width: 20; height: 20; radius: 10
             color: bi.abierto ? bi.tono : zBi.containsMouse ? Qt.alpha(bi.tono, 0.15) : "transparent"
             border.width: 1.5; border.color: bi.tono
-            Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
             scale: zBi.pressed ? 0.88 : 1
             Behavior on scale { NumberAnimation { duration: Estilo.t(zBi.pressed ? 80 : 300); easing.type: zBi.pressed ? Easing.OutQuad : Easing.OutBack } }
             // La "i": punto y palo dibujados (con la letra de la fuente quedaba torcida).
@@ -2795,7 +2841,7 @@ PanelWindow {
         signal pulsado()
         height: 34; radius: 10
         color: peligro ? Qt.alpha(Estilo.peligro, zBf.containsMouse ? 0.26 : 0.16) : zBf.containsMouse ? Estilo.realce : Estilo.hover
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         scale: zBf.pressed ? 0.96 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(zBf.pressed ? 80 : 300); easing.type: zBf.pressed ? Easing.OutQuad : Easing.OutBack } }
         Row {
@@ -2859,7 +2905,7 @@ PanelWindow {
                     id: circuloI
                     width: 54; height: 54; radius: 27
                     color: it.activa ? (zIB.containsMouse ? Estilo.aclarar(it.tono) : it.tono) : zIB.containsMouse ? Estilo.realce : Estilo.hover
-                    Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                     scale: zIB.pressed ? 0.9 : 1
                     Behavior on scale { NumberAnimation { duration: Estilo.t(zIB.pressed ? 80 : 360); easing.type: zIB.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
                     Simbolo { anchors.centerIn: parent; text: it.icono; relleno: it.activa ? 1 : 0; font.pixelSize: 24; color: it.activa ? it.sobre : Estilo.texto }
@@ -2877,7 +2923,7 @@ PanelWindow {
             Rectangle {
                 height: 50; radius: 25
                 color: it.activa ? (zIP.containsMouse ? Estilo.aclarar(it.tono) : it.tono) : zIP.containsMouse ? Estilo.realce : Estilo.hover
-                Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                 Simbolo { id: icIP; x: 17; anchors.verticalCenter: parent.verticalCenter; text: it.icono; relleno: it.activa ? 1 : 0; font.pixelSize: 20; color: it.activa ? it.sobre : Estilo.texto }
                 Texto { anchors { left: icIP.right; leftMargin: 10; verticalCenter: parent.verticalCenter } text: it.estado; font.pixelSize: 14; font.weight: Font.DemiBold; color: it.activa ? it.sobre : Estilo.texto }
                 MouseArea { id: zIP; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: it.pulsado() }
@@ -2888,7 +2934,7 @@ PanelWindow {
             Rectangle {
                 height: 48; radius: 14
                 color: zIL.containsMouse ? Estilo.realce : Estilo.tarjeta
-                Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                 Rectangle {
                     id: cuadroIL
                     x: 12; anchors.verticalCenter: parent.verticalCenter
@@ -2907,7 +2953,7 @@ PanelWindow {
                 Rectangle {
                     width: filaIC.implicitWidth + 28; height: 36; radius: 18
                     color: it.activa ? (zIC.containsMouse ? Estilo.aclarar(it.tono) : it.tono) : zIC.containsMouse ? Estilo.realce : Estilo.tarjeta
-                    Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                     border.width: 1; border.color: it.activa ? it.tono : Estilo.borde
                     scale: zIC.pressed ? 0.94 : 1
                     Behavior on scale { NumberAnimation { duration: Estilo.t(zIC.pressed ? 80 : 360); easing.type: zIC.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
@@ -2927,7 +2973,7 @@ PanelWindow {
             Rectangle {
                 height: 44; radius: 10
                 color: zIW.containsMouse ? Estilo.realce : Estilo.tarjeta
-                Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                 border.width: 1; border.color: Estilo.linea
                 Texto { x: 14; anchors.verticalCenter: parent.verticalCenter; text: it.titulo; font.pixelSize: 14; font.weight: Font.DemiBold }
                 Row {
@@ -2949,7 +2995,7 @@ PanelWindow {
         property bool chica: false
         width: chica ? 40 : 44; height: chica ? 20 : 26; radius: height / 2
         color: encendida ? tono : Estilo.apagado
-        Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
         Rectangle {
             readonly property real m: ll.chica ? 3 : 2
             y: m; x: ll.encendida ? ll.width - width - m : m
@@ -3036,7 +3082,7 @@ PanelWindow {
         signal pulsado()
         width: 28; height: 28; radius: 9
         color: zonaNav.containsMouse ? Estilo.realce : "transparent"
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         Simbolo { anchors.centerIn: parent; text: bn.icono; font.pixelSize: 18; color: Estilo.texto2 }
         MouseArea { id: zonaNav; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: bn.pulsado() }
     }
@@ -3122,12 +3168,12 @@ PanelWindow {
                         readonly property bool esHoy: fecha.getDate() === cal.hoy.getDate() && fecha.getMonth() === cal.hoy.getMonth()
                         width: parent.celda; height: 58; radius: 12
                         // En Onix hoy va relleno de rojo, como el calendario de iOS
-                        color: esHoy && Estilo.coloresIos ? Estilo.ios("hoy") : "transparent"
-                        border.width: esHoy && !Estilo.coloresIos ? 1.5 : 0; border.color: Estilo.acento
+                        color: esHoy ? Qt.alpha(Estilo.tonos.hoy, Estilo.mezclaIos) : "transparent"
+                        border.width: esHoy && Estilo.mezclaIos < 1 ? 1.5 : 0; border.color: Qt.alpha(Estilo.acento, 1 - Estilo.mezclaIos)
                         Column {
                             anchors.centerIn: parent; spacing: 5
-                            Texto { anchors.horizontalCenter: parent.horizontalCenter; text: cal.letras[chipDia.index]; color: chipDia.esHoy && Estilo.coloresIos ? "#ffffff" : Estilo.texto3; font.pixelSize: 12 }
-                            Texto { anchors.horizontalCenter: parent.horizontalCenter; text: chipDia.fecha.getDate(); color: chipDia.esHoy ? (Estilo.coloresIos ? "#ffffff" : Estilo.texto) : Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 15 } }
+                            Texto { anchors.horizontalCenter: parent.horizontalCenter; text: cal.letras[chipDia.index]; color: chipDia.esHoy ? Estilo.mezclar(Estilo.texto3, "#ffffff", Estilo.mezclaIos) : Estilo.texto3; font.pixelSize: 12 }
+                            Texto { anchors.horizontalCenter: parent.horizontalCenter; text: chipDia.fecha.getDate(); color: chipDia.esHoy ? Estilo.mezclar(Estilo.texto, "#ffffff", Estilo.mezclaIos) : Estilo.texto2; font { family: Estilo.fuenteMono; pixelSize: 15 } }
                         }
                     }
                 }
@@ -3173,12 +3219,12 @@ PanelWindow {
                                 Rectangle {
                                     visible: celda.esHoy
                                     anchors.centerIn: parent; width: Math.min(parent.width - 4, 40); height: 30; radius: 10
-                                    color: Estilo.coloresIos ? Estilo.ios("hoy") : "transparent"; border.width: Estilo.coloresIos ? 0 : 1.5; border.color: Estilo.acento
+                                    color: Qt.alpha(Estilo.tonos.hoy, Estilo.mezclaIos); border.width: 1.5; border.color: Qt.alpha(Estilo.acento, 1 - Estilo.mezclaIos)
                                 }
                                 Texto {
                                     anchors.centerIn: parent; visible: celda.valido; text: celda.dia
                                     font { family: Estilo.fuenteMono; pixelSize: 13 }
-                                    color: celda.esHoy ? (Estilo.coloresIos ? "#ffffff" : Estilo.texto)
+                                    color: celda.esHoy ? Estilo.mezclar(Estilo.texto, "#ffffff", Estilo.mezclaIos)
                                          : (cal.diseno === "semana" && celda.finde) || (cal.diseno === "progreso" && cal.esActual && celda.dia < cal.hoy.getDate()) ? Estilo.texto3
                                          : Estilo.texto2
                                 }

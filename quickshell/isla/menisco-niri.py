@@ -16,6 +16,7 @@ Uso:
   menisco-niri.py atajo lanzador Mod+Space
   menisco-niri.py tabla                        # atajos para la tabla de Super+Shift+/
   menisco-niri.py juego on|off                 # modo juego: sin animaciones, sombras ni vidrio
+  menisco-niri.py estela '{"encendida":true,"opacity":50,"lengthMs":25,...}'
 """
 import json
 import os
@@ -25,6 +26,7 @@ import sys
 
 NIRI = os.path.expanduser("~/.config/niri/config.kdl")
 LNIRI = os.path.expanduser("~/.config/lniri")
+ESTELA = os.path.join(LNIRI, "estela.kdl")
 
 # Atajos que se pueden cambiar: id -> texto que identifica la accion en su linea.
 ATAJOS = {
@@ -44,15 +46,27 @@ def leer(ruta):
         return f.read()
 
 
-def guardar_validando(ruta, texto, validar_con=None):
-    """Escribe y valida; si niri rechaza la config, restaura la anterior."""
-    anterior = leer(ruta)
+def binario_lniri():
+    """El Lniri instalado (o el compilado) entiende cursor.motion-blur; el niri de fabrica no."""
+    for ruta in (os.path.expanduser("~/.local/share/lniri/lniri-estela"),
+                 os.path.expanduser("~/.local/share/lniri/niri/target/release/niri")):
+        if os.access(ruta, os.X_OK):
+            return ruta
+    return "niri"
+
+
+def guardar_validando(ruta, texto, validar_con=None, validador=None):
+    """Escribe y valida; si el validador rechaza la config, restaura la anterior."""
+    anterior = leer(ruta) if os.path.exists(ruta) else None
     with open(ruta, "w", encoding="utf-8") as f:
         f.write(texto)
-    r = subprocess.run(["niri", "validate", "-c", validar_con or ruta], capture_output=True, text=True)
+    r = subprocess.run([validador or "niri", "validate", "-c", validar_con or ruta], capture_output=True, text=True)
     if r.returncode != 0:
-        with open(ruta, "w", encoding="utf-8") as f:
-            f.write(anterior)
+        if anterior is None:
+            os.remove(ruta)
+        else:
+            with open(ruta, "w", encoding="utf-8") as f:
+                f.write(anterior)
         error = (r.stderr or r.stdout).strip().splitlines()
         print("error: " + (error[-1] if error else "config invalida"))
         sys.exit(1)
@@ -277,6 +291,79 @@ def tabla():
     print(json.dumps(r, ensure_ascii=False))
 
 
+ESTELA_PLANTILLA = """// Estela del cursor (motion blur), solo en Lniri. Se aplica al guardar, sin reiniciar.
+// Valores de fábrica = los de CursorMotionBlur. Borre una línea para volver a su valor de fábrica.
+cursor {
+    motion-blur {
+        // off                    // quite las barras de esta línea para apagar la estela
+        opacity 50               // 1-100: qué tan sólida es la estela detrás del cursor (%)
+        min-speed 30             // 0-50: sin estela por debajo de esta velocidad (cm/s); 0 = siempre
+        length-ms 25             // 10-150: cuánto tiempo hacia atrás llega la estela (ms)
+        hide-cursor true         // true/false: ocultar el cursor real al moverlo muy rápido
+        hide-speed 30            // 20-300: velocidad a partir de la cual se oculta (cm/s)
+        pause-in-fullscreen true // true/false: sin estela con juegos o apps en pantalla completa
+    }
+}
+"""
+
+
+def poner_linea_estela(t, clave, valor):
+    """Cambia el valor de una linea de motion-blur sin tocar su comentario."""
+    pat = re.compile(r"^(\s*" + re.escape(clave) + r"\s+)\S+(.*)$", re.M)
+    if pat.search(t):
+        return pat.sub(lambda m: m.group(1) + str(valor) + m.group(2), t, count=1)
+    rango = bloque(t, "cursor")
+    if not rango:
+        return t
+    a, b = rango
+    cuerpo = t[a:b]
+    sub = bloque(cuerpo, "    motion-blur")
+    if not sub:
+        return t
+    ma, mb = sub
+    linea = "\n        " + clave + " " + str(valor)
+    return t[:a] + cuerpo[:mb - 1].rstrip() + linea + "\n    }" + cuerpo[mb:] + t[b:]
+
+
+def estela(js):
+    """Reescribe ~/.config/lniri/estela.kdl con los valores de Ajustes > Cursor."""
+    v = json.loads(js)
+
+    def entero(clave, defecto, minimo, maximo):
+        try:
+            n = round(float(v.get(clave, defecto)))
+        except (TypeError, ValueError):
+            n = defecto
+        return max(minimo, min(maximo, n))
+
+    encendida = bool(v.get("encendida", True))
+    t = leer(ESTELA) if os.path.exists(ESTELA) else ESTELA_PLANTILLA
+    if not bloque(t, "cursor"):
+        t = ESTELA_PLANTILLA
+    comentario_off = "// off                    // quite las barras de esta línea para apagar la estela"
+    if encendida:
+        if re.search(r"^[ \t]*off\b.*$", t, re.M):
+            t = re.sub(r"^[ \t]*off\b.*$", "        " + comentario_off, t, count=1, flags=re.M)
+        elif not re.search(r"^[ \t]*//[ \t]*off\b", t, re.M):
+            t = t.replace("motion-blur {", "motion-blur {\n        " + comentario_off, 1)
+    else:
+        if re.search(r"^[ \t]*//[ \t]*off\b.*$", t, re.M):
+            t = re.sub(r"^[ \t]*//[ \t]*off\b.*$", "        off", t, count=1, flags=re.M)
+        elif not re.search(r"^[ \t]*off\b", t, re.M):
+            t = t.replace("motion-blur {", "motion-blur {\n        off", 1)
+    valores = [
+        ("opacity", entero("opacity", 50, 1, 100)),
+        ("min-speed", entero("minSpeed", 30, 0, 50)),
+        ("length-ms", entero("lengthMs", 25, 10, 150)),
+        ("hide-cursor", "true" if v.get("hideCursor", True) else "false"),
+        ("hide-speed", entero("hideSpeed", 30, 20, 300)),
+        ("pause-in-fullscreen", "true" if v.get("pauseInFullscreen", True) else "false"),
+    ]
+    for clave, valor in valores:
+        t = poner_linea_estela(t, clave, valor)
+    guardar_validando(ESTELA, t, validador=binario_lniri())
+
+
 JUEGO = os.path.expanduser("~/.config/niri/juego.kdl")
 # Lo que el modo juego pone encima de la config (config.kdl lo incluye al final, asi gana).
 JUEGO_KDL = """// Modo juego de Menisco: lo escribe menisco-niri.py juego on y lo vacia juego off.
@@ -312,4 +399,5 @@ def juego(estado):
 if __name__ == "__main__":
     orden, *resto = sys.argv[1:]
     {"esquinas": esquinas, "espacio": espacio, "borde": borde, "salida": salida,
-     "vidrio": vidrio, "atajo": atajo, "atajos": atajos, "tabla": tabla, "juego": juego}[orden](*resto)
+     "vidrio": vidrio, "atajo": atajo, "atajos": atajos, "tabla": tabla, "juego": juego,
+     "estela": estela}[orden](*resto)

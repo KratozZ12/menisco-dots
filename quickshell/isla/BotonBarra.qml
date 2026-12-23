@@ -41,7 +41,7 @@ PanelWindow {
         radius: 12
         // Abierta: blanco con el destello oscuro, como los botones encendidos de Menisco.
         color: boton.abierta ? Estilo.activo : zona.containsMouse ? Estilo.realce : Estilo.fondo
-        Behavior on color { ColorAnimation { duration: Estilo.t(220) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(220) } }
         scale: zona.pressed ? 0.86 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(zona.pressed ? 80 : 420); easing.type: zona.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2.6) } }
 
@@ -58,7 +58,7 @@ PanelWindow {
 
             ShapePath {
                 fillColor: boton.abierta ? Estilo.iconoActivo : Estilo.texto
-                Behavior on fillColor { ColorAnimation { duration: Estilo.t(220) } }
+                Behavior on fillColor { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(220) } }
                 strokeWidth: -1
                 // Cuatro puntas (arriba, derecha, abajo, izquierda) unidas por curvas que
                 // pasan cerca del centro: eso hace los lados concavos.

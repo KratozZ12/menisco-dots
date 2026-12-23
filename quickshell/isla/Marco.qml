@@ -6,14 +6,15 @@ import Quickshell.Wayland
 
 // Marco de pantalla: un borde del color de la isla alrededor del monitor, con las esquinas de
 // adentro redondeadas. La isla baja lo mismo que el grosor y sale del borde de arriba sin costura.
-// Va en la capa de abajo: las ventanas a pantalla completa lo tapan. No reserva espacio: el
-// hueco entre ventanas de niri (15 px) ya es mas ancho que el marco.
-// ponytail: con "Espacio entre ventanas" por debajo de grosor, las ventanas tapan el marco.
+// Va en la capa de arriba, como la isla y el dock: se queda quieto al cambiar de escritorio (en la de
+// abajo, niri lo desliza con cada escritorio y lo repite en la vista general) y las ventanas a pantalla
+// completa lo tapan. En la vista general se desvanece. No reserva espacio: el hueco entre ventanas de
+// niri (15 px) ya es mas ancho que el marco.
 PanelWindow {
     id: marco
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Bottom
+    WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "marco"
     color: "transparent"
     mask: Region {}
@@ -29,11 +30,13 @@ PanelWindow {
     readonly property real g: Estilo.anchoMarco   // grosorMarco ya es 0 mientras se apaga
     readonly property real r: Estilo.valor("esquinas") + g   // sigue la curva de las ventanas
     property color abajo: Estilo.colorMarcoAbajo
-    Behavior on abajo { ColorAnimation { duration: Estilo.t(600) } }
+    Behavior on abajo { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(600) } }
 
     Shape {
         id: dibujo
         anchors.fill: parent
+        opacity: Estilo.vistaGeneral ? 0 : 1
+        Behavior on opacity { NumberAnimation { duration: Estilo.t(Estilo.vistaGeneral ? 160 : 260); easing.type: Easing.OutCubic } }
         // Quieto, sin mascara. Animando, pasa por la mascara como efecto de su propia capa (con una
         // copia escondida aparte, al apagar la copia salia vacia y el marco se iba de golpe).
         layer.enabled: marco.animando

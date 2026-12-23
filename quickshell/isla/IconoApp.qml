@@ -86,7 +86,7 @@ Item {
             visible: capa.recolor
             property real modo: capa.estilo !== "tintado" ? 0 : capa.tono === "claro" ? 2 : 1
             property color acento: Estilo.colorTinte
-            Behavior on acento { ColorAnimation { duration: ic.duracionCambio } }
+            Behavior on acento { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: ic.duracionCambio } }
             property variant fuente: glifo
             fragmentShader: Qt.resolvedUrl("estilo-icono.frag.qsb")
         }

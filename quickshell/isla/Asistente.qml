@@ -20,7 +20,7 @@ Canvas {
         const c = Qt.color(gota.color);
         let rgb = [c.r * 255, c.g * 255, c.b * 255];
         if (fondoNegro && rgb[0] + rgb[1] + rgb[2] < 60) rgb = [44, 44, 46];
-        Motor.personalizar(gota.forma, rgb, gota.cambia);
+        Motor.personalizar(gota.forma, rgb, gota.cambia, fondoNegro);
         despierto = true;
     }
     onGotaChanged: aplicarGota()

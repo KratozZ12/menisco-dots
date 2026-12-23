@@ -31,46 +31,15 @@ Rectangle {
                 width: tPe.implicitWidth + 30; height: 32; radius: 16
                 color: zPe.containsMouse && !activa ? Estilo.realce : "transparent"
                 border.width: activa ? 1.5 : 0; border.color: Estilo.acento
-                Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                 Texto { id: tPe; anchors.centerIn: parent; text: pe.modelData[1]; color: pe.activa ? Estilo.texto : Estilo.texto2 }
                 MouseArea { id: zPe; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sel.pestana = pe.modelData[0] }
             }
         }
     }
 
-    // ---- Estilo de la galeria (solo en la pestaña Widgets): Menisco · iOS · Material y, segun el
-    // elegido, su sub-opcion. Solo decide como llegan los widgets nuevos; los puestos no cambian.
-    // Segmentos: el elegido relleno (es un segmento, no lleva borde de acento).
     readonly property var est: ed.estiloCatalogo
     readonly property string estiloActual: est.estilo
-    Row {
-        visible: sel.pestana === "widgets"
-        anchors { right: cajaBusca.left; rightMargin: 12 }
-        y: 16; spacing: 8
-        Segmentos {
-            opciones: [["menisco", "Menisco"], ["ios", "iOS"], ["material", "Material"]]
-            elegida: sel.estiloActual
-            onElegir: c => sel.ed.elegirEstiloCatalogo({ estilo: c })
-        }
-        Segmentos {
-            visible: sel.estiloActual === "ios"
-            opciones: [["vidrio", "Vidrio"], ["solido", "Sólido"]]
-            elegida: sel.est.iosMaterial
-            onElegir: c => sel.ed.elegirEstiloCatalogo({ iosMaterial: c })
-        }
-        Segmentos {
-            visible: sel.estiloActual === "ios"
-            opciones: [["oscuro", "Oscuro"], ["claro", "Claro"]]
-            elegida: sel.est.iosAspecto
-            onElegir: c => sel.ed.elegirEstiloCatalogo({ iosAspecto: c })
-        }
-        Segmentos {
-            visible: sel.estiloActual === "material"
-            opciones: [["fondo", "Del fondo"], ["azul", "Azul"], ["rosa", "Rosa"]]
-            elegida: sel.est.materialSemilla
-            onElegir: c => sel.ed.elegirEstiloCatalogo({ materialSemilla: c })
-        }
-    }
 
     // ---- Buscador ----
     Rectangle {
@@ -94,134 +63,213 @@ Rectangle {
     }
     Connections { target: sel.ed; function onAbiertaChanged() { busca.text = ""; } }
 
-    // ---- Widgets: mosaico de dos filas con cada widget en todos sus tamaños, mezclados al azar
-    // (orden nuevo cada vez que se abre). Vista previa real en el estilo de la galeria. Tocar = al
-    // primer hueco libre; arrastrar a la pantalla pequeña = ahi. La rueda lo desliza a los lados.
+    // ---- Widgets: grupos a la izquierda y, a la derecha, cada widget UNA vez, siempre en el mismo
+    // sitio (orden puesto a mano). Las figuras bajo el nombre cambian el tamaño de esa muestra.
+    // Tocar = al primer hueco libre; arrastrar a la pantalla pequeña = ahi.
     readonly property var nombresTam: ({ P: "Pequeño", M: "Mediano", G: "Grande", A: "Alto", T: "Tira" })
-    // Celdas que ocupa cada tamaño (ancho x alto) en la rejilla de dos filas.
-    readonly property var celdas: ({ P: [1, 1], M: [2, 1], G: [2, 2], A: [1, 2], T: [2, 1] })
-    property var azar: ({})
-    Connections { target: sel.ed; function onAbiertaChanged() { if (sel.ed.abierta) { sel.azar = ({}); mosaico.contentX = 0; } } }
-    function suerte(k) { if (!(k in azar)) azar[k] = Math.random(); return azar[k]; }
-    Flickable {
-        id: mosaico
-        visible: sel.pestana === "widgets"
-        // Margen por dentro: la pieza que crece al pasar el cursor no se recorta.
-        readonly property real pad: 8
-        x: 18 - pad; y: 62 - pad; width: sel.width - 36 + pad * 2; height: sel.height - 62 - 30 + pad * 2
-        flickableDirection: Flickable.HorizontalFlick
-        boundsBehavior: Flickable.StopAtBounds
-        contentWidth: Math.max(width, colocadas.cols * (u + hueco) - hueco + pad * 2)
-        clip: true
-        readonly property real hueco: 10
-        readonly property real u: (height - pad * 2 - hueco) / 2
-        readonly property var tipos: Catalogo.tipos.filter(t => {
-            const q = busca.text.trim().toLowerCase();
-            return !q || t.nombre.toLowerCase().includes(q) || t.claves.includes(q);
-        })
-        // Cada hueco libre (de izquierda a derecha, arriba antes que abajo) se llena con la primera
-        // pieza de la lista barajada que quepa; si ninguna cabe, se queda vacio.
-        readonly property var colocadas: {
-            if (!sel.ed.abierta) return { cols: 0, piezas: [] };
-            const lista = [];
-            // Sin la tira (T): tan delgada, desentona junto a las demas. Se llega a ella con el asa.
-            for (const t of tipos) for (const tam of Catalogo.tamanosDe(t.tipo, sel.estiloActual)) if (tam !== "T")
-                lista.push({ tipo: t.tipo, nombre: t.nombre, tamano: tam, orden: sel.suerte(t.tipo + tam) });
-            lista.sort((a, b) => a.orden - b.orden);
-            const ocupado = [[], []], piezas = [];
-            const libre = (c, f, w, h) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) if (f + j > 1 || ocupado[f + j][c + i]) return false; return true; };
-            let c = 0, cols = 0;
-            while (lista.length) {
-                for (let f = 0; f < 2 && lista.length; f++) {
-                    if (ocupado[f][c]) continue;
-                    const i = lista.findIndex(p => libre(c, f, sel.celdas[p.tamano][0], sel.celdas[p.tamano][1]));
-                    if (i < 0) { ocupado[f][c] = true; continue; }
-                    const p = lista.splice(i, 1)[0], [w, h] = sel.celdas[p.tamano];
-                    for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) ocupado[f + b][c + a] = true;
-                    piezas.push(Object.assign(p, { c: c, f: f, w: w, h: h }));
-                    cols = Math.max(cols, c + w);
-                }
-                c++;
-            }
-            return { cols: cols, piezas: piezas };
+    // Grupo: clave, nombre, icono y sus widgets con el tamaño en que se enseñan.
+    readonly property var grupos: [
+        ["tiempo", "Hora y fecha", "schedule", [["reloj", "M"], ["calendario", "P"], ["temporizador", "P"], ["enfoque", "P"], ["cuenta", "P"]]],
+        ["clima", "Clima", "partly_cloudy_day", [["clima", "P"], ["sensacion", "P"], ["lluvia", "P"], ["viento", "P"], ["uv", "P"], ["sol", "P"], ["luna", "P"]]],
+        ["musica", "Música", "music_note", [["musica", "M"], ["visualizador", "M"]]],
+        ["equipo", "Equipo", "memory", [["rendimiento", "M"], ["uso", "M"], ["almacenamiento", "P"], ["unidades", "P"]]],
+        ["personal", "Personal", "person", [["gota", "P"], ["notas", "M"], ["fotos", "P"], ["paleta", "P"]]]
+    ]
+    property string grupo: "tiempo"
+    readonly property string consulta: busca.text.trim().toLowerCase()
+    property var tamElegido: ({})          // tipo -> tamaño escogido con las figuras
+    function sinTildes(t) { return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+    readonly property var muestras: {
+        const q = sinTildes(consulta), r = [];
+        for (const g of grupos) if (q || g[0] === grupo) for (const [tipo, tam] of g[3]) {
+            const c = Catalogo.de(tipo);
+            if (!q || sinTildes(c.nombre + " " + c.claves + " " + g[1]).includes(q)) r.push({ tipo: tipo, tam: tam, nombre: c.nombre });
         }
+        return r;
+    }
+    onMuestrasChanged: fila.contentX = 0
+
+    Column {
+        id: columnaGrupos
+        visible: sel.pestana === "widgets"
+        x: 18; y: 62; width: 148; spacing: 2
         Repeater {
-            model: mosaico.colocadas.piezas
-            // Sin tarjeta: el widget solo, del tamaño del hueco; al pasar el cursor crece un poco.
-            delegate: Item {
-                id: tarjetaW
+            model: sel.grupos
+            delegate: Rectangle {
+                id: gr
                 required property var modelData
-                readonly property bool sinFoto: modelData.tipo === "fotos"
-                x: mosaico.pad + modelData.c * (mosaico.u + mosaico.hueco); y: mosaico.pad + modelData.f * (mosaico.u + mosaico.hueco)
-                width: modelData.w * mosaico.u + (modelData.w - 1) * mosaico.hueco
-                height: modelData.h * mosaico.u + (modelData.h - 1) * mosaico.hueco
-                scale: zW.pressed ? 0.97 : zW.containsMouse ? 1.04 : 1
-                Behavior on scale { NumberAnimation { duration: Estilo.t(200); easing.type: Easing.OutCubic } }
-                Pieza {
-                    id: previa
-                    visible: !tarjetaW.sinFoto
-                    anchors.centerIn: parent
-                    tipo: tarjetaW.modelData.tipo
-                    tamano: tarjetaW.modelData.tamano
-                    opciones: sel.est
-                    muestra: true
-                    scale: Math.min(tarjetaW.width / width, tarjetaW.height / height)
-                }
-                // Fotos: sin fotos de verdad, solo su icono en gris (Musica pone la nota en su caratula).
-                Rectangle {
-                    visible: tarjetaW.sinFoto
-                    anchors.centerIn: parent
-                    width: previa.width * previa.scale; height: previa.height * previa.scale
-                    radius: Math.min(width, height) * 0.16
-                    color: Qt.alpha(Estilo.texto, 0.07)
-                    Simbolo {
-                        anchors.centerIn: parent
-                        text: "photo"
-                        color: Estilo.texto3
-                        font.pixelSize: Math.round(Math.min(parent.width, parent.height) * 0.32)
-                    }
-                }
-                Arrastre {
-                    id: zW
-                    deslizable: mosaico
-                    grupo: "widget"
-                    entrada: ({ tipo: tarjetaW.modelData.tipo, tamano: tarjetaW.modelData.tamano })
-                    icono: ""
-                    nombre: tarjetaW.modelData.nombre + " · " + sel.nombresTam[tarjetaW.modelData.tamano]
-                    onTocar: sel.ed.anadirWidget(tarjetaW.modelData.tipo, tarjetaW.modelData.tamano)
-                }
+                readonly property bool activo: !sel.consulta && sel.grupo === modelData[0]
+                width: parent.width; height: 34; radius: 10
+                color: activo ? Estilo.realce : zGr.containsMouse ? Estilo.hover : "transparent"
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
+                Simbolo { x: 10; anchors.verticalCenter: parent.verticalCenter; text: gr.modelData[2]; color: gr.activo ? Estilo.texto : Estilo.texto2 }
+                Texto { x: 38; anchors.verticalCenter: parent.verticalCenter; text: gr.modelData[1]; color: gr.activo ? Estilo.texto : Estilo.texto2 }
+                MouseArea { id: zGr; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { busca.text = ""; sel.grupo = gr.modelData[0]; } }
             }
         }
     }
-    // Linea para deslizar la galeria a los lados: se arrastra o se toca donde se quiera ir.
-    Item {
-        visible: sel.pestana === "widgets" && mosaico.contentWidth > mosaico.width
-        x: 18; y: mosaico.y + mosaico.height; width: sel.width - 36; height: 14
-        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 2; radius: 1; color: Estilo.linea }
-        Rectangle {
-            readonly property real k: parent.width / mosaico.contentWidth     // px de la linea por px de galeria
-            anchors.verticalCenter: parent.verticalCenter
-            width: mosaico.width * k; height: zLinea.pressed || zLinea.containsMouse ? 6 : 4; radius: height / 2
-            x: mosaico.contentX * k
-            color: zLinea.pressed ? Estilo.texto : Estilo.texto2
-            Behavior on height { NumberAnimation { duration: Estilo.t(140) } }
-        }
-        MouseArea {
-            id: zLinea
-            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-            preventStealing: true
-            function ir(mx) {
-                const k = width / mosaico.contentWidth;
-                mosaico.contentX = Math.max(0, Math.min(mosaico.contentWidth - mosaico.width, (mx - mosaico.width * k / 2) / k));
+    Rectangle { visible: sel.pestana === "widgets"; x: 178; y: 62; width: 1; height: parent.height - 62 - 18; color: Estilo.linea }
+
+    Flickable {
+        id: fila
+        visible: sel.pestana === "widgets"
+        x: 186; y: 54; width: sel.width - x - 10; height: sel.height - y - 8
+        flickableDirection: Flickable.HorizontalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        contentWidth: Math.max(width, filaW.width + 20)
+        clip: true
+        readonly property real altoPieza: height - 8 - 52      // debajo: nombre y figuras
+        Row {
+            id: filaW
+            x: 10; y: 8; spacing: 16
+            Repeater {
+                model: sel.ed.abierta && sel.pestana === "widgets" ? sel.muestras : []
+                delegate: Item {
+                    id: tw
+                    required property var modelData
+                    required property int index
+                    readonly property var tamanos: Catalogo.tamanosDe(modelData.tipo, sel.estiloActual).filter(t => t !== "T")
+                    readonly property string tam: tamanos.includes(sel.tamElegido[modelData.tipo]) ? sel.tamElegido[modelData.tipo] : modelData.tam
+                    readonly property var med: Catalogo.medida(tam)
+                    // P y M a la misma escala; G y A se encogen hasta la misma altura.
+                    readonly property real esc: fila.altoPieza / med.alto
+                    width: Math.max(caja.width, tNom.implicitWidth); height: fila.height - 8
+                    Behavior on width { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
+                    opacity: 0
+                    Component.onCompleted: entra.start()
+                    SequentialAnimation {
+                        id: entra
+                        PauseAnimation { duration: Estilo.t(tw.index * 25) }
+                        NumberAnimation { target: tw; property: "opacity"; to: 1; duration: Estilo.t(180); easing.type: Easing.OutCubic }
+                    }
+                    Item {
+                        id: caja
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: tw.med.ancho * tw.esc; height: fila.altoPieza
+                        scale: zW.pressed ? 0.97 : zW.containsMouse ? 1.03 : 1
+                        Behavior on scale { NumberAnimation { duration: Estilo.t(200); easing.type: Easing.OutCubic } }
+                        Pieza {
+                            visible: tw.modelData.tipo !== "fotos"
+                            anchors.centerIn: parent
+                            tipo: tw.modelData.tipo; tamano: tw.tam
+                            opciones: sel.est; muestra: true
+                            scale: tw.esc
+                        }
+                        // Fotos: sin fotos de verdad, solo su icono en gris.
+                        Rectangle {
+                            visible: tw.modelData.tipo === "fotos"
+                            anchors.fill: parent; radius: height * 0.16
+                            color: Qt.alpha(Estilo.texto, 0.07)
+                            Simbolo { anchors.centerIn: parent; text: "photo"; color: Estilo.texto3; font.pixelSize: 40 }
+                        }
+                        Arrastre {
+                            id: zW
+                            deslizable: fila
+                            grupo: "widget"
+                            entrada: ({ tipo: tw.modelData.tipo, tamano: tw.tam })
+                            icono: ""
+                            onTocar: sel.ed.anadirWidget(tw.modelData.tipo, tw.tam)
+                        }
+                    }
+                    Texto {
+                        id: tNom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: fila.altoPieza + 8
+                        text: tw.modelData.nombre; font.pixelSize: 12
+                    }
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: fila.altoPieza + 26
+                        visible: tw.tamanos.length > 1
+                        Repeater {
+                            model: tw.tamanos
+                            delegate: Item {
+                                id: fg
+                                required property string modelData
+                                readonly property bool activa: tw.tam === modelData
+                                readonly property var forma: ({ P: [8, 8], M: [16, 8], G: [16, 16], A: [8, 16] })[modelData]
+                                width: 26; height: 22
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: fg.forma[0]; height: fg.forma[1]; radius: 2.5
+                                    color: fg.activa ? Estilo.texto : "transparent"
+                                    border.width: 1.5; border.color: fg.activa || zFg.containsMouse ? Estilo.texto : Estilo.texto3
+                                }
+                                MouseArea {
+                                    id: zFg
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: sel.tamElegido = Object.assign({}, sel.tamElegido, { [tw.modelData.tipo]: fg.modelData })
+                                    onContainsMouseChanged: {
+                                        if (containsMouse) { nombreApp.texto = sel.nombresTam[fg.modelData]; nombreApp.sobre = fg; }
+                                        else if (nombreApp.sobre === fg) nombreApp.sobre = null;
+                                    }
+                                    onWheel: w => sel.deslizar(fila, w.angleDelta.y)
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            onPressed: m => ir(m.x)
-            onPositionChanged: m => { if (pressed) ir(m.x); }
-            onWheel: w => sel.deslizar(mosaico, w.angleDelta.y)
         }
     }
     Texto {
-        visible: sel.pestana === "widgets" && mosaico.tipos.length === 0
-        anchors.centerIn: parent; text: "Ningún widget se llama así"; color: Estilo.texto3
+        visible: sel.pestana === "widgets" && sel.muestras.length === 0
+        anchors.centerIn: fila; text: "Ningún widget se llama así"; color: Estilo.texto3
+    }
+
+    // ---- Estilo: un solo boton que dice el estilo de ahora; al tocarlo, sus opciones con nombre.
+    // Solo decide como llegan los widgets nuevos; los puestos no cambian.
+    property bool estiloAbierto: false
+    onPestanaChanged: estiloAbierto = false
+    Connections { target: sel.ed; function onAbiertaChanged() { sel.estiloAbierto = false; } }
+    readonly property var ejes: [
+        ["Diseño", "estilo", [["menisco", "Menisco"], ["ios", "iOS"], ["material", "Material"]], true],
+        ["Fondo", "iosMaterial", [["vidrio", "Vidrio"], ["solido", "Sólido"]], estiloActual === "ios"],
+        ["Tono", "iosAspecto", [["oscuro", "Oscuro"], ["claro", "Claro"]], estiloActual === "ios"],
+        ["Color", "materialSemilla", [["fondo", "Del fondo"], ["azul", "Azul"], ["rosa", "Rosa"]], estiloActual === "material"]
+    ].filter(e => e[3])
+    MouseArea { anchors.fill: parent; visible: sel.estiloAbierto; onClicked: sel.estiloAbierto = false }
+    Rectangle {
+        id: botonEstilo
+        visible: sel.pestana === "widgets"
+        anchors { right: cajaBusca.left; rightMargin: 10 }
+        y: 16; width: filaBe.width + 26; height: 32; radius: 16
+        color: sel.estiloAbierto || zBe.containsMouse ? Estilo.realce : Estilo.fondo
+        border.width: 1; border.color: Estilo.borde
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
+        Row {
+            id: filaBe
+            anchors.centerIn: parent; spacing: 6
+            Texto { anchors.verticalCenter: parent.verticalCenter; text: "Estilo"; color: Estilo.texto2 }
+            Texto { anchors.verticalCenter: parent.verticalCenter; text: sel.ejes.map(e => (e[2].find(o => o[0] === sel.est[e[1]]) || ["", ""])[1]).join(", ") }
+            Simbolo { anchors.verticalCenter: parent.verticalCenter; text: "expand_more"; color: Estilo.texto2; rotation: sel.estiloAbierto ? 180 : 0
+                      Behavior on rotation { NumberAnimation { duration: Estilo.t(200); easing.type: Easing.OutCubic } } }
+        }
+        MouseArea { id: zBe; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sel.estiloAbierto = !sel.estiloAbierto }
+    }
+    Rectangle {
+        visible: opacity > 0
+        opacity: sel.estiloAbierto ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Estilo.t(140) } }
+        anchors.right: botonEstilo.right
+        y: 54; z: 5
+        width: colEj.width + 28; height: colEj.height + 28; radius: 16
+        color: Estilo.tarjeta; border.width: 1; border.color: Estilo.borde
+        MouseArea { anchors.fill: parent }
+        Column {
+            id: colEj
+            x: 14; y: 14; spacing: 8
+            Repeater {
+                model: sel.ejes.length
+                delegate: Row {
+                    id: ej
+                    required property int index
+                    readonly property var eje: sel.ejes[index] || ["", "", []]
+                    Texto { width: 64; anchors.verticalCenter: parent.verticalCenter; text: ej.eje[0]; color: Estilo.texto2 }
+                    Segmentos { opciones: ej.eje[2]; elegida: sel.est[ej.eje[1]] || ""; onElegir: c => sel.ed.elegirEstiloCatalogo({ [ej.eje[1]]: c }) }
+                }
+            }
+        }
     }
 
     // ---- Dock: a la izquierda las apps (solo iconos; el nombre al pasar el cursor), a la derecha
@@ -269,7 +317,7 @@ Rectangle {
                         readonly property string icono: Quickshell.iconPath(modelData.icon, "application-x-executable")
                         width: rejilla.celda; height: rejilla.celda; radius: 12
                         color: zApp.containsMouse ? Estilo.realce : "transparent"
-                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                         Image {
                             anchors.centerIn: parent; width: 40; height: 40
                             source: celdaApp.icono; sourceSize: Qt.size(80, 80)
@@ -334,7 +382,7 @@ Rectangle {
                         readonly property bool puesta: sel.ed.carpetaPuesta(modelData)
                         width: parent.width; height: 36; radius: 10
                         color: zCarp.containsMouse ? Estilo.realce : "transparent"
-                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                         opacity: puesta ? 0.45 : 1
                         Image { id: icoCarp; x: 8; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24; source: sel.ed.iconoCarpeta(filaCarp.modelData); sourceSize: Qt.size(48, 48) }
                         Texto { anchors { left: icoCarp.right; leftMargin: 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } elide: Text.ElideRight; text: filaCarp.modelData.nombre }
@@ -351,7 +399,7 @@ Rectangle {
                 Rectangle {   // abre el navegador
                     width: parent.width; height: 36; radius: 10
                     color: zOtra.containsMouse ? Estilo.realce : "transparent"
-                    Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                     Simbolo { id: icoOtra; x: 10; anchors.verticalCenter: parent.verticalCenter; text: "create_new_folder"; font.pixelSize: 20; color: Estilo.texto2 }
                     Texto { anchors { left: icoOtra.right; leftMargin: 12; verticalCenter: parent.verticalCenter } text: "Otra carpeta…"; color: Estilo.texto2 }
                     MouseArea { id: zOtra; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { sel.rutaNav = sel.casa; sel.navegando = true; } }
@@ -500,7 +548,7 @@ Rectangle {
                     readonly property bool activa: sg.elegida === modelData[0]
                     width: tSg.implicitWidth + 24; height: 26; radius: 13
                     color: activa ? Estilo.texto : zSg.containsMouse ? Estilo.realce : "transparent"
-                    Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
                     Texto { id: tSg; anchors.centerIn: parent; text: parent.modelData[1]; font.pixelSize: 12; color: parent.activa ? Estilo.fondo : Estilo.texto2 }
                     MouseArea { id: zSg; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sg.elegir(parent.modelData[0]) }
                 }

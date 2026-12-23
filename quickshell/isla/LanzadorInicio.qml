@@ -27,7 +27,7 @@ Column {
                 width: parent.ancho; height: 92; radius: 14
                 color: zApp.containsMouse && !elegida ? Estilo.realce : Estilo.nada
                 border.width: 1.5; border.color: elegida ? Estilo.texto : "transparent"
-                Behavior on border.color { ColorAnimation { duration: Estilo.t(140) } }
+                Behavior on border.color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                 scale: zApp.pressed ? 0.95 : 1
                 Behavior on scale { NumberAnimation { duration: Estilo.t(zApp.pressed ? 80 : 320); easing.type: zApp.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
                 Image {
@@ -67,7 +67,7 @@ Column {
                 readonly property bool elegida: ini.lz.filaIni === ini.lz.filaRapidos && ini.lz.colIni === index
                 width: parent.ancho; height: 58; radius: 15
                 color: encendido ? (zRap.containsMouse ? Qt.lighter(tono, 1.1) : tono) : zRap.containsMouse ? Estilo.realce : Estilo.tarjeta
-                Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
                 border.width: 1.5; border.color: elegida ? Estilo.texto : "transparent"
                 scale: zRap.pressed ? 0.95 : 1
                 Behavior on scale { NumberAnimation { duration: Estilo.t(zRap.pressed ? 80 : 320); easing.type: zRap.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2) } }
@@ -101,7 +101,7 @@ Column {
         readonly property bool elegida: ini.lz.filaIni === ini.lz.filaCopiado
         x: 6; width: ini.width - 12; height: 50; radius: 14
         color: zCop.containsMouse ? Estilo.realce : Estilo.tarjeta
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         border.width: 1.5; border.color: elegida ? Estilo.texto : "transparent"
         Rectangle {
             id: icoCop

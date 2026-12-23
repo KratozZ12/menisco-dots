@@ -22,6 +22,7 @@ Item {
     Behavior on anchoAnimado { NumberAnimation { duration: Estilo.t(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
     implicitWidth: cabe ? anchoAnimado : limite
     implicitHeight: metricas.height
+    baselineOffset: metricas.ascent      // para poder alinear "%" y unidades por la linea base
 
     Text {
         id: medida
@@ -29,7 +30,7 @@ Item {
         width: tv.limite
         text: tv.text
         color: tv.color
-        font { family: Estilo.fuenteSans; pixelSize: 13 }
+        font { family: Estilo.fuenteSans; pixelSize: 13; hintingPreference: Font.PreferNoHinting }
         elide: Text.ElideRight
         onFontChanged: tv.rehacer()
     }
@@ -38,7 +39,7 @@ Item {
     Item {
         id: capa
         visible: tv.cabe; clip: true
-        width: tv.anchoAnimado; height: parent.height
+        width: tv.anchoAnimado + 2; height: parent.height      // +2: la ultima letra no se recorta
         x: tv.horizontalAlignment === Text.AlignRight ? tv.width - width : tv.horizontalAlignment === Text.AlignHCenter ? (tv.width - width) / 2 : 0
     }
 

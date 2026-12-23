@@ -37,22 +37,16 @@ void main() {
     }
     float cubre = clamp(0.5 - d, 0.0, 1.0);
     if (cubre <= 0.0) { fragColor = vec4(0.0); return; }
-    float t = max(-d, 0.0) / tam;                        // hacia dentro, en lados del icono
-    float k = 1.0 - smoothstep(0.0, 0.20, t);            // 1 en el canto, 0 hacia el centro
-    // lente: el centro aumenta un poco; el canto trae lo de mas afuera, comprimido
-    vec2 base = p * 0.80 + 0.5;
-    vec2 desvio = n * (k * k) * 0.45;
-    vec3 col;
-    col.r = detras(base + desvio * 1.08).r;
-    col.g = detras(base + desvio).g;
-    col.b = detras(base + desvio * 0.92).b;
-    // el vidrio: algo mas claro, mas arriba que abajo, y el canto apenas oscuro por dentro
-    col = mix(col, vec3(1.0), 0.10 + 0.08 * (1.0 - qt_TexCoord0.y));
-    col *= 1.0 - 0.10 * k;
+    float k = 1.0 - smoothstep(0.0, 0.13, max(-d, 0.0) / tam);      // 1 en el canto, 0 hacia el centro
+    // cristal limpio: lente suave y sin aberracion de color (dejaba rayas amarillas arriba y abajo)
+    vec3 col = detras(p * 0.94 + 0.5 + n * (k * k) * 0.07);
+    // el vidrio: algo mas claro, mas arriba que abajo, y el canto con luz en dos esquinas
+    col = mix(col, vec3(1.0), 0.07 + 0.09 * (1.0 - qt_TexCoord0.y));
+    col += vec3(0.16) * k * k * abs(dot(n, vec2(-0.707, -0.707)));
     // dibujo blanco esmerilado
     vec4 gl = texture(glifo, qt_TexCoord0);
     float m = gl.a > 0.001 ? gl.r / gl.a : 0.0;
     float gl2 = gl.a > 0.001 ? gl.g / gl.a : 0.0;
-    col = mix(col, vec3(1.0), m * mix(0.35, 0.95, pow(gl2, 1.5)));
+    col = mix(col, vec3(1.0), m * mix(0.45, 1.0, pow(gl2, 1.5)));
     fragColor = vec4(col, 1.0) * cubre * qt_Opacity;
 }

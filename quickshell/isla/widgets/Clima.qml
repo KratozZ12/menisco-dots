@@ -21,7 +21,7 @@ Item {
         Rotulo { x: c.m; y: c.m; text: c.cl ? c.cl.ciudad : "Clima" }
         Column {
             x: c.m; anchors { bottom: parent.bottom; bottomMargin: c.m }
-            Text { text: c.grados; color: Menisco.texto; font { family: Estilo.fuenteSans; pixelSize: 56; weight: Font.Light; letterSpacing: -2 } }
+            TextoVivo { text: c.grados; color: Menisco.texto; font { family: Estilo.fuenteSans; pixelSize: 56; weight: Font.Light; letterSpacing: -2 } }
             Text { text: c.cl ? c.cl.estado : ""; color: Menisco.texto2; font { family: Estilo.fuenteSans; pixelSize: 13 } width: 130; elide: Text.ElideRight }
             Text { text: c.cl ? c.cl.max + "° / " + c.cl.min + "°" : ""; color: Menisco.texto3; topPadding: 4; font { family: Estilo.fuenteMono; pixelSize: 11 } }
         }
@@ -45,13 +45,13 @@ Item {
             Text { text: c.cl ? c.cl.ciudad : "Clima"; color: Menisco.texto2; font { family: Estilo.fuenteSans; pixelSize: 13 } }
             Simbolo { text: "near_me"; font.pixelSize: 11; color: Menisco.texto2; anchors.verticalCenter: parent.verticalCenter }
         }
-        Text { x: c.m - 2; y: c.m + 12; text: c.grados; color: Menisco.texto; font { family: Estilo.fuenteSans; pixelSize: 56; weight: Font.Light; letterSpacing: -2 } }
+        TextoVivo { x: c.m - 2; y: c.m + 12; text: c.grados; color: Menisco.texto; font { family: Estilo.fuenteSans; pixelSize: 56; weight: Font.Light; letterSpacing: -2 } }
         Column {
             anchors { right: parent.right; rightMargin: c.m; top: parent.top; topMargin: c.m - 4 }
             spacing: 3
             Simbolo { anchors.right: parent.right; text: c.icono; color: Menisco.acento; font.pixelSize: 20 }
             Text { anchors.right: parent.right; text: c.cl ? c.cl.estado : ""; color: Menisco.texto; font { family: Estilo.fuenteSans; pixelSize: 13 } }
-            Text { anchors.right: parent.right; text: c.cl ? "Máx " + c.cl.max + "°  ·  Mín " + c.cl.min + "°" : ""; color: Menisco.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
+            TextoVivo { anchors.right: parent.right; text: c.cl ? "Máx " + c.cl.max + "°  ·  Mín " + c.cl.min + "°" : ""; color: Menisco.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
         }
         Curva { x: 0; y: 92; width: parent.width; height: 116 }
     }

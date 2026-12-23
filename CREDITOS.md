@@ -22,6 +22,8 @@ Las animaciones (`demos/video`, `demos/webp`, `demos/poster`) son grabaciones de
 
 ## Letras
 
+- **iNiR** (snowarch/inir-accel, LGPL-3.0): los modos de color de "Mi fondo" en
+  `quickshell/isla/widgets/mcu/roles.mjs`. Ver `LEEME-LICENCIA.md` en esa carpeta.
 - **Geist** (Vercel), SIL Open Font License: `quickshell/isla/fuentes/Geist-OFL.txt`.
 - **Archivo Expanded** (Omnibus-Type), SIL Open Font License: `quickshell/isla/fuentes/Archivo-OFL.txt`.
 

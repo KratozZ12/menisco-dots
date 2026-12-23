@@ -24,7 +24,7 @@ Rectangle {
     color: esApp ? Estilo.tarjeta : Qt.alpha(tono, 0.10)
     border.width: 1
     border.color: esApp ? (marcada ? Estilo.activoBorde : Estilo.borde) : Qt.alpha(tono, marcada ? 0.6 : 0.4)
-    Behavior on border.color { ColorAnimation { duration: Estilo.t(140) } }
+    Behavior on border.color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
 
     // Entrada: baja un poco y se asienta, como las filas.
     opacity: 0
@@ -189,7 +189,7 @@ Rectangle {
                     required property int modelData
                     width: (cuerpo.width - 24) / 4; height: 40; radius: 12
                     color: zMin.containsMouse ? Qt.alpha(p.tono, 0.28) : Qt.alpha(p.tono, 0.16)
-                    Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                     Texto { anchors.centerIn: parent; text: modelData + " min"; font { pixelSize: 14; weight: Font.DemiBold } color: Qt.lighter(p.tono, 1.3) }
                     MouseArea { id: zMin; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { p.lz.raiz.iniciarTemporizador(modelData * 60); p.lz.cerrar(); } }
                 }
@@ -208,7 +208,7 @@ Rectangle {
         signal pulsar()
         width: parent ? parent.width : 0; height: 42; radius: 12
         color: zF.containsMouse ? Qt.alpha(Estilo.texto, 0.06) : Qt.alpha(Estilo.fondo, 0.35)
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         Simbolo { x: 12; anchors.verticalCenter: parent.verticalCenter; text: f.simbolo; font.pixelSize: 18; color: p.esApp ? Estilo.texto2 : Qt.lighter(p.tono, 1.3) }
         Texto { x: 42; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 220; elide: Text.ElideRight; text: f.texto; font.pixelSize: 14 }
         Row {
@@ -238,7 +238,7 @@ Rectangle {
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         width: 46; height: 26; radius: 13
         color: encendido ? tono : Estilo.apagado
-        Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
         Rectangle {
             y: 3; width: 20; height: 20; radius: 10
             color: it.encendido ? "#ffffff" : Estilo.texto2

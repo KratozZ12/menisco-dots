@@ -9,13 +9,15 @@ Shape {
     property real ancho                          // desde el borde de la pantalla
     Behavior on ancho { NumberAnimation { duration: Estilo.t(460); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
     property bool espejo: false
-    readonly property real g: Estilo.grosorMarco
+    readonly property real g: Estilo.anchoMarco
     readonly property real alto: g + 42          // lo mismo que la isla cerrada
     readonly property real s: 14                 // hombros
     readonly property real r: 12                 // esquina de abajo
     width: ancho + s; height: alto + s
     preferredRendererType: Shape.CurveRenderer
-    transform: Scale { xScale: oreja.espejo ? -1 : 1; origin.x: oreja.width / 2 }
+    // Al poner o quitar el marco crece desde la esquina de la pantalla o se recoge en ella.
+    readonly property real p: Estilo.marcoVisto
+    transform: Scale { xScale: oreja.espejo ? -oreja.p : oreja.p; yScale: oreja.p; origin.x: oreja.espejo ? oreja.width / (1 + oreja.p) : 0 }
     ShapePath {
         fillColor: Estilo.fondo
         strokeWidth: -1

@@ -1035,7 +1035,7 @@ PanelWindow {
         color: zPi.containsMouse && activa ? Estilo.realce : Qt.alpha(Estilo.fondo, 0.6)
         border.width: acento ? 1.5 : 1; border.color: acento ? Estilo.acento : Estilo.borde
         opacity: activa ? 1 : 0.4
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         Texto { id: tPi; anchors.centerIn: parent; text: pi.texto; font.pixelSize: 13 }
         MouseArea { id: zPi; anchors.fill: parent; hoverEnabled: true; enabled: pi.activa; cursorShape: Qt.PointingHandCursor; onClicked: pi.pulsada() }
     }

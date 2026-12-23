@@ -28,7 +28,10 @@ void main() {
         res = vec4(vec3(al), al);
     } else if (modo > 1.5) {
         // tintado claro: fondo del color (mas claro arriba) y el dibujo blanco con su sombreado
-        vec3 fondo = mix(acento.rgb * 1.08 + 0.10, acento.rgb * 0.62, y);
+        // con un color casi blanco (Manantial) el fondo es gris humo: blanco sobre blanco no se ve
+        float palido = step(0.70, dot(acento.rgb, vec3(0.2126, 0.7152, 0.0722)));
+        vec3 fondo = mix(mix(acento.rgb * 1.08 + 0.10, acento.rgb * 0.62, y),
+                         mix(vec3(0.56, 0.56, 0.59), vec3(0.33, 0.33, 0.355), y), palido);
         res = vec4(mix(fondo, vec3(mix(0.78, 1.0, rg.g)), m), 1.0);
     } else {
         // grafito #2C2C2E -> #161618, el dibujo en gris multiplicado por el acento

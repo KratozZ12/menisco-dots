@@ -171,7 +171,10 @@ PanelWindow {
     anchors.bottom: true
     margins.bottom: 0
     exclusionMode: ExclusionMode.Ignore   // el espacio lo reserva "reserva"
-    implicitWidth: fila.implicitWidth + relleno * 2 + 6 + e * 2
+    // Ventana fija, de lado a lado: al entrar o salir un icono solo se mueve lo dibujado. Si cambiara de
+    // ancho en cada cuadro, el compositor tendria que recolocarla cada vez y se veia a tirones.
+    implicitWidth: screen ? screen.width : 1920
+    readonly property int msAncho: anim(320)      // entra o sale un icono: todo el dock se mueve a la vez
     implicitHeight: aire + alto + (pegado ? g : 10)
     color: "transparent"
     WlrLayershell.namespace: "dock"
@@ -216,9 +219,11 @@ PanelWindow {
 
     Rectangle {
         id: fondo
-        x: dock.e
+        // El medio pixel es para que quieto caiga siempre en un pixel entero (iconos nitidos).
+        readonly property real anchoFinal: width - apps.width + apps.objetivo
+        x: (dock.width - width) / 2 + (Math.round(dock.width - anchoFinal) % 2) * 0.5
         y: dock.aire + dock.bajada + dock.escondeY
-        width: dock.width - dock.e * 2
+        width: fila.implicitWidth + dock.relleno * 2 + 6
         height: dock.alto
         radius: dock.radio
         color: "transparent"
@@ -238,6 +243,7 @@ PanelWindow {
             refraccion: refracta ? ajuste.refraccion / 100 : 0
             brillo: refracta ? ajuste.brillo / 100 : 0
             aberracion: ajuste.aberracion / 100; desenfoque: ajuste.desenfoque / 100
+            modelo: ajuste.modelo || "menisco"
         }
         // Lo que los iconos Transparentes (liquid glass) doblan: el vidrio del dock, sin los iconos.
         ShaderEffectSource {
@@ -253,7 +259,7 @@ PanelWindow {
             radius: dock.radio
             visible: !dock.sinVidrio
             color: dock.aspecto.relleno
-            Behavior on color { ColorAnimation { duration: dock.anim(180) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: dock.anim(180) } }
         }
 
         // Reflejo del material: blanco tenue arriba que se apaga hacia el 40 % del alto.
@@ -270,7 +276,7 @@ PanelWindow {
         Shape {
             id: filo
             anchors.fill: parent
-            visible: !dock.sinVidrio
+            visible: false          // el filo de los materiales de vidrio lo dibuja vidrio-dock2.frag
             preferredRendererType: Shape.CurveRenderer
             function rect(x, y, w, h, r) {
                 return `M${x + r} ${y} H${x + w - r} A${r} ${r} 0 0 1 ${x + w} ${y + r} V${y + h - r} A${r} ${r} 0 0 1 ${x + w - r} ${y + h} `
@@ -327,39 +333,25 @@ PanelWindow {
             anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: dock.relleno }
             spacing: 10
 
-            ListView {
-                id: listaFijadas
-                orientation: ListView.Horizontal
-                interactive: false
-                spacing: 10
+            // Fijadas, separador y abiertas sin fijar. Todo se mueve con la misma curva y a la vez: el
+            // hueco se abre (o se cierra) al mismo ritmo que el icono crece (o se encoge) desde su izquierda.
+            Item {
+                id: apps
+                readonly property int paso: dock.icono + 10
+                readonly property real anchoFijadas: Math.max(0, modeloFijadas.count * paso - 10)
+                readonly property real anchoSueltas: modeloSueltas.count > 0 ? modeloSueltas.count * paso - 10 + 21 : 0   // 21: el separador y su aire
+                readonly property real objetivo: anchoFijadas + anchoSueltas
+                property real vistoFijadas: anchoFijadas
+                property real vistoSueltas: anchoSueltas
+                Behavior on vistoFijadas { Mover {} }
+                Behavior on vistoSueltas { Mover {} }
+                width: vistoFijadas + vistoSueltas
                 height: dock.icono
-                // El ancho se anima: el cuerpo (y su vidrio) crece o se encoge con suavidad.
-                width: Math.max(0, contentWidth)
-                Behavior on width { NumberAnimation { duration: dock.anim(180); easing.type: Easing.OutCubic } }
-                model: modeloFijadas
-                add: Transition { NumberAnimation { properties: "scale,opacity"; from: 0; to: 1; duration: dock.anim(180); easing.type: Easing.OutCubic } }
-                remove: Transition { NumberAnimation { properties: "scale,opacity"; to: 0; duration: dock.anim(180); easing.type: Easing.InCubic } }
-                displaced: Transition { NumberAnimation { property: "x"; duration: dock.anim(180); easing.type: Easing.OutCubic } }
-                delegate: Icono {}
-            }
 
-            Separador { visible: modeloSueltas.count > 0 }
-
-            // Abiertas sin fijar: despues de las fijadas; al cerrarse, se van.
-            ListView {
-                id: listaSueltas
-                visible: modeloSueltas.count > 0 || width > 1
-                orientation: ListView.Horizontal
-                interactive: false
-                spacing: 10
-                height: dock.icono
-                width: Math.max(0, contentWidth)
-                Behavior on width { NumberAnimation { duration: dock.anim(180); easing.type: Easing.OutCubic } }
-                model: modeloSueltas
-                add: Transition { NumberAnimation { properties: "scale,opacity"; from: 0; to: 1; duration: dock.anim(180); easing.type: Easing.OutCubic } }
-                remove: Transition { NumberAnimation { properties: "scale,opacity"; to: 0; duration: dock.anim(180); easing.type: Easing.InCubic } }
-                displaced: Transition { NumberAnimation { property: "x"; duration: dock.anim(180); easing.type: Easing.OutCubic } }
-                delegate: Icono {}
+                Lista { id: listaFijadas; model: modeloFijadas; width: Math.max(apps.anchoFijadas, apps.vistoFijadas) }
+                Separador { x: apps.vistoFijadas + 10; opacity: Math.min(1, apps.vistoSueltas / 40) }
+                // Abiertas sin fijar: despues de las fijadas; al cerrarse, se van.
+                Lista { x: apps.vistoFijadas + 21; model: modeloSueltas; width: Math.max(apps.anchoSueltas, apps.vistoSueltas) }
             }
 
             Separador {}
@@ -404,7 +396,7 @@ PanelWindow {
                 height: dock.icono
                 radius: dock.radioIcono
                 color: Qt.rgba(1, 1, 1, zonaMenu.pressed || (dock.shell && dock.shell.lanzadorAbierto) ? 0.3 : zonaMenu.containsMouse ? 0.22 : 0.12)
-                Behavior on color { ColorAnimation { duration: dock.anim(180); easing.type: Easing.OutCubic } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: dock.anim(180); easing.type: Easing.OutCubic } }
                 scale: zonaMenu.pressed ? 0.92 : 1
                 Behavior on scale { NumberAnimation { duration: dock.anim(120); easing.type: Easing.OutCubic } }
 
@@ -419,6 +411,21 @@ PanelWindow {
                 MouseArea { cursorShape: Qt.PointingHandCursor; id: zonaMenu; anchors.fill: parent; hoverEnabled: true; onClicked: if (dock.shell) dock.shell.lanzadorAbierto = !dock.shell.lanzadorAbierto }
             }
         }
+    }
+
+    component Mover: NumberAnimation { duration: dock.msAncho; easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos }
+    component Lista: ListView {
+        orientation: ListView.Horizontal
+        interactive: false
+        spacing: 10
+        height: dock.icono
+        add: Transition { Mover { properties: "scale,opacity"; from: 0; to: 1 } }
+        remove: Transition { Mover { properties: "scale,opacity"; to: 0 } }
+        displaced: Transition {
+            Mover { property: "x" }
+            Mover { properties: "scale,opacity"; to: 1 }      // si aun estaba entrando, que termine de entrar
+        }
+        delegate: Icono {}
     }
 
     component Separador: Rectangle {
@@ -441,7 +448,7 @@ PanelWindow {
         readonly property string nombre: entrada ? entrada.name : clave
         readonly property var ventanas: ToplevelManager.toplevels.values.filter(t => t.appId === clave)
         readonly property bool abierta: ventanas.length > 0
-        readonly property bool enfocada: ventanas.some(t => t.activated)
+        readonly property int enfocadaEn: ventanas.findIndex(t => t.activated)     // -1: ninguna
         readonly property bool encima: zona.containsMouse && !menu.visible
         onEncimaChanged: {
             if (encima && Estilo.valor("dockNombre")) etiqueta.mostrar(app);
@@ -450,6 +457,7 @@ PanelWindow {
 
         width: dock.icono
         height: dock.icono
+        transformOrigin: Item.Left      // solo se escala al entrar o salir del dock
 
         IconoApp {
             id: imagen
@@ -462,7 +470,7 @@ PanelWindow {
             fondoTextura: detrasIconos.usado ? detrasIconos : null
             tamFondo: Qt.size(vidrioDock.width, vidrioDock.height)
             // Se recalcula al crecer, subir o moverse el icono.
-            zonaFondo: { imagen.scale; desliz.y; app.x; fila.x; listaFijadas.width; return imagen.mapToItem(vidrioDock, 0, 0, imagen.width, imagen.height); }
+            zonaFondo: { imagen.scale; desliz.y; app.x; app.scale; apps.width; return imagen.mapToItem(vidrioDock, 0, 0, imagen.width, imagen.height); }
             transformOrigin: Item.Bottom
             // Aumento: solo este icono crece (x1.16) y sube 6 px; los vecinos no se mueven.
             readonly property bool crece: app.encima && dock.aumento
@@ -481,16 +489,28 @@ PanelWindow {
             }
         }
 
-        // Indicador: punto blanco si esta abierta; pildora del acento si ademas tiene el foco.
-        Rectangle {
-            readonly property bool pildora: app.enfocada && Estilo.valor("dockIndicador") === "pildora"
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.bottom; topMargin: 3 }
-            width: pildora ? 14 : 4; height: 4; radius: 2
-            color: pildora ? Estilo.acento : Qt.rgba(1, 1, 1, 0.6)
-            opacity: app.abierta ? 1 : 0
-            Behavior on width { NumberAnimation { duration: dock.anim(180); easing.type: Easing.OutCubic } }
-            Behavior on color { ColorAnimation { duration: dock.anim(180) } }
-            Behavior on opacity { NumberAnimation { duration: dock.anim(180) } }
+        // Indicador: un punto por ventana abierta (hasta 6). El de la ventana con el foco es una pildora
+        // del acento, asi se ve en cual de ellas esta. Siempre hay seis; los que sobran miden cero.
+        Row {
+            anchors { horizontalCenter: parent.horizontalCenter; alignWhenCentered: false; top: parent.bottom; topMargin: 3 }
+            Repeater {
+                model: 6
+                Item {
+                    id: punto
+                    required property int index
+                    readonly property bool hay: index < app.ventanas.length
+                    readonly property bool pildora: hay && index === Math.min(5, app.enfocadaEn) && Estilo.valor("dockIndicador") === "pildora"
+                    width: hay ? (pildora ? 14 : 4) + 3 : 0; height: 4
+                    opacity: hay ? 1 : 0
+                    Behavior on width { NumberAnimation { duration: dock.anim(220); easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: dock.anim(180) } }
+                    Rectangle {
+                        x: 1.5; width: Math.max(0, parent.width - 3); height: 4; radius: 2
+                        color: punto.pildora ? Estilo.acento : Qt.rgba(1, 1, 1, 0.6)
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: dock.anim(180) } }
+                    }
+                }
+            }
         }
 
         MouseArea {
@@ -503,8 +523,8 @@ PanelWindow {
             onClicked: mouse => {
                 if (mouse.button === Qt.RightButton) { menu.abrirPara(app); return; }
                 if (!app.abierta) { if (app.entrada) app.entrada.execute(); return; }
-                // Abierta: la enfoca; con "Siguiente ventana", pasa a la siguiente de esa app.
-                const v = app.ventanas, i = v.findIndex(t => t.activated);
+                // Abierta: la primera ventana, y cada clic mas pasa a la siguiente ("Enfocar": se queda en la que esta).
+                const v = app.ventanas, i = app.enfocadaEn;
                 if (Estilo.valor("dockClic") === "siguiente") v[(i + 1) % v.length].activate();
                 else (i >= 0 ? v[i] : v[0]).activate();
             }
@@ -643,7 +663,7 @@ PanelWindow {
                             anchors.fill: parent
                             radius: 9
                             color: opcion.containsMouse ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0)
-                            Behavior on color { ColorAnimation { duration: dock.anim(120) } }
+                            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: dock.anim(120) } }
                             Text {
                                 id: iconoOpcion
                                 anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }

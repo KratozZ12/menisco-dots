@@ -259,7 +259,7 @@ Scope {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 64; height: 64; radius: 32; color: "#000000"
                     border.width: 1; border.color: zonaGota.containsMouse ? "#66ffffff" : "#33ffffff"
-                    Behavior on border.color { ColorAnimation { duration: Estilo.t(160) } }
+                    Behavior on border.color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(160) } }
                     scale: zonaGota.pressed ? 0.88 : zonaGota.containsMouse ? 1.06 : 1
                     Behavior on scale { NumberAnimation { duration: Estilo.t(zonaGota.pressed ? 90 : 420); easing.type: zonaGota.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2.6) } }
                     Asistente {
@@ -455,7 +455,7 @@ Scope {
                         readonly property bool rojo: modelData[0] === "apagar"
                         width: parent.width; height: 44; radius: 14
                         color: zOp.containsMouse ? (rojo ? "#4dff453a" : "#26ffffff") : "transparent"
-                        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                         Row {
                             x: 12; anchors.verticalCenter: parent.verticalCenter
                             spacing: 12
@@ -537,7 +537,7 @@ Scope {
             Behavior on opacity { NumberAnimation { duration: Estilo.t(160) } }
             text: pil.mal ? "CONTRASEÑA INCORRECTA" : "CONTRASEÑA"
             color: pil.mal ? "#ff6961" : "#ffffff"
-            Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
             font { family: Estilo.letra; pixelSize: 11; weight: Font.Medium; letterSpacing: 1.8 }
         }
         // La raya: mas clara al pasar el raton o al escribir; roja si falla.
@@ -547,7 +547,7 @@ Scope {
             color: pil.mal ? "#ff6961" : "#ffffff"
             opacity: pil.mal ? 0.9 : formas.count || zonaPil.containsMouse ? 0.75 : 0.4
             Behavior on opacity { NumberAnimation { duration: Estilo.t(200) } }
-            Behavior on color { ColorAnimation { duration: Estilo.t(180) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(180) } }
         }
         // Ancho de la fila de formas, sacado de la cuenta (14 + 6 de hueco cada una) y no de contentWidth:
         // el de ListView se calcula tarde y el cursor quedaba en medio de las formas.
@@ -582,7 +582,7 @@ Scope {
                     Timer { running: true; interval: 420; onTriggered: dibujo.pintura = "#ffffff" }
                     ShapePath {
                         fillColor: pil.mal ? "#ff6961" : dibujo.pintura
-                        Behavior on fillColor { ColorAnimation { duration: Estilo.t(380) } }
+                        Behavior on fillColor { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(380) } }
                         strokeWidth: -1
                         PathPolyline {
                             path: {

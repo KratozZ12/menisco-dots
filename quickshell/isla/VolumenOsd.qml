@@ -93,7 +93,7 @@ PanelWindow {
             anchors { left: parent.left; leftMargin: 13; verticalCenter: parent.verticalCenter }
             text: osd.mudo || osd.visto < 0.005 ? "volume_off" : osd.visto < 0.5 ? "volume_down" : "volume_up"
             color: osd.visto * capsula.width > x + width * 0.7 ? Estilo.sobreAcento : Estilo.texto
-            Behavior on color { ColorAnimation { duration: Estilo.t(320); easing.type: Easing.InOutCubic } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(320); easing.type: Easing.InOutCubic } }
             font { family: "Material Symbols Rounded"; pixelSize: 18 }
             font.variableAxes: { "FILL": 1, "wght": 500, "opsz": 24 }
             renderType: Text.NativeRendering
@@ -102,7 +102,7 @@ PanelWindow {
             anchors { right: parent.right; rightMargin: 15; verticalCenter: parent.verticalCenter; verticalCenterOffset: 1 }
             text: osd.mudo ? "" : Math.round(osd.visto * 100)
             color: osd.visto * capsula.width > x + width * 0.5 ? Estilo.sobreAcento : Estilo.texto
-            Behavior on color { ColorAnimation { duration: Estilo.t(320); easing.type: Easing.InOutCubic } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(320); easing.type: Easing.InOutCubic } }
             font { family: Estilo.fuenteMono; pixelSize: 13; weight: Font.DemiBold; letterSpacing: -0.08 }
             font.features: { "tnum": 1 }
         }

@@ -196,7 +196,7 @@ Item {
                     required property int index
                     width: parent.width; height: 40; radius: 11
                     color: zFa.containsMouse ? Estilo.realce : index === 0 ? Estilo.tarjeta : Estilo.nada
-                    Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
                     Simbolo { x: 14; anchors.verticalCenter: parent.verticalCenter; text: fa.modelData[0]; font.pixelSize: 18; color: fa.index === 0 ? "#30d158" : Estilo.texto2 }
                     Texto { x: 44; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 140; elide: Text.ElideRight; text: fa.modelData[1]; font.pixelSize: 14 }
                     Rectangle {
@@ -232,7 +232,7 @@ Item {
         signal cambiar()
         width: 40; height: 24; radius: 12
         color: encendido ? tono : Estilo.apagado
-        Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
         Rectangle {
             y: 2; width: 20; height: 20; radius: 10
             color: it.encendido ? "#ffffff" : Estilo.texto2

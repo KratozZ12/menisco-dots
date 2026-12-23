@@ -28,7 +28,7 @@ Item {
                 Rotulo { x: 14; y: 16; text: vial.modelData[0] }
                 Row {
                     x: 14; y: 36
-                    Text { text: vial.hay ? Math.round(vial.modelData[1]) : "–"; color: Menisco.texto; font { family: Estilo.fuenteSans; pixelSize: 30; weight: Font.Light } }
+                    TextoVivo { text: vial.hay ? String(Math.round(vial.modelData[1])) : "–"; color: Menisco.texto; font { family: Estilo.fuenteSans; pixelSize: 30; weight: Font.Light } }
                     Text { text: "%"; color: Menisco.texto2; anchors.baseline: parent.children[0].baseline; font { family: Estilo.fuenteSans; pixelSize: 13 } }
                 }
             }

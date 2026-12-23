@@ -259,7 +259,7 @@ Scope {
                         required property var modelData
                         width: (rejilla.width - 12) / 3; height: 54; radius: 12
                         color: zonaCelda.containsMouse ? Estilo.realce : Estilo.tarjeta
-                        Behavior on color { ColorAnimation { duration: Estilo.t(100) } }
+                        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(100) } }
                         Column {
                             anchors.centerIn: parent; spacing: 5
                             Simbolo { anchors.horizontalCenter: parent.horizontalCenter; text: celda.modelData.icono; tam: 20 }
@@ -331,7 +331,7 @@ Scope {
             Rectangle {
                 width: (gFondos.width - 6) / 2; height: 50; radius: 12
                 color: zonaTodos.containsMouse ? Estilo.realce : Estilo.tarjeta
-                Behavior on color { ColorAnimation { duration: Estilo.t(100) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(100) } }
                 Column {
                     anchors.centerIn: parent; spacing: 3
                     Simbolo { anchors.horizontalCenter: parent.horizontalCenter; text: "grid_view"; tam: 19 }
@@ -423,7 +423,7 @@ Scope {
         height: 36; radius: 10
         color: zonaBi.containsMouse ? Estilo.realce : Estilo.tarjeta
         border.width: activo ? 1.5 : 0; border.color: Estilo.acento
-        Behavior on color { ColorAnimation { duration: Estilo.t(100) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(100) } }
         Simbolo { anchors.centerIn: parent; text: bi.icono; tam: 19 }
         MouseArea {
             id: zonaBi; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -442,7 +442,7 @@ Scope {
         signal pulsado()
         width: parent ? parent.width : 0; height: alto; radius: 10
         color: zonaFm.containsMouse || (submenu !== "" && m.sub === submenu) ? Estilo.hover : "transparent"
-        Behavior on color { ColorAnimation { duration: Estilo.t(100) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(100) } }
         Simbolo { id: icFm; x: 10; anchors.verticalCenter: parent.verticalCenter; text: fm.icono; tam: 19 }
         Text {
             anchors { left: icFm.right; leftMargin: 12; right: fm.submenu !== "" ? flechaFm.left : parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }

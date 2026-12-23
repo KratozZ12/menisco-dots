@@ -16,9 +16,9 @@ Item {
     Column {
         x: al.m; anchors { bottom: parent.bottom; bottomMargin: al.m }
         Row {
-            Text { id: pct; text: al.dk ? Math.round(al.uso * 100) : "–"; color: al.lleno ? Menisco.ambar : Menisco.texto; font { family: Estilo.fuenteSans; pixelSize: 52; weight: Font.Light; letterSpacing: -2 } }
+            TextoVivo { id: pct; text: al.dk ? String(Math.round(al.uso * 100)) : "–"; color: al.lleno ? Menisco.ambar : Menisco.texto; font { family: Estilo.fuenteSans; pixelSize: 52; weight: Font.Light; letterSpacing: -2 } }
             Text { anchors.baseline: pct.baseline; text: "%"; color: Menisco.texto2; font { family: Estilo.fuenteSans; pixelSize: 18 } }
         }
-        Text { text: al.dk ? Math.round(al.dk.libre / 1e9) + " GB libres" : ""; color: Menisco.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
+        TextoVivo { text: al.dk ? Math.round(al.dk.libre / 1e9) + " GB libres" : ""; color: Menisco.texto2; font { family: Estilo.fuenteMono; pixelSize: 11 } }
     }
 }

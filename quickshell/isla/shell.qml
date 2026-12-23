@@ -318,6 +318,8 @@ ShellRoot {
         }
         // Abre y baja hasta una fila: ... ipc call ajustes irA apariencia "Estilo de los íconos"
         function irA(seccion: string, titulo: string): void { abrirEn(seccion); ajustes.irATitulo(seccion, titulo); }
+        // Elige (o quita, si ya estaba) un preset de Liquid glass: ... ipc call ajustes preset ios
+        function preset(id: string): void { ajustes.elegirPreset(id); }
     }
 
     // Abre los ajustes en el monitor que tiene el foco.

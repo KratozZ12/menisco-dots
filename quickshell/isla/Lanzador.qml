@@ -523,7 +523,7 @@ PanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     width: filaPf.implicitWidth + 22; height: 28; radius: 14
                     color: activa ? Estilo.texto : zPf.containsMouse ? Estilo.realce : Estilo.tarjeta
-                    Behavior on color { ColorAnimation { duration: Estilo.t(160) } }
+                    Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(160) } }
                     Row {
                         id: filaPf
                         anchors.centerIn: parent; spacing: 5
@@ -626,8 +626,8 @@ PanelWindow {
         radius: grande ? 18 : 14
         color: marcada ? (conTono ? Qt.alpha(tono, 0.10) : Estilo.activo) : zona.containsMouse ? Estilo.realce : Estilo.nada
         border.width: 1; border.color: marcada ? (conTono ? Qt.alpha(tono, 0.5) : Estilo.activoBorde) : "transparent"
-        Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
-        Behavior on border.color { ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
+        Behavior on border.color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
         Behavior on height { NumberAnimation { duration: Estilo.t(260); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
 
         // Entrada al aparecer: baja un poco y se asienta, cada una un instante despues que la anterior.
@@ -709,7 +709,7 @@ PanelWindow {
             width: tAv.implicitWidth + 14; height: 22; radius: 7
             color: zAv.containsMouse ? Qt.alpha(t.tono, 0.18) : "transparent"
             border.width: 1; border.color: Qt.alpha(t.tono, zAv.containsMouse ? 0.7 : 0.4)
-            Behavior on color { ColorAnimation { duration: Estilo.t(140) } }
+            Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(140) } }
             Texto { id: tAv; anchors.centerIn: parent; text: "Opciones avanzadas"; font.pixelSize: 11; color: Qt.lighter(t.tono, 1.35) }
             MouseArea { cursorShape: Qt.PointingHandCursor; id: zAv; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; onClicked: lanz.raiz.abrirBarraEn(t.avanzado) }
         }
@@ -723,7 +723,7 @@ PanelWindow {
                 visible: t.conInterruptor
                 width: 34; height: 20; radius: 10; anchors.verticalCenter: parent.verticalCenter
                 color: t.encendido ? t.tono : Estilo.apagado
-                Behavior on color { ColorAnimation { duration: Estilo.t(200) } }
+                Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(200) } }
                 Rectangle {
                     width: 16; height: 16; radius: 8; y: 2
                     color: t.encendido ? "#ffffff" : Estilo.texto2

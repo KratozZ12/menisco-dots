@@ -39,7 +39,7 @@ PanelWindow {
         width: 34; height: 34
         radius: 12
         color: boton.abierta ? Estilo.activo : zona.containsMouse ? Estilo.realce : Estilo.fondo
-        Behavior on color { ColorAnimation { duration: Estilo.t(220) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(220) } }
         scale: zona.pressed ? 0.86 : 1
         Behavior on scale { NumberAnimation { duration: Estilo.t(zona.pressed ? 80 : 420); easing.type: zona.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2.6) } }
 

@@ -11,13 +11,14 @@ Item {
 
     property color acento: Estilo.colorTinte     // color del tinte
     property string tono: Estilo.valor("iconoTono")          // tintado: oscuro (grafito, dibujo del color) | claro (fondo del color, dibujo blanco)
+    readonly property bool palido: 0.2126 * acento.r + 0.7152 * acento.g + 0.0722 * acento.b > 0.7     // color casi blanco
     // Colores de cada estilo: fondo (arriba, abajo), sol (arriba, abajo), nube (arriba, abajo)
     readonly property var c: ({
         normal: ["#4b9fff", "#1460e4", "#ffd84a", "#ffa800", "#ffffff", "#d3e4ff"],
         oscuro: ["#2c2c2e", "#0f0f11", "#ffd84a", "#ffa800", "#c4c7ce", "#70737b"],
         transparente: [Qt.rgba(1, 1, 1, 0.30), Qt.rgba(1, 1, 1, 0.14), Qt.rgba(1, 1, 1, 0.70), Qt.rgba(1, 1, 1, 0.45), Qt.rgba(1, 1, 1, 0.95), Qt.rgba(1, 1, 1, 0.70)],
         tintado: tono === "claro"
-            ? [Qt.lighter(acento, 1.15), Qt.darker(acento, 1.6), Qt.rgba(1, 1, 1, 0.70), Qt.rgba(1, 1, 1, 0.50), "#ffffff", Qt.rgba(1, 1, 1, 0.82)]
+            ? [palido ? "#8f8f96" : Qt.lighter(acento, 1.15), palido ? "#545459" : Qt.darker(acento, 1.6), Qt.rgba(1, 1, 1, 0.70), Qt.rgba(1, 1, 1, 0.50), "#ffffff", Qt.rgba(1, 1, 1, 0.82)]
             : ["#2c2c2e", "#0f0f11", Qt.alpha(acento, 0.75), Qt.alpha(Qt.darker(acento, 1.3), 0.75), Qt.lighter(acento, 1.15), Qt.darker(acento, 1.25)]
     })[estilo] ?? ["#4b9fff", "#1460e4", "#ffd84a", "#ffa800", "#ffffff", "#d3e4ff"]
 

@@ -32,10 +32,11 @@ PanelWindow {
     readonly property real mitadIsla: isla ? isla.mitadVisible : 0
     // La ventana empieza en la esquina de la pantalla (sin margenes: niri no aplica un margen
     // que cambia antes de mostrarse) y los botones van dentro, a 10 px del borde.
-    readonly property bool conMarco: Estilo.grosorMarco > 0 && !raiz.modoJuego && !junto
+    // La ventana mide siempre lo de con marco: si cambiara al ponerlo o quitarlo, los botones saltarian.
+    readonly property bool conMarco: Estilo.marcoVisto > 0 && !junto
     readonly property real anchoFila: anchoVisible + faltaGota
-    implicitWidth: conMarco ? anchoFila + 20 + oreja.s : anchoFila + 10
-    implicitHeight: conMarco ? oreja.height : junto ? 42 + Estilo.grosorMarco : 38
+    implicitWidth: anchoFila + 20 + oreja.s
+    implicitHeight: junto ? 42 + Estilo.anchoMarco : oreja.height
     mask: Region { item: fila }
     exclusionMode: ExclusionMode.Ignore                 // la isla ya reserva esta franja
     color: "transparent"
@@ -73,6 +74,10 @@ PanelWindow {
     // El espacio entre botones va dentro de cada uno (a la derecha en la esquina izquierda, a la
     // izquierda en la derecha), asi crece y se encoge con el boton. La fila mide 8 de mas.
     readonly property real anchoVisible: Math.max(0, fila.width - 8)
+    // Diseños unidos (FondoBoton.qml): dos botones seguidos que se ven van pegados (todos: tambien la
+    // bandeja, el mini reproductor y el mini dock).
+    function seVe(i) { const g = i >= 0 && i < repBotones.count ? repBotones.itemAt(i) : null; return !!g && g.visible && !g.fuera; }
+    function pegados(i, j) { return Estilo.botonesUnidos && seVe(i) && seVe(j) }
     // Lo que les falta a los botones que entran o salen: la ventana mide ya lo de abierto y cambia
     // de tamaño una vez, no en cada cuadro (como el mini reproductor).
     readonly property real faltaGota: {
@@ -94,16 +99,21 @@ PanelWindow {
         x: !esq.junto ? (esq.derecha ? esq.width - 10 - width : 10)
             : esq.derecha ? esq.width / 2 - esq.mitadIsla - 8 - 4 - width
             : esq.width / 2 + esq.mitadIsla + 8 + 4
-        y: 4 + Estilo.grosorMarco
+        y: 4 + Estilo.grosorVisto
         Repeater {
             id: repBotones
             model: ScriptModel { values: esq.mostrada }
             delegate: Item {
                 id: gota
                 required property string modelData
+                required property int index
                 readonly property alias item: carga.item
+                // Aire del lado de afuera (a la derecha en la esquina izquierda, a la izquierda en la derecha)
+                property real aire: esq.pegados(index, esq.derecha ? index - 1 : index + 1)
+                    ? (Estilo.botonesDiseno === "capsula" ? 0 : 2) : 8
+                Behavior on aire { NumberAnimation { duration: Estilo.t(460); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaIos } }
                 readonly property bool fuera: esq.saliendo.includes(modelData)
-                readonly property real lleno: (item ? item.implicitWidth : 0) + 8
+                readonly property real lleno: (item ? item.implicitWidth : 0) + aire
                 // 0 = sin sitio y arriba, fuera de la pantalla; 1 = en su sitio. La bandeja es otra
                 // ventana que se pone encima del hueco: no cae.
                 property real abre: 1          // sin enlace: se fija una vez al crearse
@@ -129,10 +139,11 @@ PanelWindow {
                     id: carga
                     sourceComponent: gota.modelData === "bandeja" ? hueco : gota.modelData === "reproductor" ? reproductor : gota.modelData === "minidock" ? miniDock : boton
                     property string clave: gota.modelData
+                    property int indice: gota.index
                     // Medida del Loader = la implicita de lo cargado. Sin esto el Loader crecia con el mini
                     // reproductor pero no se encogia al cerrarse (y empujaba lo de al lado).
                     width: item ? item.implicitWidth : 0; height: 34
-                    x: (esq.derecha ? 8 : 0) + (gota.width - gota.lleno) / 2   // centrado en el hueco que se abre
+                    x: (esq.derecha ? gota.aire : 0) + (gota.width - gota.lleno) / 2   // centrado en el hueco que se abre
                     y: -(38 + Estilo.grosorMarco) * (1 - gota.cae)
                     transform: Scale { origin.x: carga.width / 2; origin.y: 34; yScale: 1 + 0.25 * (1 - gota.cae); xScale: 1 - 0.12 * (1 - gota.cae) }
                     // no item.visible: hereda el del Loader y, una vez apagado, no vuelve a encenderse
@@ -161,7 +172,7 @@ PanelWindow {
                         if (esq.derecha ? i <= idx : i >= idx) continue;
                         const l = repBotones.count > i ? repBotones.itemAt(i) : null;
                         if (!l || !l.visible || !l.item) continue;
-                        x += l.item.implicitWidth + 8;
+                        x += l.lleno;
                     }
                     return x;
                 }
@@ -180,6 +191,9 @@ PanelWindow {
                     return x;
                 }
             }
+            readonly property int indice: parent ? parent.indice : -1
+            Binding { target: Estilo; property: "bandejaPrimero"; value: !esq.pegados(h.indice, h.indice - 1) }
+            Binding { target: Estilo; property: "bandejaUltimo"; value: !esq.pegados(h.indice, h.indice + 1) }
             Component.onDestruction: Estilo.sepBandeja = -1   // la bandeja se quito o cambio de esquina
         }
     }
@@ -228,13 +242,14 @@ PanelWindow {
         return Qt.hsva(mejor.hsvHue, Math.min(mejor.hsvSaturation, 0.7), 0.45, 1);
     }
     onTinteNuevoChanged: tinte = tinteNuevo
-    Behavior on tinte { ColorAnimation { duration: Estilo.t(600) } }
+    Behavior on tinte { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(600) } }
 
     Component {
         id: reproductor
         Item {
             id: rp
             readonly property bool mostrar: !!esq.musica
+            readonly property int indice: parent ? parent.indice : -1
             visible: mostrar
             // Siempre mide lo mismo: caratula y pausa. Lo demas (cancion, avance, controles) va en la
             // tarjeta que baja con el cursor encima. Asi la pausa nunca se mueve bajo el cursor.
@@ -243,16 +258,21 @@ PanelWindow {
             // lado: el fondo del reproductor la cubre entera (si no, su tinte quedaba con un aro negro).
             readonly property real extX: esq.junto ? 4 : 0
             readonly property real extY: esq.junto ? 2 : 0
-            Rectangle {
+            FondoBoton {
                 id: fondoRp
                 x: -rp.extX; y: -rp.extY
                 width: rp.width + 2 * rp.extX; height: rp.height + 2 * rp.extY
-                radius: (esq.pildora ? 17 : 12) + rp.extY
-                color: Estilo.fondo
+                extra: rp.extY
+                primero: !esq.pegados(rp.indice, rp.indice - 1); ultimo: !esq.pegados(rp.indice, rp.indice + 1)
+                volteado: Estilo.sesgoVolteado(esq.lado)
+                subir: 4 + Estilo.anchoMarco - rp.extY
                 // Tinte de la caratula: desde ella hacia el centro, o subiendo desde abajo.
                 Rectangle {
                     id: tinteRp
-                    anchors.fill: parent; radius: parent.radius
+                    parent: fondoRp.forma
+                    anchors.fill: parent
+                    topLeftRadius: parent.topLeftRadius; topRightRadius: parent.topRightRadius
+                    bottomLeftRadius: parent.bottomLeftRadius; bottomRightRadius: parent.bottomRightRadius
                     visible: esq.modoTinte !== "nada"
                     readonly property bool abajo: esq.modoTinte === "abajo"
                     gradient: Gradient {
@@ -348,7 +368,7 @@ PanelWindow {
         signal pulsado()
         width: 26; height: 26; radius: 13
         color: zonaBt.containsMouse ? Estilo.realce : "transparent"
-        Behavior on color { ColorAnimation { duration: Estilo.t(120) } }
+        Behavior on color { enabled: !Estilo.cambiandoTema; ColorAnimation { duration: Estilo.t(120) } }
         Text {
             anchors.centerIn: parent
             text: bt.icono
@@ -380,10 +400,18 @@ PanelWindow {
     Component {
         id: miniDock
         Rectangle {
+            id: md
             readonly property bool mostrar: esq.appsDock.length > 0
+            readonly property int indice: parent ? parent.indice : -1
             visible: mostrar
-            implicitWidth: filaDock.width + 10; width: implicitWidth; height: 34; radius: esq.pildora ? 17 : 12
-            color: Estilo.fondo
+            implicitWidth: filaDock.width + 10; width: implicitWidth; height: 34
+            color: "transparent"
+            FondoBoton {
+                anchors.fill: parent
+                primero: !esq.pegados(md.indice, md.indice - 1); ultimo: !esq.pegados(md.indice, md.indice + 1)
+                volteado: Estilo.sesgoVolteado(esq.lado)
+                subir: 4 + Estilo.anchoMarco
+            }
             Row {
                 id: filaDock
                 x: 5; anchors.verticalCenter: parent.verticalCenter
@@ -418,6 +446,7 @@ PanelWindow {
         Rectangle {
             id: b
             readonly property string clave: parent ? parent.clave : ""
+            readonly property int indice: parent ? parent.indice : -1
             readonly property bool encendido: clave === "menisco" ? esq.ajustes.abierta
                 : clave === "barra" ? esq.raiz.barraAbierta
                 : clave === "lanzador" ? esq.raiz.lanzadorAbierto
@@ -427,13 +456,19 @@ PanelWindow {
                 : clave === "vista" ? Estilo.vistaGeneral : false
             // Grabando, el boton se estira para mostrar el tiempo.
             readonly property bool grabando: clave === "grabar" && esq.raiz.grabando
-            implicitWidth: grabando ? tiempoGrab.implicitWidth + 32 : 34; width: implicitWidth; height: 34; radius: 12
+            implicitWidth: grabando ? tiempoGrab.implicitWidth + 32 : Estilo.anchoBotonArriba; width: implicitWidth; height: 34
+            color: "transparent"
+            FondoBoton {
+                anchors.fill: parent
+                encendido: b.encendido; encima: zona.containsMouse
+                primero: !esq.pegados(b.indice, b.indice - 1); ultimo: !esq.pegados(b.indice, b.indice + 1)
+                volteado: Estilo.sesgoVolteado(esq.lado)
+                subir: 4 + Estilo.anchoMarco
+            }
             Behavior on width { NumberAnimation { duration: Estilo.t(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Estilo.curvaRebote } }
-            color: encendido ? Estilo.activo : zona.containsMouse ? Estilo.realce : Estilo.fondo
-            Behavior on color { ColorAnimation { duration: Estilo.t(220) } }
             scale: zona.pressed ? 0.86 : 1
             Behavior on scale { NumberAnimation { duration: Estilo.t(zona.pressed ? 80 : 420); easing.type: zona.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: Estilo.o(2.6) } }
-            readonly property color tinta: encendido ? Estilo.iconoActivo
+            readonly property color tinta: encendido && Estilo.botonesDiseno !== "solo" ? Estilo.iconoActivo
                 : (clave === "micro" && esq.micMudo) || clave === "grabar" ? Estilo.peligro : Estilo.texto
             readonly property real crece: zona.containsMouse && !encendido ? 1.12 : 1
 

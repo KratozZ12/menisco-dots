@@ -3,6 +3,7 @@
 // Sin ".pragma library": cada isla (una por monitor) tiene su propio estado.
 
 .import "formas.js" as Formas
+.import "iconicos.js" as Iconicos
 
 var N = Formas.N;
 function len(x, y) { return Math.sqrt(x * x + y * y); }
@@ -26,13 +27,15 @@ var salto = 0, vs = 0, cola = [], parpadeos = [], base = { y: 0, p: 0 }, proximo
 
 function mezR(f) { var r = []; for (var i = 0; i < N; i++) r.push(de.r[i] + (a_.r[i] - de.r[i]) * f); return r; }
 function mezC(f) { var c = Math.max(0, Math.min(1, f)); return de.color.map(function (v, i) { return v + (a_.color[i] - v) * c; }); }
+// Gota iconica (Clawd, Tux, Octocat) que domina ahora; "" = gota normal.
+function icoActual() { return (p < 0.5 ? de.ico : a_.ico) || ""; }
 function mezO(f) { var o = {}; for (var kk in a_.ojo) o[kk] = de.ojo[kk] + (a_.ojo[kk] - de.ojo[kk]) * f; return o; }
 
 function parpadear(t, veces) { for (var i = 0; i < veces; i++) parpadeos.push(t + i * 175); }
 
 function poner(nuevo) {
     if (!EM[nuevo] || nuevo === actual) return;
-    de = { r: mezR(p), color: mezC(p), ojo: mezO(p) };
+    de = { r: mezR(p), color: mezC(p), ojo: mezO(p), ico: icoActual() };
     a_ = EM[nuevo]; actual = nuevo; p = 0; vp = 0; vs = -0.09;
     parpadear(Date.now(), 1);
 }
@@ -42,13 +45,17 @@ var ritmo = 1;
 function ponerRitmo(r) { ritmo = r; proximoPlan = Math.min(proximoPlan, Date.now() + 2000 * r); }
 // Gota elegida en Ajustes: su forma y color son los de reposo ("normal"). Si cambia con las
 // emociones, las demas conservan su forma y color propios; si no, solo cambian los ojos.
-function personalizar(forma, color, cambia) {
-    de = { r: mezR(p), color: mezC(p), ojo: mezO(p) };
+// Si la forma es iconica, se dibuja el personaje (sus colores, sus ojos) en lugar de la gota.
+var claro = false;
+function personalizar(forma, color, cambia, fondoNegro) {
+    claro = !!fondoNegro;
+    de = { r: mezR(p), color: mezC(p), ojo: mezO(p), ico: icoActual() };
     for (var id in EM) {
         var propio = id === "normal" || !cambia;
         EM[id].forma = propio ? forma : BASE[id].forma;
         EM[id].color = propio ? color : BASE[id].color;
         EM[id].r = Formas.radios(EM[id].forma);
+        EM[id].ico = Iconicos.es(EM[id].forma) ? EM[id].forma : "";
     }
     a_ = EM[actual]; p = 0; vp = 0;
 }
@@ -152,9 +159,15 @@ function pill(a, b, n) {
 function dibujar(ctx, cx, cy, R, ojos) {
     ojos = ojos || 1;
     var r = mezR(p), col = mezC(p), o = mezO(p), i;
+    var pc = Math.max(0, Math.min(1, p)), pesos = {};
+    pesos[de.ico || ""] = 1 - pc;
+    pesos[a_.ico || ""] = (pesos[a_.ico || ""] || 0) + pc;
+    var wGota = pesos[""] || 0;
     ctx.save();
     ctx.translate(cx, cy + salto * R);
     ctx.rotate(S.rot);
+    if (wGota > 0.01) {
+    ctx.globalAlpha = wGota;
     ctx.fillStyle = "rgb(" + Math.round(col[0]) + "," + Math.round(col[1]) + "," + Math.round(col[2]) + ")";
     ctx.beginPath();
     for (i = 0; i <= N; i++) {
@@ -172,7 +185,7 @@ function dibujar(ctx, cx, cy, R, ojos) {
         var lado = lados[l], lon = lado * o.sep, lat = o.lat;
         var c3 = rot3(sup(lon, lat, 0, 0), S.yaw, S.pitch);
         if (c3[2] < 0.05) continue;
-        ctx.globalAlpha = Math.min(1, (c3[2] - 0.05) / 0.25);
+        ctx.globalAlpha = wGota * Math.min(1, (c3[2] - 0.05) / 0.25);
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
         var tilt = -(lado < 0 ? o.tiltIzq : o.tiltDer);
@@ -185,8 +198,12 @@ function dibujar(ctx, cx, cy, R, ojos) {
         }
         ctx.closePath();
         ctx.fill();
-        ctx.globalAlpha = 1;
     }
+    }
+    var mira = { mx: Math.max(-1, Math.min(1, S.yaw / 0.65)), my: Math.max(-1, Math.min(1, S.pitch / 0.36)), parp: S.parp, claro: claro };
+    for (var nom in pesos)
+        if (nom && pesos[nom] > 0.01) { ctx.globalAlpha = Math.min(1, pesos[nom]); Iconicos.dibujar(ctx, nom, 0, 0, R, mira); }
+    ctx.globalAlpha = 1;
     ctx.restore();
 }
 

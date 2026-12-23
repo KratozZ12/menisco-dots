@@ -20,7 +20,7 @@ Singleton {
         tema: "onix",                   // ver ordenTemas
         superficies: "suave",           // suave | negro | intenso
         menuEscritorio: "compacto",     // menu del clic derecho en el fondo: compacto | rejilla | lista
-        seguirFondo: true, fondoAcento: "", fondoAcento2: "",   // tema "delfondo"
+        seguirFondo: true, fondoAcento: "", fondoAcento2: "", modoColor: "tonal",   // tema "delfondo"
         letra: "SF Pro",                // SF Pro | Inter
         esquinas: 20, espacio: 16, borde: 40, marco: false, dockPegado: true,
         islaAsistente: true, islaVisualizador: true, reloj12: false, segundos: false,
@@ -32,7 +32,7 @@ Singleton {
         // ventana), indicador (pildora | punto), apps abiertas sin fijar, retraso al esconderse (ms),
         // clic en app abierta (enfocar | siguiente), nombre al pasar el cursor y monitor ("" = todos).
         dockIcono: 48, dockAumento: true, dockOcultar: "nunca", dockIndicador: "pildora", dockSinFijar: true,
-        dockRetraso: 300, dockClic: "enfocar", dockNombre: true, dockMonitor: "",
+        dockRetraso: 300, dockClic: "siguiente", dockNombre: true, dockMonitor: "",
         // Iconos de las apps (Color y estilo): forma (squircle | circulo | redondeado | original), brillo del borde
         // (apagado | sutil | normal | marcado) y estilo (normal | oscuro | transparente | tintado).
         iconoForma: "squircle", iconoBrillo: "sutil", iconoEstilo: "normal",
@@ -40,6 +40,8 @@ Singleton {
         iconoTinte: "tema", iconoTono: "oscuro",
         islaForma: "clasica", islaFormaAbierta: "clasica",
         reproductorForma: "redondeada", reproductorTinte: "nada", miniDockApps: [],   // botones de arriba
+        botonesDiseno: "cuadros",   // ver FondoBoton.qml
+        sesgoModo: "espejo",   // inclinacion segun el lugar: espejo | invertido | desactivado
         islaImagen: "",   // imagen de fondo de la pestana Acciones ("" = ninguna)
           // clasica | biselada | octagono | ola | liquida | recta | pildora
         islaAjustar: false, islaCursor: true, islaEspera: "normal", islaPestana: "acciones",
@@ -64,11 +66,14 @@ Singleton {
         lanzadorInicio: "barra", lanzadorInicioSecciones: { recientes: true, rapidos: true, copiado: true, atajos: true },
         lanzadorResultados: "lista", lanzadorFiltros: false,
         vidrio: { encendido: true, refraccion: 70, aberracion: 95, desenfoque: 20, brillo: 35, dock: true, ventanas: true, notificaciones: false },
+        // Cursor (Lniri): estela al mover el puntero rapido. Son los valores de cursor.motion-blur.
+        estela: { encendida: true, opacity: 50, lengthMs: 25, minSpeed: 30, hideCursor: true, hideSpeed: 30, pauseInFullscreen: true },
         barra: { lado: "derecha", altura: "centro", ancho: 372, boton: true, borde: false, clicFuera: true,
                  secciones: [{ id: "rapidos", ver: true }, { id: "niveles", ver: true }, { id: "equipo", ver: true }, { id: "calendario", ver: true },
                              { id: "energia", ver: true }, { id: "musica", ver: true }],
                  energia: { estilo: "boton" }, equipoDiseno: "barras", calendarioDiseno: "semana", nivelesDiseno: "columnas", musicaDiseno: "compacto",
-                 rapidos: ["red", "bt", "dnd", "cafe"], rapidosDiseno: "tarjetas", semanaLunes: true }
+                 rapidos: ["red", "bt", "dnd", "cafe"], rapidosDiseno: "tarjetas", semanaLunes: true,
+                 subpaginas: "barra" }     // barra (la ocupan entera) | flotante
     })
     function valor(clave) { return datos[clave] !== undefined ? datos[clave] : porDefecto[clave]; }
     // Ajustes de la barra lateral, con los que falten tomados de porDefecto.
@@ -136,7 +141,20 @@ Singleton {
         : barra.lado === "izquierda"
             ? { izquierda: (barra.boton ? ["barra"] : []).concat(["bandeja"]), izquierdaIsla: [], derechaIsla: [], derecha: ["menisco"] }
             : { izquierda: ["menisco"], izquierdaIsla: [], derechaIsla: [], derecha: ["bandeja"].concat(barra.boton ? ["barra"] : []) }
+    // Diseno de los botones de arriba (FondoBoton.qml). Los unidos van pegados y algo mas anchos.
+    readonly property string botonesDiseno: valor("botonesDiseno")
+    readonly property bool botonesUnidos: botonesDiseno === "sesgadoUnido" || botonesDiseno === "capsula"
+    readonly property int anchoBotonArriba: botonesUnidos ? 38 : 34
+    readonly property var disenosBotones: [["cuadros", "Cuadros"], ["sesgado", "Sesgado"], ["sesgadoUnido", "Sesgado unido"],
+        ["capsula", "Cápsula"], ["pestana", "Pestaña"], ["circulo", "Círculo"], ["solo", "Solo icono"], ["arco", "Arco"]]
     function zonaDe(c) { return zonasBotones.find(z => botones[z].includes(c)) || "" }
+    // Inclinacion de los botones sesgados segun el lugar (FondoBoton.volteado).
+    readonly property string sesgoModo: valor("sesgoModo")
+    function sesgoVolteado(lado) {
+        if (sesgoModo === "desactivado") return false;
+        const der = lado === "derecha" || lado === "derechaIsla";
+        return sesgoModo === "invertido" ? der : !der;
+    }
     // [clave, nombre, icono]
     readonly property var botonesCatalogo: [["menisco", "Menisco (ajustes)", "deployed_code"], ["barra", "Barra lateral", "auto_awesome"],
         ["bandeja", "Bandeja de iconos", "more_horiz"], ["reproductor", "Mini reproductor", "play_circle"], ["minidock", "Mini dock", "dock_to_bottom"],
@@ -147,7 +165,7 @@ Singleton {
     // ---- Perfiles de diseño (Ajustes > Apariencia) ----
     // Guardan solo la apariencia; nunca el No molestar, el fondo ni rutas personales.
     readonly property var clavesPerfil: ["tema", "letra", "velocidad", "rebote", "marco", "esquinas", "espacio", "borde",
-        "dockMaterial", "dockForma", "dockPegado", "islaForma", "islaFormaAbierta", "islaHuecos", "botonesArriba", "reproductorForma", "reproductorTinte", "vidrio",
+        "dockMaterial", "dockForma", "dockPegado", "islaForma", "islaFormaAbierta", "islaHuecos", "botonesArriba", "botonesDiseno", "sesgoModo", "reproductorForma", "reproductorTinte", "vidrio",
         "iconoForma", "iconoBrillo", "iconoEstilo", "iconoTinte", "iconoTono"]
     readonly property var perfiles: datos.perfiles || []
     readonly property var fotoActual: {
@@ -192,8 +210,9 @@ Singleton {
         onLoaded: {
             let d;
             try { d = JSON.parse(text()); } catch (e) { return; }
-            // Temas quitados el 20/11/2026: pasan a su pariente mas cercano, en el archivo y en los perfiles.
-            const viejos = { jade: "agave", rubi: "obsidiana", medianoche: "tinta", niebla: "onix", grafito: "champan" };
+            // Temas quitados (20/11 y 19/12/2026): pasan a su pariente mas cercano, en el archivo y en los perfiles.
+            const viejos = { jade: "aurora", rubi: "vino", medianoche: "tokyonight", niebla: "onix", grafito: "champan",
+                             tinta: "tokyonight", neon: "tokyonight", obsidiana: "vino", agave: "aurora", onedark: "nord", rosepine: "catppuccin" };
             let cambio = false;
             if (viejos[d.tema]) { d.tema = viejos[d.tema]; cambio = true; }
             for (const p of d.perfiles || [])
@@ -239,10 +258,6 @@ Singleton {
                       borde: "#1fe9ebef", linea: "#14e9ebef", texto: "#eef0f4", texto2: "#96989c", texto3: "#7e8084",
                       apagado: "#23252c", activo: "#dde3ea", enActivo: "#000000", iconoActivo: "#000000",
                       activoBorde: "#00000000", acento: "#dde3ea", acento2: "#8e96a3", sobreAcento: "#000000" },
-        tinta:       { nombre: "Tinta", desc: "Azul de pluma", fondo: "#04050a", tarjeta: "#0f1220", hover: "#15192c", hundido: "#090b14",
-                      borde: "#1fbdcbfd", linea: "#14bdcbfd", texto: "#eef1fb", texto2: "#9598a3", texto3: "#7c7f8b",
-                      apagado: "#1c2139", activo: "#5b7cfa", enActivo: "#000000", iconoActivo: "#000000",
-                      activoBorde: "#00000000", acento: "#5b7cfa", acento2: "#2b3a8c", sobreAcento: "#000000" },
         aurora:      { nombre: "Aurora", desc: "Verde y violeta", fondo: "#040807", tarjeta: "#0d1614", hover: "#121e1b", hundido: "#080e0d",
                       borde: "#1fcbfae6", linea: "#14cbfae6", texto: "#ecf7f3", texto2: "#939d9a", texto3: "#78827f",
                       apagado: "#172623", activo: "#7cf2c0", enActivo: "#000000", iconoActivo: "#000000",
@@ -255,18 +270,6 @@ Singleton {
                       borde: "#26ffb347", linea: "#14ffb347", texto: "#ffd9a0", texto2: "#b08a52", texto3: "#977645",
                       apagado: "#2c2210", activo: "#ffb347", enActivo: "#1a1003", iconoActivo: "#1a1003",
                       activoBorde: "#00000000", acento: "#ffb347", acento2: "#b8701c", sobreAcento: "#1a1003" },
-        neon:        { nombre: "Neón", desc: "Tokio de noche", fondo: "#050308", tarjeta: "#0e0a14", hover: "#130e1b", hundido: "#09060d",
-                      borde: "#1fa3f5fa", linea: "#14a3f5fa", texto: "#f6eefe", texto2: "#9993a0", texto3: "#807a87",
-                      apagado: "#181222", activo: "#19e6f2", enActivo: "#000000", iconoActivo: "#000000",
-                      activoBorde: "#00000000", acento: "#19e6f2", acento2: "#ff3dcb", sobreAcento: "#000000" },
-        obsidiana:   { nombre: "Obsidiana", desc: "Vidrio volcánico", fondo: "#070404", tarjeta: "#160d0c", hover: "#1e1210", hundido: "#0e0808",
-                      borde: "#1fffc3b1", linea: "#14ffc3b1", texto: "#f8edeb", texto2: "#9e9392", texto3: "#857b79",
-                      apagado: "#271715", activo: "#ff6a3d", enActivo: "#000000", iconoActivo: "#000000",
-                      activoBorde: "#00000000", acento: "#ff6a3d", acento2: "#8c2f1c", sobreAcento: "#000000" },
-        agave:       { nombre: "Agave", desc: "Verde del campo", fondo: "#040706", tarjeta: "#0e1614", hover: "#141e1c", hundido: "#080e0c",
-                      borde: "#1fcce9dd", linea: "#14cce9dd", texto: "#eaf4f0", texto2: "#929b98", texto3: "#7a8380",
-                      apagado: "#1a2724", activo: "#7fc8a9", enActivo: "#000000", iconoActivo: "#000000",
-                      activoBorde: "#00000000", acento: "#7fc8a9", acento2: "#3e7d6a", sobreAcento: "#000000" },
         pitahaya:    { nombre: "Pitahaya", desc: "Rosa y verde", fondo: "#08040a", tarjeta: "#170e19", hover: "#1f1421", hundido: "#0f0811",
                       borde: "#1fffb9da", linea: "#14ffb9da", texto: "#f9edf6", texto2: "#9f949e", texto3: "#867b85",
                       apagado: "#281a2a", activo: "#ff4fa3", enActivo: "#000000", iconoActivo: "#000000",
@@ -301,18 +304,10 @@ Singleton {
                       borde: "#1ff8f8f2", linea: "#14f8f8f2", texto: "#f8f8f2", texto2: "#a3a8c3", texto3: "#8a8fae",
                       apagado: "#44475a", activo: "#bd93f9", enActivo: "#282a36", iconoActivo: "#282a36",
                       activoBorde: "#00000000", acento: "#bd93f9", acento2: "#ff79c6", sobreAcento: "#282a36" },
-        rosepine: { nombre: "Rosé Pine", desc: "Bello lo que cae", fondo: "#191724", tarjeta: "#1f1d2e", hover: "#26233a", hundido: "#1c1a29",
-                      borde: "#1fe0def4", linea: "#14e0def4", texto: "#e0def4", texto2: "#908caa", texto3: "#7a7690",
-                      apagado: "#393552", activo: "#ebbcba", enActivo: "#191724", iconoActivo: "#191724",
-                      activoBorde: "#00000000", acento: "#ebbcba", acento2: "#c4a7e7", sobreAcento: "#191724" },
         kanagawa: { nombre: "Kanagawa", desc: "Toda ola regresa", fondo: "#16161d", tarjeta: "#1f1f28", hover: "#2a2a37", hundido: "#1a1a22",
                       borde: "#1fdcd7ba", linea: "#14dcd7ba", texto: "#dcd7ba", texto2: "#a6a69c", texto3: "#8a8980",
                       apagado: "#363646", activo: "#7e9cd8", enActivo: "#1f1f28", iconoActivo: "#1f1f28",
                       activoBorde: "#00000000", acento: "#7e9cd8", acento2: "#e6c384", sobreAcento: "#1f1f28" },
-        onedark: { nombre: "One Dark", desc: "Uno elige su luz", fondo: "#21252b", tarjeta: "#282c34", hover: "#2f343e", hundido: "#252930",
-                      borde: "#1fd7dae0", linea: "#14d7dae0", texto: "#d7dae0", texto2: "#abb2bf", texto3: "#8b929e",
-                      apagado: "#3e4451", activo: "#61afef", enActivo: "#282c34", iconoActivo: "#282c34",
-                      activoBorde: "#00000000", acento: "#61afef", acento2: "#98c379", sobreAcento: "#282c34" },
         solarized: { nombre: "Solarized", desc: "Orden en el caos", fondo: "#00212b", tarjeta: "#002b36", hover: "#073642", hundido: "#00262f",
                       borde: "#1feee8d5", linea: "#14eee8d5", texto: "#eee8d5", texto2: "#93a1a1", texto3: "#839496",
                       apagado: "#0a4250", activo: "#268bd2", enActivo: "#fdf6e3", iconoActivo: "#fdf6e3",
@@ -321,7 +316,33 @@ Singleton {
         vino: { nombre: "Vino", desc: "El tiempo lo afina", fondo: "#14070b", tarjeta: "#22101a", hover: "#2b1521", hundido: "#1a0b12",
                       borde: "#1ff3e6d8", linea: "#14f3e6d8", texto: "#f3e6d8", texto2: "#b59a9f", texto3: "#9a7f85",
                       apagado: "#3b1d29", activo: "#d9a44a", enActivo: "#22101a", iconoActivo: "#22101a",
-                      activoBorde: "#00000000", acento: "#d9a44a", acento2: "#9c2f4a", sobreAcento: "#22101a" }
+                      activoBorde: "#00000000", acento: "#d9a44a", acento2: "#9c2f4a", sobreAcento: "#22101a" },
+        // Cozy (19/12/2026): Melange y Biscuit (temas de editor), Pumpkin Patch y Glomzy (Lospec), Kanagawa Dragon.
+        melange: { nombre: "Melange", desc: "Tierra al anochecer", fondo: "#292522", tarjeta: "#34302C", hover: "#403A36", hundido: "#2e2a27",
+                      borde: "#1fece1d7", linea: "#14ece1d7", texto: "#ECE1D7", texto2: "#C1A78E", texto3: "#867462",
+                      apagado: "#403A36", activo: "#E49B5D", enActivo: "#292522", iconoActivo: "#292522",
+                      activoBorde: "#00000000", acento: "#E49B5D", acento2: "#EBC06D", sobreAcento: "#292522" },
+        biscuit: { nombre: "Biscuit", desc: "Té con galletas", fondo: "#1A1515", tarjeta: "#2D2424", hover: "#453636", hundido: "#221c1c",
+                      borde: "#1fffe9c7", linea: "#14ffe9c7", texto: "#FFE9C7", texto2: "#DCC9BC", texto3: "#9C8181",
+                      apagado: "#453636", activo: "#E39C45", enActivo: "#1A1515", iconoActivo: "#1A1515",
+                      activoBorde: "#00000000", acento: "#E39C45", acento2: "#F07342", sobreAcento: "#1A1515" },
+        pumpkin: { nombre: "Pumpkin Patch", desc: "Otoño en el huerto", fondo: "#18221c", tarjeta: "#2e3124", hover: "#444127", hundido: "#232a20",
+                      borde: "#1fefe3c8", linea: "#14efe3c8", texto: "#efe3c8", texto2: "#969874", texto3: "#63635f",
+                      apagado: "#444127", activo: "#dc8b4d", enActivo: "#18221c", iconoActivo: "#18221c",
+                      activoBorde: "#00000000", acento: "#dc8b4d", acento2: "#66896b", sobreAcento: "#18221c" },
+        glomzy: { nombre: "Glomzy", desc: "Gris y tibio", fondo: "#2a202a", tarjeta: "#3e2730", hover: "#473354", hundido: "#33232d",
+                      borde: "#1fd9d3d9", linea: "#14d9d3d9", texto: "#d9d3d9", texto2: "#a097a1", texto3: "#6b5e6b",
+                      apagado: "#473354", activo: "#df9b5b", enActivo: "#2a202a", iconoActivo: "#2a202a",
+                      activoBorde: "#00000000", acento: "#df9b5b", acento2: "#c65550", sobreAcento: "#2a202a" },
+        dragon: { nombre: "Dragon", desc: "Tinta negra", fondo: "#0d0c0c", tarjeta: "#181616", hover: "#282727", hundido: "#12120f",
+                      borde: "#1fc5c9c5", linea: "#14c5c9c5", texto: "#c5c9c5", texto2: "#a6a69c", texto3: "#737c73",
+                      apagado: "#393836", activo: "#b6927b", enActivo: "#0d0c0c", iconoActivo: "#0d0c0c",
+                      activoBorde: "#00000000", acento: "#b6927b", acento2: "#c4b28a", sobreAcento: "#0d0c0c" },
+        // Gemelo verde de Fosforo (19/12/2026): pantalla de fosforo verde. Colores propios, no de un tema publicado.
+        terminal: { nombre: "Terminal", desc: "Verde de fósforo", fondo: "#030a05", tarjeta: "#0a140c", hover: "#102016", hundido: "#06100a",
+                      borde: "#2633ff66", linea: "#1433ff66", texto: "#33ff66", texto2: "#1f9e45", texto3: "#178239",
+                      apagado: "#10301a", activo: "#00ff41", enActivo: "#03140a", iconoActivo: "#03140a",
+                      activoBorde: "#00000000", acento: "#00ff41", acento2: "#0b7a2a", sobreAcento: "#03140a" }
     })
     // "Del fondo": el acento sale del fondo de pantalla; las superficies son negro con un 4-5 % de el.
     // Con "Seguir al fondo" apagado se queda el ultimo acento calculado (fondoAcento).
@@ -337,14 +358,16 @@ Singleton {
     // ---- "Del fondo" con Material Color Utilities (Google): roles M3 del wallpaper (QuantizerCelebi +
     // Score, SchemeTonalSpot oscuro), los mismos que usan los widgets Material. Si node o la biblioteca
     // no estan, se usa la formula de antes (colorVivo / colorVivo2).
-    property var rolesFondo: null
-    readonly property bool usaRolesFondo: valor("tema") === "delfondo" && valor("seguirFondo")
+    property var rolesModos: null       // los seis modos, ya calculados: cambiar de modo es inmediato
+    readonly property var rolesFondo: rolesModos ? rolesModos[modoColor] || rolesModos.tonal : null
+    readonly property bool usaRolesFondo: valor("seguirFondo")   // siempre: la tarjeta de Ajustes los enseña
     onUsaRolesFondoChanged: if (usaRolesFondo) leerRolesFondo.restart()
     onFondoPantallaChanged: if (usaRolesFondo) leerRolesFondo.restart()
-    Timer { id: leerRolesFondo; interval: 200; onTriggered: if (estilo.fondoPantalla) { rolesProceso.command = ["node", estilo.carpeta + "/widgets/mcu/roles.mjs", "--imagen", estilo.fondoPantalla]; rolesProceso.running = true; } }
+    readonly property string modoColor: valor("modoColor")
+    Timer { id: leerRolesFondo; interval: 200; onTriggered: if (estilo.fondoPantalla) { rolesProceso.command = ["node", estilo.carpeta + "/widgets/mcu/roles.mjs", "--imagen", estilo.fondoPantalla, "--modo", "todos"]; rolesProceso.running = true; } }
     Process {
         id: rolesProceso
-        stdout: StdioCollector { onStreamFinished: { try { const j = JSON.parse(text); if (j.primary) estilo.rolesFondo = j; } catch (e) {} } }
+        stdout: StdioCollector { onStreamFinished: { try { const j = JSON.parse(text); if (j.tonal) estilo.rolesModos = j; } catch (e) {} } }
     }
     readonly property bool conRoles: usaRolesFondo && !!rolesFondo
     readonly property color acentoFondo: valor("seguirFondo") || !valor("fondoAcento") ? (conRoles ? Qt.color(rolesFondo.primary) : colorVivo(cuantizador.colors)) : Qt.color(valor("fondoAcento"))
@@ -381,9 +404,10 @@ Singleton {
     }
     readonly property var temas: Object.assign({ delfondo: temaFondo }, temasFijos)
     // Los seis de arriba se ven siempre en Ajustes; el resto, con "Mostrar más".
-    readonly property var ordenTemas: ["delfondo", "onix", "champan", "mercurio", "tinta", "aurora",
-        "cempasuchil", "fosforo", "neon", "obsidiana", "agave", "pitahaya",
-        "oleo", "catppuccin", "everforest", "gruvbox", "nord", "tokyonight", "dracula", "rosepine", "kanagawa", "onedark", "solarized", "vino"]
+    readonly property var ordenTemas: ["delfondo", "onix", "champan", "mercurio", "aurora",
+        "cempasuchil", "fosforo", "pitahaya",
+        "oleo", "catppuccin", "everforest", "gruvbox", "nord", "tokyonight", "dracula", "kanagawa", "solarized", "vino",
+        "melange", "biscuit", "pumpkin", "glomzy", "dragon", "terminal"]
     // Superficies "negro": fondo, tarjetas y menu de Ónix con el acento del tema elegido.
     readonly property var tema: {
         const t = temas[valor("tema")] || temas.onix;
@@ -402,7 +426,13 @@ Singleton {
         const o = temas.onix;
         return Object.assign({}, t, { fondo: o.fondo, tarjeta: o.tarjeta, hover: o.hover, hundido: o.hundido, lateral: o.lateral });
     }
-    // Al cambiar de tema cada color pasa al nuevo en un fundido (Behavior), no de golpe.
+    // Al cambiar de tema cada color pasa al nuevo en un fundido (Behavior), no de golpe. Mientras dura,
+    // las piezas apagan su animacion propia (enabled: !Estilo.cambiandoTema): si no, persiguen a un color
+    // que ya se esta animando y llegan tarde.
+    readonly property string firmaTema: [tema.fondo, tema.tarjeta, tema.texto, tema.texto2, tema.acento, tema.activo].join()
+    property bool cambiandoTema: false
+    onFirmaTemaChanged: { cambiandoTema = true; finCambioTema.restart(); }
+    Timer { id: finCambioTema; interval: estilo.t(450) + 60; onTriggered: estilo.cambiandoTema = false }
     property color fondo: tema.fondo
     Behavior on fondo { ColorAnimation { duration: estilo.t(450); easing.type: Easing.InOutQuad } }
     property color tarjeta: tema.tarjeta
@@ -452,13 +482,24 @@ Singleton {
     // bluetooth, indigo no molestar, rojo grabar/apagar/hoy, naranja microfono, amarillo brillo...
     // En los demas temas ios(...) devuelve el acento del tema, como siempre.
     readonly property bool coloresIos: valor("tema") === "onix"
+    // mezclaIos: cuanto hay de color iOS (1) o del tema (0). Pasa suave, al ritmo del resto.
+    property real mezclaIos: coloresIos ? 1 : 0
+    Behavior on mezclaIos { NumberAnimation { duration: estilo.t(450); easing.type: Easing.InOutQuad } }
+    function mezclar(a, b, k) {
+        if (k <= 0) return a;
+        if (k >= 1) return b;
+        const x = Qt.color(a), y = Qt.color(b);
+        return Qt.rgba(x.r + (y.r - x.r) * k, x.g + (y.g - x.g) * k, x.b + (y.b - x.b) * k, x.a + (y.a - x.a) * k);
+    }
     function ios(nombre, otro) {
-        return coloresIos && tonos[nombre] ? tonos[nombre] : (otro === undefined ? acento : otro);
+        const base = otro === undefined ? acento : otro;
+        return tonos[nombre] ? mezclar(base, tonos[nombre], mezclaIos) : base;
     }
     // Texto o icono encima de un color de iOS: negro sobre amarillo y cian, blanco en el resto.
     function sobreIos(nombre, otro) {
-        if (!coloresIos || !tonos[nombre]) return otro === undefined ? sobreAcento : otro;
-        return ["brillo", "cronometro", "captura", "vidrio", "isla", "fondo"].includes(nombre) ? "#000000" : "#ffffff";
+        const base = otro === undefined ? sobreAcento : otro;
+        if (!tonos[nombre]) return base;
+        return mezclar(base, ["brillo", "cronometro", "captura", "vidrio", "isla", "fondo"].includes(nombre) ? "#000000" : "#ffffff", mezclaIos);
     }
 
     // Hokum dibuja las notificaciones: su tema (themes/menisco.kdl, que parte de "capsule") se
@@ -685,10 +726,10 @@ tokens {
     // sin reflejo.
     function aspectoDock(m, tono) {
         return ({
-            vidrio:      { relleno: Qt.rgba(1, 1, 1, 0.07), filo: [0.5, 0.16, 0.08], ancho: 1, reflejo: 0.12 },
-            ahumado:     { relleno: Qt.rgba(0, 0, 0, 0.32), filo: [0.36, 0.14, 0.08], ancho: 1, reflejo: 0.08 },
-            escarcha:    { relleno: Qt.rgba(1, 1, 1, 0.22), filo: [0.6, 0.22, 0.1], ancho: 1, reflejo: 0.18 },
-            tinte:       { relleno: Qt.alpha(acento, 0.16), filo: [0.5, 0.13, 0.05], ancho: 1, reflejo: 0.12 },
+            vidrio:      { relleno: Qt.rgba(1, 1, 1, 0), filo: [0.5, 0.16, 0.08], ancho: 1, reflejo: 0 },   // el shader pone velo, filo y tapa
+            ahumado:     { relleno: Qt.rgba(0, 0, 0, 0.32), filo: [0.36, 0.14, 0.08], ancho: 1, reflejo: 0 },
+            escarcha:    { relleno: Qt.rgba(1, 1, 1, 0.22), filo: [0.6, 0.22, 0.1], ancho: 1, reflejo: 0 },
+            tinte:       { relleno: Qt.alpha(acento, 0.16), filo: [0.5, 0.13, 0.05], ancho: 1, reflejo: 0 },
             solido:      { relleno: fondo, filo: [0.07, 0.07, 0.07], ancho: 1, reflejo: 0 },
             contorno:    { relleno: Qt.rgba(1, 1, 1, 0), filo: [0.5, 0.5, 0.5], ancho: 1.5, reflejo: 0 },
             materialyou: { relleno: tono, color: Qt.alpha(Qt.hsla(tono.hslHue, 0.6, 0.85, 1), 0.18), ancho: 1, reflejo: 0 }
@@ -699,8 +740,15 @@ tokens {
     // Marco de pantalla (Marco.qml): grosor real, 0 si esta apagado. La isla baja lo mismo.
     readonly property int anchoMarco: 6
     readonly property int grosorMarco: valor("marco") ? anchoMarco : 0
+    // Lo mismo, pero con animacion (0 a 1): con el se mueven a la vez la isla, los botones de arriba, la
+    // bandeja y las orejas al poner o quitar el marco. grosorMarco cambia de golpe: solo para reservar sitio.
+    property real marcoVisto: valor("marco") && !juego ? 1 : 0
+    Behavior on marcoVisto { NumberAnimation { duration: estilo.t(560); easing.type: Easing.InOutCubic } }
+    readonly property real grosorVisto: anchoMarco * marcoVisto
     property real sepBandeja: -1           // lo escribe Esquina.qml: distancia del borde al hueco de la bandeja
     property real xBandeja: 0              // junto a la isla: x del hueco desde el borde izquierdo (Esquina.qml)
+    property bool bandejaPrimero: true     // diseños unidos: si la bandeja va pegada a su izquierda / derecha (Esquina.qml)
+    property bool bandejaUltimo: true
     property real anchoBandeja: 0          // lo escribe Bandeja.qml; la oreja del marco se ensancha
     // Tipografia: Geist (Vercel, OFL 1.1) en todo el shell. Instancias estaticas (400, 500 y 600; Qt las
     // junta bajo una sola familia y el peso elige el archivo). Sans para la interfaz, Mono para los datos
